@@ -1,6 +1,6 @@
 // UI state: whatever the main process pushes gets stored here; components just read
 import { create } from 'zustand'
-import type { AppStatus, GlobalState, GlobalStatus, OverlayState, PlayerCard, PlayerMark, QueryState, SessionState, Settings, AccountsState, FavPlayer } from '@shared/ipc'
+import type { AppStatus, GlobalState, GlobalStatus, OverlayState, PlayerCard, PlayerMark, QueryState, SessionState, Settings, AccountsState, FavPlayer, UpdateState } from '@shared/ipc'
 
 export type Page =
   | { name: 'live' }
@@ -35,6 +35,12 @@ interface State {
   setGlobal: (g: { state: GlobalState; list: GlobalStatus[] }) => void
   setConfig: (c: Settings) => void
   setStatus: (s: AppStatus) => void
+  /** App updater (from AppStatus.update and the update:state push) */
+  update: UpdateState | null
+  setUpdate: (u: UpdateState) => void
+  /** The "What's new" panel beside the sidebar */
+  updOpen: boolean
+  setUpdOpen: (open: boolean) => void
   setAccounts: (a: AccountsState | null) => void
   setFavs: (f: FavPlayer[]) => void
   setSession: (s: SessionState) => void
@@ -69,7 +75,11 @@ export const useStore = create<State>((set, get) => ({
   setGlobal: ({ state, list }) => set({ globalState: state, global: Object.fromEntries(list.map((g) => [g.pid, g])) }),
   setMarks: (list) => set({ marks: Object.fromEntries(list.map((m) => [m.pid, m])) }),
   setConfig: (config) => set({ config }),
-  setStatus: (status) => set({ status, overlay: status.overlay }),
+  setStatus: (status) => set(status.update ? { status, overlay: status.overlay, update: status.update } : { status, overlay: status.overlay }),
+  update: null,
+  setUpdate: (update) => set({ update }),
+  updOpen: false,
+  setUpdOpen: (updOpen) => set({ updOpen }),
   setAccounts: (accounts) => set({ accounts }),
   setFavs: (favs) => set({ favs }),
   setSession: (session) => set({ session }),

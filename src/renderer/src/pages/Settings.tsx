@@ -7,6 +7,7 @@ import { DEFAULT_COLORS, palette } from '../lib/colors'
 import { decodeColorCode, encodeColorCode } from '@shared/colorCode'
 import { t, tf } from '../lib/i18n'
 import { GlobalSettings, MarksSettings } from '../components/Marks'
+import { UpdateSettings } from '../components/Update'
 
 export default function Settings(): React.JSX.Element {
   const config = useStore((s) => s.config)
@@ -128,14 +129,12 @@ export default function Settings(): React.JSX.Element {
               </select>
             </label>
           )}
-          <label className="field">
-            <span>{t("Size")}{' '}{Math.round(config.overlayScale * 100)}%</span>
-            <input type="range" min={0.7} max={1.6} step={0.05} value={config.overlayScale} onChange={(e) => void save({ overlayScale: Number(e.target.value) })} />
-          </label>
-          <label className="field">
-            <span>{t("Background")}{' '}{Math.round(config.overlayOpacity * 100)}{t("% (text always stays solid)")}</span>
-            <input type="range" min={0} max={1} step={0.05} value={config.overlayOpacity} onChange={(e) => void save({ overlayOpacity: Number(e.target.value) })} />
-          </label>
+          <RangeField min={0.7} max={1.6} step={0.05} value={config.overlayScale} onCommit={(v) => void save({ overlayScale: v })}>
+            {(v) => <span>{t("Size")}{' '}{Math.round(v * 100)}%</span>}
+          </RangeField>
+          <RangeField min={0} max={1} step={0.05} value={config.overlayOpacity} onCommit={(v) => void save({ overlayOpacity: v })}>
+            {(v) => <span>{t("Background")}{' '}{Math.round(v * 100)}{t("% (text always stays solid)")}</span>}
+          </RangeField>
         </div>
 
         <div className="form-grid">
@@ -238,21 +237,24 @@ export default function Settings(): React.JSX.Element {
           {config.secondChannel !== false && status?.api.ch?.[1]?.state === 'off' && status.api.ch[1].message && (
             <p className="warn-text small">{tf('Channel Beta is off for now: {why}. Turn it off and on again to retry.', { why: status.api.ch[1].message })}</p>
           )}
-          <label className="field">
-            {(() => {
-              const gap = !config.devMode && config.apiDelayMs < 1200 ? 1200 : config.apiDelayMs
+          {/* 1.2 to 3 s; dev mode goes down to 0.4 s */}
+          <RangeField
+            min={config.devMode ? 0.4 : 1.2}
+            max={3}
+            step={0.1}
+            value={(!config.devMode && config.apiDelayMs < 1200 ? 1200 : config.apiDelayMs) / 1000}
+            onCommit={(v) => void save({ apiDelayMs: Math.round(v * 1000) })}
+          >
+            {(sec) => {
+              const gap = Math.round(sec * 1000)
               const note = gap === 1200 ? ' ' + t('(recommended)') : gap < 1200 ? ' ' + t('(dev testing)') : ''
               return (
-                <>
-                  <span>
-                    {t('Gap between BATRACE requests')}{' '}{(gap / 1000).toFixed(1)} s{note}
-                  </span>
-                  {/* 1.2 to 3 s; dev mode goes down to 0.4 s */}
-                  <input type="range" min={config.devMode ? 0.4 : 1.2} max={3} step={0.1} value={gap / 1000} onChange={(e) => void save({ apiDelayMs: Math.round(Number(e.target.value) * 1000) })} />
-                </>
+                <span>
+                  {t('Gap between BATRACE requests')}{' '}{(gap / 1000).toFixed(1)} s{note}
+                </span>
               )
-            })()}
-          </label>
+            }}
+          </RangeField>
           {config.devMode && config.apiDelayMs < 1200 && (
             <p className="dim small">
               {t('Faster than 1.2 s is for testing only. BA Scout stays under the per-minute limit it has learned (100 a minute at most) and pauses whenever BATRACE says slow down.')}
@@ -334,6 +336,8 @@ export default function Settings(): React.JSX.Element {
         </section>
       )}
 
+      <UpdateSettings />
+
       <section className="panel">
         <h3>{t("Diagnostics")}</h3>
         <p className="small">{t("BA Scout keeps a log of every BATRACE request, what it read from the game log, and anything missing or unexpected. After a test match, save a report and send the file.")}</p>
@@ -374,6 +378,45 @@ export default function Settings(): React.JSX.Element {
       </p>
     </div>
   )
+}
+
+/**
+ * Slider / colour input that shows the value live while dragging but saves once, when released
+ * (the native change event: mouse up, a key step, or the colour picker closing). Each save rewrites
+ * settings.json and resizes the overlay, so saving every drag step was slow.
+ */
+function useDraft<T extends string | number>(value: T, onCommit: (v: T) => void, parse: (s: string) => T): [T, { current: HTMLInputElement | null }, (s: string) => void] {
+  const [draft, setDraft] = useState<T | null>(null)
+  const ref = useRef<HTMLInputElement>(null)
+  const commit = useRef(onCommit)
+  commit.current = onCommit
+  const parser = useRef(parse)
+  parser.current = parse
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const onChange = (): void => commit.current?.(parser.current?.(el.value) as T)
+    el.addEventListener('change', onChange)
+    return () => el.removeEventListener('change', onChange)
+  }, [])
+  // The saved value arrived (or changed elsewhere): show it again
+  useEffect(() => setDraft(null), [value])
+  return [draft ?? value, ref, (s) => setDraft(parse(s))]
+}
+
+function RangeField({ min, max, step, value, onCommit, children }: { min: number; max: number; step: number; value: number; onCommit: (v: number) => void; children: (live: number) => React.JSX.Element }): React.JSX.Element {
+  const [live, ref, setLive] = useDraft(value, onCommit, Number)
+  return (
+    <label className="field">
+      {children(live)}
+      <input ref={ref} type="range" min={min} max={max} step={step} value={live} onChange={(e) => setLive(e.target.value)} />
+    </label>
+  )
+}
+
+function ColorInput({ value, disabled, onCommit }: { value: string; disabled?: boolean; onCommit: (v: string) => void }): React.JSX.Element {
+  const [live, ref, setLive] = useDraft(value, onCommit, String)
+  return <input ref={ref} type="color" value={live} disabled={disabled} onChange={(e) => setLive(e.target.value)} />
 }
 
 /** Click, then press keys */
@@ -531,7 +574,7 @@ function PlayerColorsPanel(): React.JSX.Element | null {
       <div className="swatches">
         {SLOT_LABELS.map((s) => (
           <label key={s.key} className="swatch">
-            <input type="color" value={get(s.key)} disabled={usingGame} onChange={(e) => void set(s.key, e.target.value)} />
+            <ColorInput value={get(s.key)} disabled={usingGame} onCommit={(v) => void set(s.key, v)} />
             <span>{t(s.label)}</span>
           </label>
         ))}

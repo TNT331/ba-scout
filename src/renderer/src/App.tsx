@@ -10,6 +10,7 @@ import Settings from './pages/Settings'
 import Favourites from './pages/Favourites'
 import Setup from './components/Setup'
 import { AccountsDialog, SideMe } from './components/Accounts'
+import { UpdateLine, UpdatePanel } from './components/Update'
 import { setLang, t, tf } from './lib/i18n'
 
 const NAV: { page: Page['name']; label: string; keys: string }[] = [
@@ -47,7 +48,8 @@ export default function App(): React.JSX.Element {
       window.BA.on('nav:player', (p) => useStore.getState().go({ name: 'player', id: p.id, label: p.name })),
       window.BA.on('toast', (t) => useStore.getState().toast(t.kind, t.text)),
       window.BA.on('accounts:prompt', st.setAccounts),
-      window.BA.on('favs:changed', st.setFavs)
+      window.BA.on('favs:changed', st.setFavs),
+      window.BA.on('update:state', st.setUpdate)
     ]
     void window.BA.listFavs().then(st.setFavs)
     // A second account was seen while the app was closed: ask now
@@ -105,6 +107,7 @@ export default function App(): React.JSX.Element {
       <Toasts />
       <Setup />
       <AccountsDialog />
+      <UpdatePanel />
     </div>
   )
 }
@@ -200,6 +203,7 @@ function Sidebar(): React.JSX.Element {
             <Light state={c.light} /> {c.text}
           </div>
         ))}
+        <UpdateLine />
         <SideMe />
         <LanguagePicker />
       </div>
