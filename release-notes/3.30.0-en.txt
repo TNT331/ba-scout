@@ -1,0 +1,9 @@
+New: BA Scout can update itself. A yellow or red line bottom left shows when an update is out.
+New: Favourites tab: pin players and check them fast.
+New: switch between your accounts bottom left; main and smurf labels.
+New: Settings > Admin tools opens the cheater-list admin panel.
+Game score: smoother K/D penalty, lobby average = 5, zones count half under K/D 0.8.
+Player rows show the last 30 games; all-time numbers in the tooltip.
+Overlay hides 3 min after the match starts (new installs); loading icons no longer move.
+Old stored games are deleted after 30 days, so the data folder stays small.
+Fixed: garbled Chinese/Japanese names, settings saved on every slider step, and more.
