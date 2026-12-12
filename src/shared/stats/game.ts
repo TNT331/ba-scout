@@ -11,8 +11,8 @@ const r1 = (x: number): number => Math.round(x * 10) / 10
 /** Game score: points spent sets the base, K/D (lifted by zones) raises or lowers it */
 export const GAME_SCORE = {
   /** Presence: points spent vs zones captured, each against the most in the game */
-  spent: 0.65,
-  zones: 0.35,
+  spent: 0.75,
+  zones: 0.25,
   /** How much the most zones in the game lift log2(K/D) (only at or above minKd) */
   zoneLift: 1,
   /** Lowest acceptable K/D: below it zones don't help, the trade counts double and spending
