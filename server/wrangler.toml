@@ -1,0 +1,25 @@
+# BA Scout global cheater list (Cloudflare Worker + D1). Deploy: npm run deploy
+name = "ba-scout-global"
+main = "src/worker.js"
+compatibility_date = "2024-11-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "ba-scout-global"
+# Your database (created for you on 2026-12-07)
+database_id = "3f58fa7c-1e89-43e4-be57-173c84d9b516"
+
+# admin.html is bundled as text (wrangler does this for .html by default; kept explicit)
+[[rules]]
+type = "Text"
+globs = ["**/*.html"]
+fallthrough = true
+
+# How many different people must report an account before it shows as Suspected to everyone.
+# 1 = right away on the first report. Raise it if people abuse reports.
+[vars]
+SUSPECT_MIN_REPORTERS = "1"
+# Shown to players as "Approved by: …" on listed cheaters
+ADMIN_NAME = "TNT331"
+
+# Secrets (not in this file):  npm run key   (ADMIN_KEY, 24+ characters)

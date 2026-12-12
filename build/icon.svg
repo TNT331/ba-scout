@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <!-- BA Scout icon: open chevron split down the centre (allies blue | enemies red) on a dark tile.
+       One continuous path (feet, legs and a sharp mitred tip) stroked twice, each colour clipped to its half,
+       so the tip is exactly 50/50 and the shape is mirror-symmetric around x = 256; centred on the tile. -->
+  <defs>
+    <clipPath id="left"><rect x="0" y="0" width="256" height="512"/></clipPath>
+    <clipPath id="right"><rect x="256" y="0" width="256" height="512"/></clipPath>
+  </defs>
+  <rect width="512" height="512" rx="96" fill="#1b1e24"/>
+  <g transform="translate(256 270.5) scale(1.2) translate(-256 -248)">
+    <path clip-path="url(#left)" d="M198 366 L164 392 L124 380 L256 104 L388 380 L348 392 L314 366" fill="none" stroke="#2f5f9e" stroke-width="40" stroke-linejoin="miter" stroke-miterlimit="2.2"/>
+    <path clip-path="url(#right)" d="M198 366 L164 392 L124 380 L256 104 L388 380 L348 392 L314 366" fill="none" stroke="#a8323a" stroke-width="40" stroke-linejoin="miter" stroke-miterlimit="2.2"/>
+  </g>
+</svg>

@@ -1,0 +1,241 @@
+// Live match board: the game you're in, enemy team first
+import { useState } from 'react'
+import type { PlayerCard } from '@shared/ipc'
+import { useStore } from '../store'
+import { Button, Keys, Spinner } from '../components/ui'
+import { EloBlock, Flag, KdValue, LevelTag, MetTag, ResultDots, SkillBadge, SmurfTag } from '../components/PlayerBits'
+import { smurfCheck, wrCls } from '@shared/stats/basic'
+import PlayerDrop, { mapNamer } from '../components/PlayerDrop'
+import Breakdown, { WarnIcon, latestDeck } from '../components/Breakdown'
+import { palette, readable, slotColors } from '../lib/colors'
+import { avg, derive, fmtElo, fmtPct, fmtSkill, splitTeams } from '../lib/format'
+import { t, tf, warnText } from '../lib/i18n'
+import { GlobalTag, MarkBox, MarkTag, MarkedBanner, useGlobal, useMark } from '../components/Marks'
+
+const PASS_TEXT: Record<number, string> = {
+  1: 'Basic stats',
+  2: 'Recent form and skill',
+  3: 'Nations',
+  4: 'Current decks'
+}
+
+export default function LiveMatch(): React.JSX.Element {
+  const query = useStore((s) => s.query)
+  const session = useStore((s) => s.session)
+  const status = useStore((s) => s.status)
+  const config = useStore((s) => s.config)
+  const overlay = useStore((s) => s.overlay)
+  const cards = query.cards
+  const teams = splitTeams(cards)
+  const live = !!session?.snapshot.current
+  const over = !!query.endedAt && !live
+  const map = query.map || session?.snapshot.current?.map || ''
+  const [open, setOpen] = useState<string[]>([])
+  const toggle = (id: string): void => setOpen((o) => (o.includes(id) ? o.filter((x) => x !== id) : [...o, id]))
+  const colors = slotColors(cards, palette(config, status))
+  const tp = { open, toggle, minMinutes: config?.kdMinMinutes || 20, colors }
+
+  return (
+    <div className="page">
+      <header className="page-head">
+        <div>
+          <h1>
+            {cards.length ? map || t('Current lobby') : t('Live match')}
+            {cards.length > 0 && over && <span className="tag over">{t('Match over')}</span>}
+          </h1>
+          <p className="sub">
+            {cards.length
+              ? t(over ? 'Match over, kept here until your next match starts' : live ? 'In progress' : 'Last scouted match') + (query.fid ? tf(', match {id}', { id: query.fid }) : '') + t('. Click a player for recent form, games and units.')
+              : t('Players show up here as soon as a match loads.')}
+          </p>
+        </div>
+        <div className="head-actions">
+          <Button onClick={() => void window.BA.toggleOverlay()} keys={config?.hotkeys.overlayToggle} disabled={!config?.overlayEnabled}>
+            {t(overlay?.visible ? 'Hide overlay' : 'Show overlay')}
+          </Button>
+          <Button onClick={() => void window.BA.queryRoster(true)} keys="Ctrl+R" disabled={!cards.length && !live}>{t("Scout again")}</Button>
+        </div>
+      </header>
+
+      {query.pass != null && (
+        <div className="progress" role="progressbar" aria-valuenow={query.done} aria-valuemax={query.total}>
+          <span className="stage">{tf('Step {n} of {m}', { n: query.step ?? query.pass, m: query.steps ?? 3 })}</span>
+          <div className="progress-bar">
+            <span style={{ width: (query.total ? (query.done / query.total) * 100 : 0) + '%' }} />
+          </div>
+          <span>
+            {query.side ? t(query.side === 'enemy' ? 'Enemy team' : 'Your team') + ', ' + t(PASS_TEXT[query.pass]).toLowerCase() : t(PASS_TEXT[query.pass])}: {query.done}{' '}{t("of")}{' '}{query.total}
+          </span>
+        </div>
+      )}
+
+      {!cards.length ? (
+        <Empty logFound={!!status?.logFound} toggle={config?.hotkeys.overlayToggle || ''} />
+      ) : (
+        <div className="teams">
+          <MarkedBanner cards={cards} />
+          {/* Each team is one block: the table, then its breakdown (team opening and warnings, then each player) */}
+          {teams.enemy.length > 0 && (
+            <div className="team-block enemy">
+              <TeamTable title={t(teams.yourTeam ? 'Enemy team' : 'Team Bravo')} side="enemy" cards={teams.enemy} {...tp} />
+              <Breakdown title={t('Breakdown')} cards={teams.enemy} colors={colors} />
+            </div>
+          )}
+          {teams.yours.length > 0 && (
+            <div className="team-block ally">
+              <TeamTable title={t(teams.yourTeam ? 'Your team' : 'Team Alpha')} side="ally" cards={teams.yours} {...tp} />
+              <Breakdown title={t('Breakdown')} cards={teams.yours} colors={colors} />
+            </div>
+          )}
+          {teams.unknown.length > 0 && <TeamTable title={t("Players (teams not picked yet)")} side="none" cards={teams.unknown} {...tp} />}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function TeamTable({
+  title,
+  side,
+  cards,
+  open,
+  toggle,
+  minMinutes,
+  colors
+}: {
+  title: string
+  side: 'ally' | 'enemy' | 'none'
+  cards: PlayerCard[]
+  open: string[]
+  toggle: (id: string) => void
+  minMinutes: number
+  colors: Map<string, string>
+}): React.JSX.Element {
+  const d = cards.map(derive)
+  return (
+    <section className={'team ' + side}>
+      <div className="team-head">
+        <h2>{title}</h2>
+        <span className="team-avg">{t("Average ELO")}{' '}<b>{fmtElo(avg(d.map((x) => x.elo)))}</b>
+        </span>
+        <span className="team-avg">{t("Average skill")}{' '}<b>{fmtSkill(avg(d.map((x) => x.skill)))}</b>
+        </span>
+      </div>
+      <div className="ptable" role="table">
+        <div className="prow head" role="row">
+          <span />
+          <span title={t("Side they played in their latest game")}>{t("Side")}</span>
+          <span>{t("Player")}</span>
+          <span className="num">{t("ELO")}</span>
+          <span className="num" title={t("Career win rate")}>{t("Win rate")}</span>
+          <span className="num" title={tf('Destruction ÷ losses, games of {n}+ min only', { n: minMinutes })}>K/D</span>
+          <span className="num" title={tf('Skill for their ELO, 1–10, from their last 30 rated games of {n}+ min', { n: minMinutes })}>{t("Skill")}</span>
+          <span title={t("Last 10 games, oldest to newest. Greener = better, redder = worse. Short squares are losses.")}>{t("Last 10")}</span>
+        </div>
+        {cards.map((c, i) => (
+          <Row key={c.id} card={c} d={d[i]} open={open.includes(c.id)} onToggle={() => toggle(c.id)} minMinutes={minMinutes} color={colors.get(c.id)} />
+        ))}
+      </div>
+    </section>
+  )
+}
+
+function Row({
+  card,
+  d,
+  open,
+  onToggle,
+  minMinutes,
+  color
+}: {
+  card: PlayerCard
+  d: ReturnType<typeof derive>
+  open: boolean
+  onToggle: () => void
+  minMinutes: number
+  color?: string
+}): React.JSX.Element {
+  const go = useStore((s) => s.go)
+  const mark = useMark(card.id, card)
+  const gmark = useGlobal(card.id, card)
+  const fid = useStore((s) => s.query.fid)
+  return (
+    <div className={'prow-wrap' + (open ? ' open' : '')}>
+      <button type="button" className={'prow' + (card.isMe ? ' me' : '')} role="row" aria-expanded={open} onClick={onToggle} title={open ? 'Hide details' : 'Show details'}>
+        <span className="expander" aria-hidden>
+          {open ? '−' : '+'}
+        </span>
+        <span>
+          <Flag nation={d.nation} share={card.nation?.usShare} loading={card.nationState === 'loading'} />
+        </span>
+        <span className="pname">
+          <span className="n" style={{ color: readable(color) }}>
+            {card.name || card.id}
+          </span>
+          {!!latestDeck(card)?.warnings.filter((w) => w.level === 'high' || w.level === 'med').length && (
+            <span className="row-warn" title={latestDeck(card)?.warnings.map((w) => warnText(w, false)).join('\n')}>
+              <WarnIcon level={latestDeck(card)?.warnings.some((w) => w.level === 'high') ? 'high' : 'med'} />
+              {latestDeck(card)?.warnings.filter((w) => w.level === 'high' || w.level === 'med').length}
+            </span>
+          )}
+          <LevelTag level={d.level} />
+          <SmurfTag flag={smurfCheck(card.basic, card.level)} />
+          <GlobalTag g={gmark} name={card.name} />
+          {!card.isMe && <MarkTag mark={mark} name={card.name} />}
+          {card.isMe && <span className="tag you">{t("You")}</span>}
+          <MetTag met={card.met} />
+          {d.loadingBasic && <Spinner />}
+          {card.basicState === 'error' && <span className="err">{card.error || 'Not found'}</span>}
+        </span>
+        <span className="num">
+          <EloBlock elo={d.elo} avg={d.eloAvg} change={d.eloChange} />
+        </span>
+        <span className={'num big ' + wrCls(d.winRate)} title={d.basic ? tf('{w} wins in {n} games', { w: d.basic.wins, n: d.basic.games }) + (d.basic.winFrom === 'history' ? t(' (recent history)') : '') : undefined}>
+          {fmtPct(d.winRate)}
+        </span>
+        <span className="num">
+          <KdValue kd={d.kd} band={d.kdBand} games={d.kdGames} minMinutes={minMinutes} />
+        </span>
+        <span className="num">
+          <SkillBadge value={d.skill} tier={d.tier} loading={d.loadingForm} noRated={card.skillState === 'done' && !card.skill} />
+        </span>
+        <span>
+          <ResultDots dots={d.dots} mapName={mapNamer(card)} loading={d.loadingBasic} />
+        </span>
+      </button>
+      {open && (
+        <div className="prow-drop">
+          <MarkBox pid={card.id} name={card.name} fid={fid} isMe={card.isMe} />
+          <PlayerDrop card={card} open={open} minMinutes={minMinutes} onProfile={() => go({ name: 'player', id: card.id, label: card.name })} />
+        </div>
+      )}
+    </div>
+  )
+}
+
+function Empty({ logFound, toggle }: { logFound: boolean; toggle: string }): React.JSX.Element {
+  const go = useStore((s) => s.go)
+  if (!logFound) {
+    return (
+      <div className="empty">
+        <h2>{t("Point BA Scout at your game folder")}</h2>
+        <p>{t("BA Scout reads Broken Arrow's game log to see who's in your match. Set the folder once in Settings.")}</p>
+        <Button kind="primary" onClick={() => go({ name: 'settings' })}>{t("Open settings")}</Button>
+      </div>
+    )
+  }
+  return (
+    <div className="empty">
+      <h2>{t("Waiting for a match")}</h2>
+      <p>{t("Queue up as usual. When the match loads, every player is looked up, and the overlay appears over the game once the basic stats are in.")}</p>
+      <div className="empty-keys">
+        <span>
+          <Keys combo={toggle} />{' '}{t("show or hide the overlay")}</span>
+        <span>
+          <Keys combo="Ctrl+2" />{' '}{t("look someone up now")}</span>
+      </div>
+      <Button onClick={() => void window.BA.overlaySimulate()}>{t("Simulate a full lobby on the overlay")}</Button>
+      <p className="dim small">{t("The overlay needs the game in Borderless or Windowed mode.")}</p>
+    </div>
+  )
+}

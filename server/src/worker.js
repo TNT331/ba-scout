@@ -1,0 +1,553 @@
+// BA Scout global cheater list
+import adminHtml from './admin.html'
+
+const CONTACT = 'TNT331'
+const adminName = (env) => clip(env.ADMIN_NAME, 64) || CONTACT
+/** "Kestrel, MakoBA" from a GROUP_CONCAT of reporter names (unknown names left out) */
+const names = (v) => [...new Set(String(v || '').split('\u0001').map((x) => x.trim()).filter(Boolean))]
+/** Distinct installs that must report an account before it shows as Suspected (env SUSPECT_MIN_REPORTERS) */
+const minReporters = (env) => Math.max(1, Number(env.SUSPECT_MIN_REPORTERS) || 1)
+const LIMITS = { perInstallHour: 8, perIpHour: 20, pendingTotal: 3000, reason: 1000, describe: 300, note: 500, name: 64, url: 500, when: 100 }
+const isReplay = (v) => /^[A-Za-z0-9_-]{3,64}$/.test(v)
+
+/** Is this reporter verified? */
+async function isTrusted(env, pid, install) {
+  const r = await env.DB.prepare('SELECT id FROM trusted WHERE (reporter_pid IS NOT NULL AND reporter_pid = ?) OR (install IS NOT NULL AND install = ?) LIMIT 1')
+    .bind(pid ?? '', install ?? '')
+    .first()
+  return !!r
+}
+
+const json = (data, status = 200, headers = {}) =>
+  new Response(JSON.stringify(data), {
+    status,
+    headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...headers }
+  })
+const fail = (status, error) => json({ error }, status)
+const now = () => Date.now()
+const isPid = (v) => typeof v === 'string' && /^\d{1,24}$/.test(v)
+const clip = (v, n) => String(v ?? '').trim().slice(0, n)
+const isUrl = (v) => {
+  try {
+    const u = new URL(v)
+    return u.protocol === 'https:' || u.protocol === 'http:'
+  } catch {
+    return false
+  }
+}
+
+async function sha256(text) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('')
+}
+
+/** Constant-time compare (both sides hashed first, so lengths match) */
+async function sameSecret(a, b) {
+  const [x, y] = await Promise.all([sha256('k:' + a), sha256('k:' + b)])
+  let d = 0
+  for (let i = 0; i < x.length; i++) d |= x.charCodeAt(i) ^ y.charCodeAt(i)
+  return d === 0
+}
+
+const MEMBER_PREFIX = 'bsk_'
+const memberHash = (key) => sha256('member:' + key)
+
+/** Who is calling the admin API: the owner (ADMIN_KEY) or a member (personal key); null if neither */
+async function adminOf(req, env) {
+  const key = env.ADMIN_KEY
+  if (!key || key.length < 24) return null // refuse to run the admin side with a weak or missing key
+  const m = /^Bearer\s+(.+)$/i.exec(req.headers.get('authorization') || '')
+  if (!m) return null
+  const token = m[1].trim()
+  if (await sameSecret(token, key)) return { id: 0, name: adminName(env), role: 'owner' }
+  if (!token.startsWith(MEMBER_PREFIX) || token.length > 100) return null
+  const row = await env.DB.prepare('SELECT id, name, role, last_used FROM admins WHERE key_hash = ? AND revoked_at IS NULL').bind(await memberHash(token)).first()
+  if (!row) return null
+  if (!row.last_used || now() - row.last_used > 5 * 60e3) await env.DB.prepare('UPDATE admins SET last_used = ? WHERE id = ?').bind(now(), row.id).run()
+  return { id: row.id, name: row.name, role: row.role === 'owner' ? 'owner' : 'mod' }
+}
+
+async function bumpVersion(env) {
+  await env.DB.prepare("UPDATE meta SET v = CAST(CAST(v AS INTEGER) + 1 AS TEXT) WHERE k = 'list_version'").run()
+}
+async function listVersion(env) {
+  const r = await env.DB.prepare("SELECT v FROM meta WHERE k = 'list_version'").first()
+  return r ? String(r.v) : '1'
+}
+async function audit(env, who, action, pid, detail) {
+  const d = { ...(detail || {}), by: who?.name || null }
+  await env.DB.prepare('INSERT INTO audit (at, action, pid, detail) VALUES (?, ?, ?, ?)').bind(now(), action, pid ?? null, JSON.stringify(d)).run()
+}
+async function readBody(req, max = 8192) {
+  const text = await req.text()
+  if (text.length > max) throw Object.assign(new Error('Request too large'), { status: 413 })
+  try {
+    return JSON.parse(text || '{}')
+  } catch {
+    throw Object.assign(new Error('Not valid JSON'), { status: 400 })
+  }
+}
+
+// players
+
+async function getGlobal(req, env) {
+  const version = await listVersion(env)
+  const etag = `"v${version}"`
+  if (req.headers.get('if-none-match') === etag) return new Response(null, { status: 304, headers: { etag } })
+  const [{ results }, sus, links] = await Promise.all([
+    env.DB.prepare(
+      `SELECT m.pid, m.name, m.note, m.at, m.updated_at, m.report_id, m.approved_by,
+         (SELECT GROUP_CONCAT(x.reporter_name, char(1)) FROM reports x WHERE x.pid = m.pid AND x.type = 'mark' AND x.status = 'approved' AND x.reporter_name IS NOT NULL) AS reported_by
+       FROM marks m ORDER BY m.updated_at DESC`
+    ).all(),
+    env.DB.prepare(
+      `SELECT pid, MAX(name) AS name, COUNT(DISTINCT install) AS reporters, MIN(created_at) AS since,
+         GROUP_CONCAT(reporter_name, char(1)) AS reported_by FROM reports
+       WHERE type = 'mark' AND status = 'pending' AND trusted = 1 AND pid NOT IN (SELECT pid FROM marks)
+       GROUP BY pid HAVING COUNT(DISTINCT install) >= ? ORDER BY since DESC`
+    )
+      .bind(minReporters(env))
+      .all(),
+    env.DB.prepare('SELECT install, pid, name, role FROM account_links WHERE public = 1 ORDER BY install, role').all()
+  ])
+  // Linked accounts the players chose to show: one group per install, 2+ accounts
+  const byInstall = new Map()
+  for (const l of links.results) {
+    if (!byInstall.has(l.install)) byInstall.set(l.install, [])
+    byInstall.get(l.install).push({ pid: l.pid, name: l.name || '', role: l.role === 'main' || l.role === 'smurf' ? l.role : null })
+  }
+  return json(
+    {
+      version: Number(version),
+      contact: CONTACT,
+      // reportedBy: reporters' in-game names; approvedBy: the admin; manual: added by hand (no report)
+      cheaters: results.map((r) => ({
+        pid: r.pid,
+        name: r.name || '',
+        note: r.note || '',
+        since: r.at,
+        updatedAt: r.updated_at,
+        reportedBy: names(r.reported_by),
+        approvedBy: r.approved_by || adminName(env),
+        manual: !r.report_id
+      })),
+      // Reasons and evidence stay private
+      suspected: sus.results.map((r) => ({ pid: r.pid, name: r.name || '', reports: r.reporters, since: r.since, reportedBy: names(r.reported_by), auto: true })),
+      linked: [...byInstall.values()].filter((g) => g.length >= 2)
+    },
+    200,
+    { etag, 'cache-control': 'public, max-age=60' }
+  )
+}
+
+async function postReport(req, env) {
+  const b = await readBody(req)
+  const type = b.type === 'unmark' ? 'unmark' : b.type === 'mark' ? 'mark' : null
+  const pid = String(b.pid ?? '')
+  const install = clip(b.install, 64)
+  const reason = clip(b.reason, b.type === 'mark' ? LIMITS.describe : LIMITS.reason)
+  const evidence = clip(b.evidence, LIMITS.url)
+  const discord = !!b.discord
+  const replay = clip(b.replay ?? b.fid, 64)
+  const when = clip(b.when, LIMITS.when)
+
+  if (!type) return fail(400, "type must be 'mark' or 'unmark'.")
+  if (!isPid(pid)) return fail(400, 'That player id is not valid.')
+  if (!/^[A-Za-z0-9-]{8,64}$/.test(install)) return fail(400, 'Missing install id.')
+  if (evidence && !isUrl(evidence)) return fail(400, 'The evidence link must start with https://')
+  if (!replay) return fail(400, 'Add the replay / match ID.')
+  if (!isReplay(replay)) return fail(400, 'That replay ID looks wrong: letters and numbers only.')
+  if (type === 'mark' && !when) return fail(400, 'Add when in the match it happened (for example 12:40).')
+
+  const ipHash = await sha256((env.IP_SALT || env.ADMIN_KEY || 'salt') + '|' + (req.headers.get('cf-connecting-ip') || ''))
+  const reporterPid = isPid(String(b.reporter?.pid ?? '')) ? String(b.reporter.pid) : null
+  const blocked = await env.DB.prepare('SELECT id FROM blocks WHERE install = ? OR ip_hash = ? OR (reporter_pid IS NOT NULL AND reporter_pid = ?) LIMIT 1')
+    .bind(install, ipHash, reporterPid ?? '')
+    .first()
+  if (blocked) return fail(403, `You can't send reports. If you think this is a mistake, contact ${CONTACT} on Discord.`)
+  // Accounts on the cheater list can't report anyone; the one thing they can send is an appeal (unmark) for their own account
+  if (reporterPid && !(type === 'unmark' && pid === reporterPid)) {
+    const listed = await env.DB.prepare('SELECT pid FROM marks WHERE pid = ?').bind(reporterPid).first()
+    if (listed) return fail(403, "Accounts on the cheater list can't send reports. You can still ask to unmark your own account.")
+  }
+  const hourAgo = now() - 3600e3
+  const [byInstall, byIp, pending, dup, current, open] = await Promise.all([
+    env.DB.prepare('SELECT COUNT(*) AS n FROM reports WHERE install = ? AND created_at > ?').bind(install, hourAgo).first(),
+    env.DB.prepare('SELECT COUNT(*) AS n FROM reports WHERE ip_hash = ? AND created_at > ?').bind(ipHash, hourAgo).first(),
+    env.DB.prepare("SELECT COUNT(*) AS n FROM reports WHERE status = 'pending'").first(),
+    env.DB.prepare("SELECT id FROM reports WHERE install = ? AND pid = ? AND type = ? AND status = 'pending'").bind(install, pid, type).first(),
+    env.DB.prepare('SELECT pid FROM marks WHERE pid = ?').bind(pid).first(),
+    env.DB.prepare("SELECT COUNT(*) AS n FROM reports WHERE pid = ? AND type = 'mark' AND status = 'pending'").bind(pid).first()
+  ])
+  if (byInstall.n >= LIMITS.perInstallHour || byIp.n >= LIMITS.perIpHour) return fail(429, 'Too many reports in the last hour. Try again later.')
+  if (pending.n >= LIMITS.pendingTotal) return fail(503, 'The review queue is full right now. Try again later.')
+  const trusted = await isTrusted(env, reporterPid, install)
+  if (dup) return json({ id: dup.id, status: 'pending', duplicate: true, trusted })
+  if (type === 'unmark' && !current && !open.n) return fail(400, "That player isn't on the global list.")
+  if (type === 'mark' && current) return fail(400, 'That player is already on the global list as a cheater.')
+  if (type === 'mark' && String(b.reporter?.pid ?? '') === pid) return fail(400, "You can't report yourself.")
+
+  const r = await env.DB.prepare(
+    `INSERT INTO reports (type, pid, name, kind, reason, replay, at_time, trusted, evidence, discord, fid, install, reporter_pid, reporter_name, ip_hash, app_version, status, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?) RETURNING id`
+  )
+    .bind(type, pid, clip(b.name, LIMITS.name), type === 'mark' ? 'cheater' : null, reason, replay || null, when || null, trusted ? 1 : 0, evidence || null, discord ? 1 : 0, /^\d{1,24}$/.test(String(b.fid ?? '')) ? String(b.fid) : null, install, reporterPid, clip(b.reporter?.name, LIMITS.name) || null, ipHash, clip(b.appVersion, 16), now())
+    .first()
+  if (type === 'mark' && trusted) await bumpVersion(env) // verified reporter: they show as Suspected now
+  return json({ id: r.id, status: 'pending', trusted }, 201)
+}
+
+const MAX_ACCOUNTS = 8
+
+/** The accounts used on one install, with main / smurf; replaces what was there */
+async function postAccounts(req, env) {
+  const b = await readBody(req)
+  const install = clip(b.install, 64)
+  if (!/^[A-Za-z0-9-]{8,64}$/.test(install)) return fail(400, 'Missing install id.')
+  const list = (Array.isArray(b.accounts) ? b.accounts : [])
+    .filter((a) => isPid(String(a?.pid ?? '')))
+    .slice(0, MAX_ACCOUNTS)
+    .map((a) => ({ pid: String(a.pid), name: clip(a.name, LIMITS.name), role: a.role === 'main' || a.role === 'smurf' ? a.role : null }))
+  const pub = b.public ? 1 : 0
+  const before = await env.DB.prepare('SELECT pid, name, role, public FROM account_links WHERE install = ? ORDER BY pid').bind(install).all()
+  const t = now()
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM account_links WHERE install = ?').bind(install),
+    ...list.map((a) =>
+      env.DB.prepare('INSERT INTO account_links (install, pid, name, role, public, updated_at) VALUES (?, ?, ?, ?, ?, ?)').bind(install, a.pid, a.name || null, a.role, pub, t)
+    )
+  ])
+  // The global list only changes when public links did
+  const key = (rows) => JSON.stringify(rows.filter((r) => r.public).map((r) => [r.pid, r.name || '', r.role]).sort())
+  const after = list.map((a) => ({ ...a, public: pub }))
+  if (key(before.results) !== key(after)) await bumpVersion(env)
+  const trusted = await isTrusted(env, null, install)
+  return json({ ok: true, accounts: list.length, trusted })
+}
+
+async function myReports(req, url, env) {
+  const install = clip(url.searchParams.get('install'), 64)
+  if (!/^[A-Za-z0-9-]{8,64}$/.test(install)) return fail(400, 'Missing install id.')
+  const { results } = await env.DB.prepare(
+    'SELECT id, type, pid, name, kind, status, decision_note, decided_at, created_at FROM reports WHERE install = ? ORDER BY created_at DESC LIMIT 100'
+  )
+    .bind(install)
+    .all()
+  const pid = url.searchParams.get('pid')
+  const reporterPid = isPid(pid || '') ? pid : null
+  const ipHash = await sha256((env.IP_SALT || env.ADMIN_KEY || 'salt') + '|' + (req.headers.get('cf-connecting-ip') || ''))
+  const [trusted, blocked] = await Promise.all([
+    isTrusted(env, reporterPid, install),
+    env.DB.prepare('SELECT id FROM blocks WHERE install = ? OR ip_hash = ? OR (reporter_pid IS NOT NULL AND reporter_pid = ?) LIMIT 1').bind(install, ipHash, reporterPid ?? '').first()
+  ])
+  return json({
+    reports: results.map((r) => ({ id: r.id, type: r.type, pid: r.pid, name: r.name || '', kind: r.kind, status: r.status, note: r.decision_note || '', decidedAt: r.decided_at, at: r.created_at })),
+    reporter: { trusted, blocked: !!blocked }
+  })
+}
+
+// admin
+
+async function adminReports(url, env) {
+  const status = url.searchParams.get('status') || 'pending'
+  const where = ['pending', 'approved', 'rejected'].includes(status) ? 'WHERE r.status = ?' : ''
+  const stmt = env.DB.prepare(
+    `SELECT r.*, m.pid AS current_pid, m.note AS current_note,
+       (SELECT COUNT(*) FROM reports x WHERE x.pid = r.pid AND x.type = 'mark' AND x.status = 'pending') AS open_reports,
+       (SELECT COUNT(*) FROM reports x WHERE x.pid = r.pid AND x.type = 'mark' AND x.status = 'pending' AND x.trusted = 1) AS open_trusted,
+       (SELECT COUNT(*) FROM trusted t WHERE (t.reporter_pid IS NOT NULL AND t.reporter_pid = r.reporter_pid) OR (t.install IS NOT NULL AND t.install = r.install)) AS reporter_trusted,
+       (SELECT COUNT(*) FROM reports x WHERE x.pid = r.pid AND x.type = 'mark') AS mark_reports,
+       (SELECT COUNT(DISTINCT x.install) FROM reports x WHERE x.pid = r.pid AND x.type = 'mark') AS reporters,
+       (SELECT GROUP_CONCAT(COALESCE(l.name, l.pid) || char(2) || COALESCE(l.role, ''), char(1)) FROM account_links l WHERE l.install = r.install AND l.pid IS NOT COALESCE(r.reporter_pid, '')) AS other_accounts
+     FROM reports r LEFT JOIN marks m ON m.pid = r.pid ${where}
+     ORDER BY r.created_at ${status === 'pending' ? 'ASC' : 'DESC'} LIMIT 300`
+  )
+  const { results } = await (where ? stmt.bind(status) : stmt).all()
+  return json({
+    reports: results.map((r) => ({
+      id: r.id,
+      type: r.type,
+      pid: r.pid,
+      name: r.name || '',
+      kind: r.kind,
+      reason: r.reason,
+      evidence: r.evidence,
+      discord: !!r.discord,
+      fid: r.fid,
+      install: r.install ? r.install.slice(0, 8) : '',
+      reporter: r.reporter_pid || r.reporter_name ? { pid: r.reporter_pid || '', name: r.reporter_name || '' } : null,
+      appVersion: r.app_version,
+      status: r.status,
+      note: r.decision_note || '',
+      decidedAt: r.decided_at,
+      at: r.created_at,
+      // suspected = shown to everyone (a verified reporter's report is open); reported = open but hidden
+      current: r.current_pid ? 'cheater' : r.open_trusted > 0 ? 'suspected' : r.open_reports > 0 ? 'reported' : null,
+      replay: r.replay || r.fid || null,
+      when: r.at_time || '',
+      trusted: !!r.trusted,
+      reporterTrusted: r.reporter_trusted > 0,
+      currentNote: r.current_note || '',
+      openReports: r.open_reports,
+      markReports: r.mark_reports,
+      reporters: r.reporters,
+      // Other accounts the reporter uses on the same install (main / smurf), as their app reported them
+      otherAccounts: r.other_accounts ? String(r.other_accounts).split(String.fromCharCode(1)).map((x) => { const [name, role] = x.split(String.fromCharCode(2)); return { name, role: role || null } }) : []
+    }))
+  })
+}
+
+async function decide(id, action, req, env, who) {
+  const b = await readBody(req)
+  const r = await env.DB.prepare('SELECT * FROM reports WHERE id = ?').bind(id).first()
+  if (!r) return fail(404, 'No such report.')
+  if (r.status !== 'pending') return fail(409, `Report #${id} was already ${r.status}.`)
+  const note = clip(b.note, LIMITS.note)
+  const t = now()
+  if (action === 'reject') {
+    // all: every open report of this type on the player (clears a Suspected allegation in one go)
+    const q = b.all
+      ? env.DB.prepare("UPDATE reports SET status = 'rejected', decision_note = ?, decided_at = ? WHERE pid = ? AND type = ? AND status = 'pending'").bind(note || null, t, r.pid, r.type)
+      : env.DB.prepare("UPDATE reports SET status = 'rejected', decision_note = ?, decided_at = ? WHERE id = ?").bind(note || null, t, id)
+    await q.run()
+    await bumpVersion(env)
+    await audit(env, who, b.all ? 'reject-all' : 'reject', r.pid, { report: id, type: r.type, note, name: r.name })
+    return json({ ok: true })
+  }
+  if (r.type === 'mark') {
+    const kind = 'cheater'
+    const prev = await env.DB.prepare('SELECT at FROM marks WHERE pid = ?').bind(r.pid).first()
+    await env.DB.batch([
+      env.DB.prepare('INSERT OR REPLACE INTO marks (pid, name, kind, note, at, updated_at, report_id, approved_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').bind(r.pid, r.name || '', kind, note, prev?.at ?? t, t, id, who.name),
+      env.DB.prepare("UPDATE reports SET status = 'approved', decision_note = ?, decided_at = ? WHERE id = ?").bind(note || null, t, id),
+      // Other pending mark reports on the same player are settled by this decision
+      env.DB.prepare("UPDATE reports SET status = 'approved', decision_note = ?, decided_at = ? WHERE pid = ? AND type = 'mark' AND status = 'pending' AND id <> ?").bind(note || null, t, r.pid, id)
+    ])
+    await bumpVersion(env)
+    await audit(env, who, 'approve-mark', r.pid, { report: id, note, name: r.name })
+  } else {
+    await env.DB.batch([
+      env.DB.prepare('DELETE FROM marks WHERE pid = ?').bind(r.pid),
+      env.DB.prepare("UPDATE reports SET status = 'approved', decision_note = ?, decided_at = ? WHERE id = ?").bind(note || null, t, id),
+      env.DB.prepare("UPDATE reports SET status = 'approved', decision_note = ?, decided_at = ? WHERE pid = ? AND type = 'unmark' AND status = 'pending' AND id <> ?").bind(note || null, t, r.pid, id),
+      // Cleared: open cheating reports on them are closed too, so they stop showing as Suspected
+      env.DB.prepare("UPDATE reports SET status = 'rejected', decision_note = ?, decided_at = ? WHERE pid = ? AND type = 'mark' AND status = 'pending'").bind('Cleared after an unmark request', t, r.pid)
+    ])
+    await bumpVersion(env)
+    await audit(env, who, 'approve-unmark', r.pid, { report: id, note, name: r.name })
+  }
+  return json({ ok: true })
+}
+
+/** Block whoever sent report :id (their install, signed-in account and IP hash) */
+async function blockReporter(id, req, env, who) {
+  const b = await readBody(req)
+  const r = await env.DB.prepare('SELECT * FROM reports WHERE id = ?').bind(id).first()
+  if (!r) return fail(404, 'No such report.')
+  const t = now()
+  await env.DB.prepare('INSERT INTO blocks (install, reporter_pid, reporter_name, ip_hash, reason, report_id, at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+    .bind(r.install, r.reporter_pid, r.reporter_name, r.ip_hash, clip(b.reason, LIMITS.note) || null, id, t)
+    .run()
+  let rejected = 0
+  if (b.rejectOpen !== false) {
+    // Their open reports are dropped too (clears any Suspected they caused)
+    const res = await env.DB.prepare(
+      "UPDATE reports SET status = 'rejected', decision_note = 'Reporter blocked', decided_at = ? WHERE status = 'pending' AND (install = ? OR ip_hash = ? OR (reporter_pid IS NOT NULL AND reporter_pid = ?))"
+    )
+      .bind(t, r.install, r.ip_hash, r.reporter_pid ?? '')
+      .run()
+    rejected = res.meta?.changes || 0
+    await bumpVersion(env)
+  }
+  await audit(env, who, 'block', r.reporter_pid, { report: id, name: r.reporter_name, note: clip(b.reason, LIMITS.note), rejected })
+  return json({ ok: true, rejected })
+}
+
+/** Verify whoever sent report :id: their open and future cheating reports show as Suspected right away */
+async function trustReporter(id, req, env, who) {
+  const b = await readBody(req)
+  const r = await env.DB.prepare('SELECT * FROM reports WHERE id = ?').bind(id).first()
+  if (!r) return fail(404, 'No such report.')
+  if (await isTrusted(env, r.reporter_pid, r.install)) return json({ ok: true, already: true })
+  await env.DB.prepare('INSERT INTO trusted (reporter_pid, reporter_name, install, note, report_id, at) VALUES (?, ?, ?, ?, ?, ?)')
+    .bind(r.reporter_pid, r.reporter_name, r.install, clip(b.note, LIMITS.note) || null, id, now())
+    .run()
+  const res = await env.DB.prepare(
+    "UPDATE reports SET trusted = 1 WHERE status = 'pending' AND type = 'mark' AND ((reporter_pid IS NOT NULL AND reporter_pid = ?) OR install = ?)"
+  )
+    .bind(r.reporter_pid ?? '', r.install)
+    .run()
+  await bumpVersion(env)
+  await audit(env, who, 'trust', r.reporter_pid, { report: id, name: r.reporter_name, open: res.meta?.changes || 0 })
+  return json({ ok: true, open: res.meta?.changes || 0 })
+}
+
+async function adminTrusted(env) {
+  const { results } = await env.DB.prepare(
+    `SELECT t.*,
+       (SELECT COUNT(*) FROM reports x WHERE x.type = 'mark' AND ((t.reporter_pid IS NOT NULL AND x.reporter_pid = t.reporter_pid) OR x.install = t.install)) AS reports,
+       (SELECT COUNT(*) FROM reports x WHERE x.type = 'mark' AND x.status = 'approved' AND ((t.reporter_pid IS NOT NULL AND x.reporter_pid = t.reporter_pid) OR x.install = t.install)) AS approved,
+       (SELECT COUNT(*) FROM reports x WHERE x.type = 'mark' AND x.status = 'rejected' AND ((t.reporter_pid IS NOT NULL AND x.reporter_pid = t.reporter_pid) OR x.install = t.install)) AS rejected
+     FROM trusted t ORDER BY t.at DESC`
+  ).all()
+  return json({
+    trusted: results.map((r) => ({ id: r.id, reporter: { pid: r.reporter_pid || '', name: r.reporter_name || '' }, install: (r.install || '').slice(0, 8), note: r.note || '', at: r.at, reports: r.reports, approved: r.approved, rejected: r.rejected }))
+  })
+}
+
+async function untrust(id, env, who) {
+  const t = await env.DB.prepare('SELECT * FROM trusted WHERE id = ?').bind(id).first()
+  if (!t) return fail(404, 'No such verified reporter.')
+  await env.DB.prepare('DELETE FROM trusted WHERE id = ?').bind(id).run()
+  // Their open reports stop counting toward Suspected (unless still verified another way)
+  if (!(await isTrusted(env, t.reporter_pid, t.install))) {
+    await env.DB.prepare("UPDATE reports SET trusted = 0 WHERE status = 'pending' AND ((reporter_pid IS NOT NULL AND reporter_pid = ?) OR install = ?)")
+      .bind(t.reporter_pid ?? '', t.install ?? '')
+      .run()
+  }
+  await bumpVersion(env)
+  await audit(env, who, 'untrust', t.reporter_pid, { name: t.reporter_name })
+  return json({ ok: true })
+}
+
+async function adminBlocks(env) {
+  const { results } = await env.DB.prepare(
+    `SELECT b.*, (SELECT COUNT(*) FROM reports x WHERE x.install = b.install OR x.ip_hash = b.ip_hash OR (b.reporter_pid IS NOT NULL AND x.reporter_pid = b.reporter_pid)) AS reports
+     FROM blocks b ORDER BY b.at DESC`
+  ).all()
+  return json({
+    blocks: results.map((r) => ({ id: r.id, install: (r.install || '').slice(0, 8), reporter: { pid: r.reporter_pid || '', name: r.reporter_name || '' }, reason: r.reason || '', reportId: r.report_id, reports: r.reports, at: r.at }))
+  })
+}
+
+async function unblock(id, env, who) {
+  const r = await env.DB.prepare('SELECT * FROM blocks WHERE id = ?').bind(id).first()
+  if (!r) return fail(404, 'No such block.')
+  await env.DB.prepare('DELETE FROM blocks WHERE id = ?').bind(id).run()
+  await audit(env, who, 'unblock', r.reporter_pid, { name: r.reporter_name, report: r.report_id })
+  return json({ ok: true })
+}
+
+async function adminMarks(env) {
+  const { results } = await env.DB.prepare('SELECT * FROM marks ORDER BY updated_at DESC').all()
+  return json({ marks: results.map((r) => ({ pid: r.pid, name: r.name || '', note: r.note || '', at: r.at, updatedAt: r.updated_at, reportId: r.report_id })), minReporters: minReporters(env) })
+}
+
+async function putMark(pid, req, env, who) {
+  if (!isPid(pid)) return fail(400, 'That player id is not valid.')
+  const b = await readBody(req)
+  const t = now()
+  const prev = await env.DB.prepare('SELECT at, report_id, approved_by FROM marks WHERE pid = ?').bind(pid).first()
+  const note = clip(b.note, LIMITS.note)
+  // Editing a listed cheater keeps where it came from; a new one by hand has no report
+  await env.DB.prepare('INSERT OR REPLACE INTO marks (pid, name, kind, note, at, updated_at, report_id, approved_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+    .bind(pid, clip(b.name, LIMITS.name), 'cheater', note, prev?.at ?? t, t, prev?.report_id ?? null, prev?.approved_by || who.name)
+    .run()
+  // Open cheating reports on them are settled by this
+  await env.DB.prepare("UPDATE reports SET status = 'approved', decision_note = ?, decided_at = ? WHERE pid = ? AND type = 'mark' AND status = 'pending'").bind(note || null, t, pid).run()
+  await bumpVersion(env)
+  await audit(env, who, prev ? 'edit-mark' : 'add-mark', pid, { note, name: clip(b.name, LIMITS.name) })
+  return json({ ok: true })
+}
+
+async function deleteMark(pid, env, who) {
+  if (!isPid(pid)) return fail(400, 'That player id is not valid.')
+  const r = await env.DB.prepare('DELETE FROM marks WHERE pid = ?').bind(pid).run()
+  if (!r.meta?.changes) return fail(404, "That player isn't on the global list.")
+  await bumpVersion(env)
+  await audit(env, who, 'remove-mark', pid, null)
+  return json({ ok: true })
+}
+
+async function adminAudit(env) {
+  const { results } = await env.DB.prepare('SELECT * FROM audit ORDER BY id DESC LIMIT 200').all()
+  return json({ audit: results.map((r) => ({ id: r.id, at: r.at, action: r.action, pid: r.pid, detail: r.detail ? JSON.parse(r.detail) : null })) })
+}
+
+// panel members (owner only)
+
+async function adminMembers(env) {
+  const { results } = await env.DB.prepare('SELECT id, name, role, created_at, last_used FROM admins WHERE revoked_at IS NULL ORDER BY created_at').all()
+  return json({ members: results.map((r) => ({ id: r.id, name: r.name, role: r.role, createdAt: r.created_at, lastUsed: r.last_used })) })
+}
+
+/** Add a moderator: returns their personal key once (only its hash is kept) */
+async function addMember(req, env, who) {
+  const b = await readBody(req)
+  const name = clip(b.name, 64)
+  if (!name) return fail(400, 'Give them a name (shown as "Approved by").')
+  const dup = await env.DB.prepare('SELECT id FROM admins WHERE revoked_at IS NULL AND lower(name) = lower(?)').bind(name).first()
+  if (dup || name.toLowerCase() === adminName(env).toLowerCase()) return fail(400, 'Someone on the panel already has that name.')
+  const bytes = crypto.getRandomValues(new Uint8Array(24))
+  const key = MEMBER_PREFIX + btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+  const r = await env.DB.prepare("INSERT INTO admins (name, role, key_hash, created_at) VALUES (?, 'mod', ?, ?) RETURNING id").bind(name, await memberHash(key), now()).first()
+  await audit(env, who, 'add-member', null, { name, member: r.id })
+  return json({ id: r.id, name, role: 'mod', key }, 201)
+}
+
+async function removeMember(id, env, who) {
+  const r = await env.DB.prepare('SELECT name FROM admins WHERE id = ? AND revoked_at IS NULL').bind(id).first()
+  if (!r) return fail(404, 'No such member.')
+  await env.DB.prepare('UPDATE admins SET revoked_at = ? WHERE id = ?').bind(now(), id).run()
+  await audit(env, who, 'remove-member', null, { name: r.name, member: id })
+  return json({ ok: true })
+}
+
+// router
+
+const ADMIN_HEADERS = {
+  'content-type': 'text/html; charset=utf-8',
+  'cache-control': 'no-store',
+  // Everything the page shows comes from reports (untrusted): no inline handlers, no outside scripts
+  'content-security-policy': "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+  'referrer-policy': 'no-referrer',
+  'x-content-type-options': 'nosniff'
+}
+
+export default {
+  async fetch(req, env) {
+    const url = new URL(req.url)
+    const p = url.pathname.replace(/\/+$/, '') || '/'
+    const m = req.method
+    try {
+      if (m === 'GET' && (p === '/admin' || p === '/')) return new Response(adminHtml, { headers: ADMIN_HEADERS })
+      if (m === 'GET' && p === '/favicon.ico') return new Response(null, { status: 204 })
+      if (m === 'GET' && p === '/v1/global') return await getGlobal(req, env)
+      if (m === 'POST' && p === '/v1/reports') return await postReport(req, env)
+      if (m === 'GET' && p === '/v1/reports/mine') return await myReports(req, url, env)
+      if (m === 'POST' && p === '/v1/accounts') return await postAccounts(req, env)
+
+      if (p.startsWith('/v1/admin/')) {
+        const who = await adminOf(req, env)
+        if (!who) {
+          await new Promise((r) => setTimeout(r, 400)) // slow down key guessing
+          return fail(401, env.ADMIN_KEY && env.ADMIN_KEY.length >= 24 ? 'Wrong key.' : 'ADMIN_KEY is not set on the server (needs 24+ characters).')
+        }
+        let mm
+        // Moderators: read reports, approve, reject
+        if (m === 'GET' && p === '/v1/admin/ping') return json({ ok: true })
+        if (m === 'GET' && p === '/v1/admin/me') return json({ name: who.name, role: who.role })
+        if (m === 'GET' && p === '/v1/admin/reports') return await adminReports(url, env)
+        if (m === 'POST' && (mm = /^\/v1\/admin\/reports\/(\d+)\/(approve|reject)$/.exec(p))) return await decide(Number(mm[1]), mm[2], req, env, who)
+        // Everything else: owner only
+        if (who.role !== 'owner') return fail(403, 'Only the owner can do that.')
+        if (m === 'POST' && (mm = /^\/v1\/admin\/reports\/(\d+)\/block$/.exec(p))) return await blockReporter(Number(mm[1]), req, env, who)
+        if (m === 'GET' && p === '/v1/admin/blocks') return await adminBlocks(env)
+        if (m === 'POST' && (mm = /^\/v1\/admin\/reports\/(\d+)\/trust$/.exec(p))) return await trustReporter(Number(mm[1]), req, env, who)
+        if (m === 'GET' && p === '/v1/admin/trusted') return await adminTrusted(env)
+        if (m === 'DELETE' && (mm = /^\/v1\/admin\/trusted\/(\d+)$/.exec(p))) return await untrust(Number(mm[1]), env, who)
+        if (m === 'DELETE' && (mm = /^\/v1\/admin\/blocks\/(\d+)$/.exec(p))) return await unblock(Number(mm[1]), env, who)
+        if (m === 'GET' && p === '/v1/admin/marks') return await adminMarks(env)
+        if (m === 'PUT' && (mm = /^\/v1\/admin\/marks\/(\d+)$/.exec(p))) return await putMark(mm[1], req, env, who)
+        if (m === 'DELETE' && (mm = /^\/v1\/admin\/marks\/(\d+)$/.exec(p))) return await deleteMark(mm[1], env, who)
+        if (m === 'GET' && p === '/v1/admin/audit') return await adminAudit(env)
+        if (m === 'GET' && p === '/v1/admin/members') return await adminMembers(env)
+        if (m === 'POST' && p === '/v1/admin/members') return await addMember(req, env, who)
+        if (m === 'DELETE' && (mm = /^\/v1\/admin\/members\/(\d+)$/.exec(p))) return await removeMember(Number(mm[1]), env, who)
+      }
+      return fail(404, 'Not found')
+    } catch (e) {
+      return fail(e.status || 500, e.status ? e.message : 'Server error')
+    }
+  }
+}

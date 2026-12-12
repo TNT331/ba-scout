@@ -1,0 +1,21 @@
+# Dependencies and builds
+node_modules/
+out/
+dist/
+portable/
+*.zip
+
+# Cloudflare
+server/node_modules/
+server/.wrangler/
+.dev.vars
+
+# Secrets: BATRACE access codes (copy src/main/clientIds.example.ts to clientIds.ts)
+src/main/clientIds.ts
+.env
+.env.*
+
+# Local
+*.log
+.DS_Store
+Thumbs.db

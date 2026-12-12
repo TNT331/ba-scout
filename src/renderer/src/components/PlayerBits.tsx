@@ -1,0 +1,221 @@
+// Small pieces of a player row, shared by the main window and the overlay
+import type { GameDot, Met } from '@shared/ipc'
+import { ABNORMAL_MIN_GAMES, kdCls, type KdBand, type SmurfFlag } from '@shared/stats/basic'
+import { TIERS, tierKey, dotColor, dotTitle, fmtDelta, fmtElo, fmtKd, metSummary } from '../lib/format'
+import { Spinner } from './ui'
+import { t, t as tr, tf } from '../lib/i18n'
+import { DECK_SKILL_MIN, type DeckSkill } from '@shared/dragon/rating/deckSkill'
+
+/** Skill score 0–10 with its tier colour */
+export function SkillBadge({
+  value,
+  tier,
+  loading,
+  noRated,
+  size
+}: {
+  value: number | null
+  tier: string | null
+  loading?: boolean
+  noRated?: boolean
+  size?: 'lg'
+}): React.JSX.Element {
+  const t = tier ? TIERS[tier] : null
+  if (value == null) {
+    return (
+      <span className={'skill none' + (size ? ' ' + size : '')} title={noRated ? 'No rated games in their recent history' : undefined}>
+        {loading ? <Spinner /> : noRated ? 'n/a' : '—'}
+      </span>
+    )
+  }
+  return (
+    <span className={'skill ' + (t?.cls || '') + (size ? ' ' + size : '')} title={tf('Skill {v} / 10: {tier} for their ELO', { v: value.toFixed(1), tier: tr(t?.label || '') })}>
+      {value.toFixed(1)}
+    </span>
+  )
+}
+
+/** Last games as squares, oldest → newest */
+export function ResultDots({
+  dots,
+  max = 10,
+  mapName,
+  loading
+}: {
+  dots: GameDot[]
+  max?: number
+  mapName?: (id: number) => string
+  loading?: boolean
+}): React.JSX.Element {
+  const list = dots.slice(-max)
+  if (!list.length) return <span className="dim">{loading ? <Spinner /> : '—'}</span>
+  return (
+    <span className="dots" aria-label={t("Recent games, oldest to newest")}>
+      {list.map((d) => (
+        <i
+          key={d.fid}
+          className={(d.win === false ? 'l' : d.win ? 'w' : 'u') + (d.early ? ' early' : '')}
+          style={{ background: dotColor(d.score) }}
+          title={dotTitle(d, mapName)}
+        />
+      ))}
+    </span>
+  )
+}
+
+/** Small national flags, drawn (no image files) */
+export function Flag({ nation, share, loading, title }: { nation: 'US' | 'RU' | null; share?: number | null; loading?: boolean; title?: string }): React.JSX.Element {
+  const tip = title
+    ? title
+    : nation == null
+      ? loading
+        ? tr('Checking which side they play')
+        : tr('Side not known yet')
+      : tf('Played {side} in their latest game', { side: tr(nation === 'US' ? 'USA' : 'Russia') }) +
+        (share != null ? tf(' (USA in {p}% of recent games)', { p: Math.round(share * 100) }) : '')
+  if (nation === 'RU') {
+    return (
+      <svg className="flag" viewBox="0 0 24 16" role="img" aria-label={t("Russia")}>
+        <title>{tip}</title>
+        <rect width="24" height="16" fill="#fff" />
+        <rect y="5.33" width="24" height="5.34" fill="#0039a6" />
+        <rect y="10.67" width="24" height="5.33" fill="#d52b1e" />
+      </svg>
+    )
+  }
+  if (nation === 'US') {
+    return (
+      <svg className="flag" viewBox="0 0 24 16" role="img" aria-label={t("USA")}>
+        <title>{tip}</title>
+        <rect width="24" height="16" fill="#fff" />
+        {[0, 2, 4, 6, 8, 10, 12].map((i) => (
+          <rect key={i} y={(i * 16) / 13} width="24" height={16 / 13} fill="#b22234" />
+        ))}
+        <rect width="10" height={(16 * 7) / 13} fill="#3c3b6e" />
+        {[0, 1, 2].map((r) => [0, 1, 2, 3].map((c) => <circle key={r + '-' + c} cx={1.4 + c * 2.4} cy={1.3 + r * 2.4} r="0.45" fill="#fff" />))}
+      </svg>
+    )
+  }
+  return (
+    <span className="flag none" title={tip}>
+      {loading ? <Spinner /> : null}
+    </span>
+  )
+}
+
+export function MetTag({ met }: { met?: Met | null }): React.JSX.Element | null {
+  const s = metSummary(met)
+  if (!s) return null
+  return (
+    <span className="tag met" title={s.long}>
+      {s.short}
+    </span>
+  )
+}
+
+/** "Smurf?" tag: low level but K/D and win rate of an experienced player */
+export function SmurfTag({ flag, short }: { flag: SmurfFlag | null; short?: boolean }): React.JSX.Element | null {
+  if (!flag) return null
+  return (
+    <span className={short ? 'ov-smurf' : 'tag smurf'} title={smurfText(flag)}>
+      {t(short ? 'Smurf' : 'Smurf?')}
+    </span>
+  )
+}
+
+export function smurfText(f: SmurfFlag): string {
+  return tf('Possible smurf: Lv {lv}, K/D {kd}, {wr}% wins', { lv: f.level, kd: f.kd.toFixed(2), wr: Math.round(f.winRate) })
+}
+
+/** Skill with one deck: small number in the deck's tier colour */
+export function DeckSkillTag({ s, withLabel }: { s: DeckSkill | null; withLabel?: boolean }): React.JSX.Element | null {
+  if (!s) return null
+  const tier = TIERS[tierKey(s.value) || 'average']
+  const few = s.games < DECK_SKILL_MIN
+  return (
+    <span className={'dskill ' + (tier?.cls || '') + (few ? ' few' : '')} title={deckSkillText(s)}>
+      {withLabel && <em>{tr('Skill')}</em>}
+      {s.value.toFixed(1)}
+    </span>
+  )
+}
+
+export function deckSkillText(s: DeckSkill): string {
+  return (
+    tf('Skill with this deck {v} / 10 ({tier}), from {n} rated games of 20+ min. Likely {a}–{b}.', {
+      v: s.value.toFixed(1),
+      tier: tr(TIERS[tierKey(s.value) || 'average']?.label || ''),
+      n: s.games,
+      a: s.range[0].toFixed(1),
+      b: s.range[1].toFixed(1)
+    }) + (s.games < DECK_SKILL_MIN ? '\n' + tr('Few games: treat it as a rough guess.') : '')
+  )
+}
+
+export function LevelTag({ level }: { level: number | null }): React.JSX.Element | null {
+  if (level == null) return null
+  return (
+    <span className="lvl" title={t("Account level")}>{t("Lv")}{' '}{level}
+    </span>
+  )
+}
+
+/** ELO with career average and recent change underneath */
+export function EloBlock({
+  elo,
+  avg,
+  change,
+  compact,
+  align
+}: {
+  elo: number | null
+  avg: number | null
+  change: number | null
+  compact?: boolean
+  align?: 'left'
+}): React.JSX.Element {
+  return (
+    <span className={'elo-block' + (align ? ' left' : '')}>
+      <b>{fmtElo(elo)}</b>
+      {!compact && (avg != null || change != null) && (
+        <small>
+          {avg != null && <span title={t("Career average ELO")}>{t("avg")}{' '}{fmtElo(avg)}</span>}
+          {change != null && (
+            <span className={change > 0 ? 'up' : change < 0 ? 'down' : ''} title={t("ELO change over their recent rated games (up to 30)")}>
+              {fmtDelta(change)}
+            </span>
+          )}
+        </small>
+      )}
+    </span>
+  )
+}
+
+/** K/D with the agreed bands: only bad trading gets colour (high K/D can be luck) */
+export function KdValue({
+  kd,
+  band,
+  games,
+  minMinutes,
+  compact,
+  align
+}: {
+  kd: number | null
+  band: KdBand
+  games: number
+  minMinutes: number
+  compact?: boolean
+  align?: 'left'
+}): React.JSX.Element {
+  return (
+    <span className={'kd-block ' + kdCls(band) + (align ? ' left' : '')} title={kd == null ? tr('No games long enough to count') : `${tr(band.note)}\n` + tf('From {n} games of {m}+ min', { n: games, m: minMinutes }) + ` (${tr('destruction ÷ losses')})`}>
+      <b>{fmtKd(kd)}</b>
+      {!compact && band.label && <small>{tr(band.label)}</small>}
+      {!compact && band.abnormal && games >= ABNORMAL_MIN_GAMES && (
+        <span className={compact ? 'ov-smurf kd-flag' : 'tag smurf kd-flag'} title={tr(band.note)}>
+          {tr(compact ? 'K/D!' : 'Abnormal K/D')}
+        </span>
+      )}
+    </span>
+  )
+}

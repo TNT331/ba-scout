@@ -1,0 +1,646 @@
+// Dragon score
+import { num, type MatchEntry, type MatchInfo, type PlayerData } from '../types/batrace'
+import { FRONT, MODEL, ROLE_KEYS, type Norm, type RoleKey, type RoleShare, type Roles } from './model'
+import { defaultRoles, rolesFromCareer, rolesFromUnits, type UnitMap } from './roles'
+import { awardTitles, type Title } from './titles'
+import type { StyleKey, SubKey } from './rating/model3'
+import { markOfRating, rateFromRaw, rawSubs, styleOf, type RawSubs } from './rating/rating'
+import type { SwingEvent } from './rating/swing'
+import type { CategoryPreference, HighlightUnit } from '../types/batrace'
+
+// Protobuf JSON drops zero fields: missing TeamId = team A (0), missing scores and zones = 0
+export const teamOf = (p: PlayerData): number => (p.TeamId == null ? 0 : p.TeamId)
+export const hasRating = (p: PlayerData): boolean =>
+  typeof p.OldRating === 'number' && typeof p.NewRating === 'number'
+export const isRated = (p: PlayerData): boolean =>
+  hasRating(p) && Math.abs((p.NewRating as number) - (p.OldRating as number)) >= 0.01
+
+/** AFK / disconnect thresholds */
+export const AFK = { lastSpawnFrac: 0.4, contribFrac: 0.15 }
+
+/** AFK: no destruction and no losses, or last deployment before 40% of the game with under 15% of the team average destruction */
+export function detectInactive(mi: MatchInfo): Set<string> {
+  const all = Object.values(mi?.Data || {})
+  const out = new Set<string>()
+  const start = num(mi?.StartTime)
+  const dur = num(mi?.TotalPlayTimeInSec)
+  for (const t of [0, 1]) {
+    const team = all.filter((p) => teamOf(p) === t)
+    const avgD = team.reduce((a, p) => a + num(p.DestructionScore), 0) / (team.length || 1)
+    for (const p of team) {
+      const D = num(p.DestructionScore)
+      const L = num(p.LossesScore)
+      if (D + L === 0) {
+        out.add(String(p.Id))
+        continue
+      }
+      const spawns = Object.values(p.UnitData || {}).map((u) => num(u.SpawnTime)).filter(Boolean)
+      if (!spawns.length || !start || !dur) continue
+      const lastSpawnFrac = (Math.max(...spawns) - start) / dur
+      if (lastSpawnFrac < AFK.lastSpawnFrac && D < AFK.contribFrac * avgD) out.add(String(p.Id))
+    }
+  }
+  return out
+}
+
+/** Trade weighting: what was lost and what it was killed with count differently */
+export const TRADE: { kill: RoleShare; loss: RoleShare } = {
+  kill: { armor: 1.2, inf: 1.2, recon: 1.1, aa: 1, heli: 0.9, jet: 0.8, arty: 0.75 },
+  loss: { armor: 0.75, inf: 0.7, recon: 0.9, aa: 1, heli: 1, jet: 1.1, arty: 1.4 }
+}
+/** Scale for both tables (scripts/fit-trade.ts: mean log2 multiplier is 0) */
+export const TRADE_NORM = { kill: 0.9719, loss: 1.1218 }
+
+export interface TradeMult {
+  /** Destruction multiplier */
+  k: number
+  /** Loss multiplier */
+  l: number
+}
+
+const mix = (w: RoleShare, share: Partial<Record<RoleKey | '_', number>>): number | null => {
+  let s = 0
+  let n = 0
+  // Only the 7 roles and "_" (transport/logistics); Roles also carries fields like known
+  for (const k of [...ROLE_KEYS, '_'] as const) {
+    const v = share[k]
+    if (!v) continue
+    s += v * (k === '_' ? 1 : w[k])
+    n += v
+  }
+  return n > 0 ? s / n : null
+}
+
+/** A player's trade multiplier for one game */
+export function tradeMult(p: PlayerData, roles?: RoleShare | null, unitMap?: UnitMap): TradeMult {
+  const um = unitMap || MODEL.units || {}
+  const kShare: Partial<Record<RoleKey | '_', number>> = {}
+  const lShare: Partial<Record<RoleKey | '_', number>> = {}
+  for (const u of Object.values(p?.UnitData || {})) {
+    const e = um[u.Id]
+    const r: RoleKey | '_' = (e && e[0]) || '_'
+    const kills = num(u.KilledCount)
+    if (kills) kShare[r] = (kShare[r] || 0) + kills
+    if (u.DeathTime && !u.WasRefunded) lShare[r] = (lShare[r] || 0) + ((e && e[1]) || 1)
+  }
+  const fb = roles ? mix(TRADE.kill, roles) : null
+  const fl = roles ? mix(TRADE.loss, roles) : null
+  const k = mix(TRADE.kill, kShare) ?? fb ?? 1 / TRADE_NORM.kill
+  const l = mix(TRADE.loss, lShare) ?? fl ?? 1 / TRADE_NORM.loss
+  return { k: k * TRADE_NORM.kill, l: l * TRADE_NORM.loss }
+}
+
+const C_SCORE = 200 // smoothing for destroyed/lost (keeps log finite at 0)
+const eloExpect = (own: number, opp: number, scale: number): number =>
+  1 / (1 + Math.pow(10, (opp - own) / scale))
+
+/** Expected win chance before the game (team A), same formula and scale as the model, from both team ELO averages */
+export function teamWinExpect(eloA: number[], eloB: number[]): number | null {
+  if (!eloA.length || !eloB.length) return null
+  const avg = (a: number[]): number => a.reduce((s, v) => s + v, 0) / a.length
+  return eloExpect(avg(eloA), avg(eloB), MODEL.expect.scale)
+}
+
+export interface MatchFeatures {
+  fid: string
+  mapId: number | null
+  endTime: number | null
+  minutes: number
+  rated: boolean
+  team: number
+  teamSize: number
+  oppSize: number
+  outnumbered: boolean
+  afk: boolean
+  won: boolean | null
+  S: number | null
+  E: number
+  expected: number
+  eloBefore: number | null
+  eloDelta: number | null
+  teamElo: number | null
+  oppElo: number | null
+  matchElo: number | null
+  eloN: number
+  gapN: number
+  kd: number
+  contrib: number | null
+  obj: number | null
+  destruction: number
+  losses: number
+  objectives: number
+  conscript: boolean
+  x: { kd: number; con: number; obj: number; dpm: number }
+}
+
+export interface FeatureOpts {
+  /** Allow custom games (single-game review; expected win chance 0.5) */
+  allowUnrated?: boolean
+  /** Known winner (0/1), for unranked games */
+  winnerTeam?: number | null
+  /** AFK player IDs (default: no destruction and no losses) */
+  inactive?: Set<string>
+  /** Player ID → share of the game missed 0-1 (default: all of it) */
+  absence?: Map<string, number>
+  expect?: { scale: number; afkPenalty: number }
+  /** Player ID → trade multiplier (default 1, unweighted) */
+  trade?: Map<string, TradeMult>
+}
+
+/** One game → one player's features */
+export function matchFeatures(
+  raw: MatchEntry,
+  stbid: string | number,
+  opts: FeatureOpts = {}
+): MatchFeatures | null {
+  const d = raw?.data || {}
+  const all = Object.values(d.Data || {})
+  const me = all.find((p) => String(p.Id) === String(stbid))
+  if (!me || (teamOf(me) !== 0 && teamOf(me) !== 1)) return null
+  const rated = isRated(me)
+  if (!rated && !opts.allowUnrated) return null // custom / unranked
+  const team = all.filter((p) => teamOf(p) === teamOf(me))
+  const opp = all.filter((p) => teamOf(p) === 1 - teamOf(me))
+  if (!opp.length) return null
+  const inactiveAll = opts.inactive || detectInactive(d)
+  const afk = inactiveAll.has(String(stbid))
+  // Missing-player correction counts others only: going AFK yourself doesn't earn the outnumbered bonus
+  const inactive = new Set([...inactiveAll].filter((id) => String(id) !== String(stbid)))
+  const active = (list: PlayerData[]): PlayerData[] => list.filter((p) => !inactive.has(String(p.Id)))
+  const avgElo = (list: PlayerData[]): number | null => {
+    const r = list.filter(hasRating)
+    return r.length ? r.reduce((a, p) => a + (p.OldRating as number), 0) / r.length : null
+  }
+  const absent = (p: PlayerData): number => opts.absence?.get(String(p.Id)) ?? 1
+  const missing = (list: PlayerData[]): number =>
+    list.filter((p) => inactive.has(String(p.Id))).reduce((s, p) => s + absent(p), 0)
+  const teamElo = avgElo(active(team))
+  const oppElo = avgElo(active(opp))
+  const matchElo = avgElo(team.concat(opp))
+  // Team average counts active players only: AFK teammates don't lower it
+  const onTeam = active(team).length ? active(team) : team
+  const sum = (list: PlayerData[], k: keyof PlayerData): number =>
+    list.reduce((a, p) => a + num(p[k]), 0)
+  const D = num(me.DestructionScore)
+  const L = num(me.LossesScore)
+  const O = num(me.ObjectivesCaptured)
+  const avgD = sum(onTeam, 'DestructionScore') / onTeam.length
+  // Weighted scores for the model; team average uses weighted destruction too
+  const tm = (p: PlayerData): TradeMult => opts.trade?.get(String(p.Id)) || { k: 1, l: 1 }
+  const Dw = D * tm(me).k
+  const Lw = L * tm(me).l
+  const avgDw = onTeam.reduce((a, p) => a + num(p.DestructionScore) * tm(p).k, 0) / onTeam.length
+  const avgO = sum(onTeam, 'ObjectivesCaptured') / onTeam.length
+  const minutes = num(d.TotalPlayTimeInSec) / 60
+  let won: boolean | null = null
+  if (rated) won = (me.NewRating as number) > (me.OldRating as number) // ranked: winners gain, losers drop
+  else if (opts.winnerTeam === 0 || opts.winnerTeam === 1) won = opts.winnerTeam === teamOf(me)
+  const ex = opts.expect || MODEL.expect
+  let E = 0.5
+  if (rated && teamElo != null && oppElo != null) {
+    E = eloExpect(teamElo - ex.afkPenalty * missing(team), oppElo - ex.afkPenalty * missing(opp), ex.scale)
+  }
+  const elo = hasRating(me) ? (me.OldRating as number) : null
+  return {
+    fid: String(raw.matchId != null ? raw.matchId : ''),
+    mapId: d.MapId != null ? d.MapId : null,
+    endTime: d.EndTime ? d.EndTime * 1000 : null,
+    minutes,
+    rated,
+    team: teamOf(me),
+    teamSize: team.length,
+    oppSize: opp.length,
+    outnumbered: active(team).length < active(opp).length,
+    afk,
+    won,
+    S: won == null ? null : won ? 1 : 0,
+    E,
+    expected: E,
+    eloBefore: elo,
+    eloDelta: hasRating(me) ? (me.NewRating as number) - (me.OldRating as number) : null,
+    teamElo,
+    oppElo,
+    matchElo,
+    eloN: elo != null && rated ? (elo - 2100) / 400 : 0,
+    gapN: elo != null && rated && matchElo != null ? (elo - matchElo) / 400 : 0,
+    // Raw multipliers for display
+    kd: L > 0 ? D / L : D > 0 ? 10 : 1,
+    contrib: avgD > 0 ? D / avgD : null,
+    obj: avgO > 0 ? O / avgO : null,
+    destruction: D,
+    losses: L,
+    objectives: O,
+    conscript: rated && matchElo != null && elo != null && elo < matchElo - 200,
+    // Log measures for the model
+    x: {
+      kd: Math.log2((Dw + C_SCORE) / (Lw + C_SCORE)),
+      con: Math.log2((Dw + C_SCORE) / (avgDw + C_SCORE)),
+      obj: Math.log2((O + 1) / (avgO + 1)),
+      dpm: Math.log2((D + C_SCORE) / Math.max(minutes, 5))
+    }
+  }
+}
+
+/** Normalised against players with the same role mix, ELO and rating gap */
+export function zScores(
+  f: MatchFeatures,
+  roles: RoleShare,
+  norm: Norm
+): { kd: number; con: number; obj: number } {
+  const z = {} as { kd: number; con: number; obj: number }
+  for (const k of ['kd', 'con', 'obj'] as const) {
+    const n = norm[k]
+    let mu = n.elo * f.eloN + n.gap * f.gapN
+    let v = 0
+    for (const q of ROLE_KEYS) {
+      mu += (roles[q] || 0) * n.mu[q]
+      v += (roles[q] || 0) * n.sigma[q] * n.sigma[q]
+    }
+    z[k] = (f.x[k] - mu) / Math.sqrt(v || 1)
+  }
+  return z
+}
+
+/** Normal CDF (fallback with no table) */
+export function phi(z: number): number {
+  const t = 1 / (1 + 0.2316419 * Math.abs(z))
+  const d = 0.3989423 * Math.exp((-z * z) / 2)
+  const p = d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274))))
+  return z > 0 ? 1 - p : p
+}
+
+/** Percentile 0-1 from a 101-point quantile table */
+export function pctOf(v: number, q?: number[]): number {
+  if (!Array.isArray(q) || q.length < 2) return phi(v)
+  const n = q.length - 1
+  if (v <= q[0]) return 0
+  if (v >= q[n]) return 1
+  let lo = 0
+  let hi = n
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1
+    if (q[mid] <= v) lo = mid
+    else hi = mid
+  }
+  const span = q[hi] - q[lo]
+  return (lo + (span > 0 ? (v - q[lo]) / span : 0.5)) / n
+}
+
+/** Zone weight scaled by role: frontline (armor, infantry, recon) takes zones */
+export const objFactor = (roles: RoleShare): number =>
+  FRONT.reduce((s, k) => s + (roles[k] || 0), 0) +
+  0.2 * ROLE_KEYS.filter((k) => !FRONT.includes(k)).reduce((s, k) => s + (roles[k] || 0), 0)
+
+export interface ScoreParts {
+  kd: number | null
+  contrib: number | null
+  obj: number | null
+  outcome: number | null
+}
+
+/** Single-game total (z-score scale) + part percentiles */
+export function scoreMatch(
+  f: MatchFeatures,
+  roles: RoleShare,
+  kind: 'match' | 'career'
+): { c: number; pct: number; parts: ScoreParts } {
+  const norm = MODEL.norm?.[kind] || null
+  const w = MODEL.weights
+  const outSd = MODEL.outSd
+  const parts: ScoreParts = { kd: null, contrib: null, obj: null, outcome: null }
+  let stat = 0
+  if (norm) {
+    const z = zScores(f, roles, norm)
+    const of = objFactor(roles)
+    stat = (w.kd * z.kd + w.con * z.con + w.obj * of * z.obj) / (w.kd + w.con + w.obj * of)
+    parts.kd = pctOf(z.kd, norm.kd.q)
+    parts.contrib = pctOf(z.con, norm.con.q)
+    parts.obj = pctOf(z.obj, norm.obj.q)
+  }
+  const out = f.S == null ? 0 : (f.S - f.E) / outSd
+  // Win/loss part hidden when it doesn't count, so it doesn't look counted
+  if (f.S != null && w.out) parts.outcome = phi(out)
+  const c = stat + w.out * out
+  const pct = pctOf(c, MODEL.matchPct?.[kind])
+  return { c, pct, parts }
+}
+
+export const to10 = (p: number): number => Math.round((1 + 9 * p) * 10) / 10
+
+export type Mark = 'dragon' | 'qu' | 'min'
+/** Judged on the shown score (no "2.8 but marked neutral"): top 20% / bottom 20% */
+export function markOf(pct: number): Mark {
+  const mk = MODEL.marks
+  const v = to10(pct)
+  return v >= to10(mk.dragon) ? 'dragon' : v <= to10(mk.qu) ? 'qu' : 'min'
+}
+export function tierOf(pct: number): string {
+  const t = MODEL.tiers
+  const v = to10(pct) // also judged on the shown score
+  return (t.find(([p]) => v >= to10(p)) || t[t.length - 1])[1]
+}
+
+/** Kalman filter: skill drifts slowly per game, each game a noisy observation; short games noisier */
+export function kalman(scores: number[], minutesList: number[]): { m: number; P: number; P0: number } {
+  const k = MODEL.kalman
+  let m = 0
+  let P = k.P0
+  for (let i = 0; i < scores.length; i++) {
+    P += k.q
+    const R = k.r / Math.min(1, Math.max(0.3, (minutesList[i] || 0) / k.shortMin))
+    const K = P / (P + R)
+    m += K * (scores[i] - m)
+    P *= 1 - K
+  }
+  return { m, P, P0: k.P0 }
+}
+
+const median = (a: number[]): number | null => {
+  if (!a.length) return null
+  const s = [...a].sort((x, y) => x - y)
+  const h = s.length >> 1
+  return s.length % 2 ? s[h] : (s[h - 1] + s[h]) / 2
+}
+
+export interface DragonReason {
+  key: string
+  weight: number
+  params: Record<string, unknown>
+}
+/** One game row: MatchFeatures without model internals, plus part percentiles, game score and mark */
+export interface DragonRow extends Omit<MatchFeatures, 'x' | 'S' | 'E' | 'eloN' | 'gapN'> {
+  parts: ScoreParts
+  score: number
+  mark: Mark
+  map?: string
+  /** BA rating: this game's Rating; full = from complete game data (else the simple estimate) */
+  rating?: number
+  full?: boolean
+  style?: StyleKey | null
+  /** BA Scout: this game's performance vs. what's normal at their ELO (z-score) */
+  perf?: number
+}
+export interface DragonScore {
+  stbid: string
+  value: number
+  range: [number, number]
+  tier: string
+  confidence: number
+  matchCount: number
+  roles: { known: boolean } & Record<RoleKey, number>
+  parts: Record<string, number | null>
+  summary: {
+    kdMedian: number | null
+    /** K/D over these 20 games: Σ destroyed ÷ Σ lost (steadier than a per-game average; shown in the UI) */
+    kdAgg: number | null
+    contribMedian: number | null
+    objMedian: number | null
+    avgExpected: number
+    winRate: number
+  }
+  reasons: DragonReason[]
+  rows: DragonRow[]
+  /** BA rating extras (computeDragon3 only) */
+  v3?: import('./rating/dragon3').Dragon3Extra
+  error?: undefined
+}
+
+/** A player's dragon score */
+export function computeDragonScore(input: {
+  stbid: string | number
+  matches?: MatchEntry[]
+  categoryPreferences?: CategoryPreference[]
+  highlightUnits?: HighlightUnit[]
+}): DragonScore | { error: 'noRated'; stbid: string } {
+  const { stbid, matches, categoryPreferences, highlightUnits } = input
+  const roles: Roles = rolesFromCareer(categoryPreferences, highlightUnits) || defaultRoles()
+  const feats = (Array.isArray(matches) ? matches : [])
+    // History list has no units: own trade multiplier from career mix, teammates 1 (average)
+    .map((m) => matchFeatures(m, stbid, { trade: new Map([[String(stbid), tradeMult({ Id: stbid }, roles)]]) }))
+    .filter((f): f is MatchFeatures => !!f)
+    .slice(0, 30)
+  if (!feats.length) return { error: 'noRated', stbid: String(stbid) }
+
+  const rows = feats.map((f) => {
+    const s = scoreMatch(f, roles, 'career')
+    return { ...f, x: undefined, c: s.c, parts: s.parts, score: to10(s.pct), mark: markOf(s.pct) }
+  })
+  // Kalman from oldest to newest
+  const chron = [...rows].reverse()
+  const k = kalman(chron.map((r) => r.c), chron.map((r) => r.minutes))
+  const playerQ = MODEL.playerPct
+  const pct = pctOf(k.m, playerQ)
+  const sdM = Math.sqrt(k.P)
+  const range: [number, number] = [to10(pctOf(k.m - sdM, playerQ)), to10(pctOf(k.m + sdM, playerQ))]
+  const value = to10(pct)
+  const tier = tierOf(pct)
+  const parts: Record<string, number | null> = {}
+  for (const key of ['kd', 'contrib', 'obj', 'outcome'] as const) {
+    const v = rows.map((r) => r.parts[key]).filter((x): x is number => x != null)
+    parts[key] = v.length ? Math.round((v.reduce((a, b) => a + b, 0) / v.length) * 100) / 100 : null
+  }
+
+  // Explanation: the parts furthest from average (percentiles among similar players, 0.5 = average)
+  const kdMed = median(feats.map((f) => f.kd))
+  const contribMed = median(feats.map((f) => f.contrib).filter((x): x is number => x != null))
+  const objMed = median(feats.map((f) => f.obj).filter((x): x is number => x != null))
+  const avgExp = feats.reduce((a, f) => a + f.E, 0) / feats.length
+  const winRate = feats.filter((f) => f.won).length / feats.length
+  const frontShare = FRONT.reduce((s, q) => s + roles[q], 0)
+  const reasons: DragonReason[] = []
+  const push = (key: string, weight: number, params: Record<string, unknown> = {}): void => {
+    reasons.push({ key, weight: Math.round(weight * 100) / 100, params })
+  }
+  const dev = (p: number | null): number => (p == null ? 0 : p - 0.5)
+  if (dev(parts.kd) <= -0.12) {
+    push(frontShare >= 0.5 ? 'kdLowFront' : 'kdLowSupport', dev(parts.kd) * 4, {
+      kd: (kdMed as number).toFixed(2), p: Math.round((parts.kd as number) * 100)
+    })
+  } else if (dev(parts.kd) >= 0.12) {
+    push('kdHigh', dev(parts.kd) * 4, { kd: (kdMed as number).toFixed(2), p: Math.round((parts.kd as number) * 100) })
+  }
+  if (Math.abs(dev(parts.contrib)) >= 0.12) {
+    push((parts.contrib as number) > 0.5 ? 'contribHigh' : 'contribLow', dev(parts.contrib) * 4, {
+      x: contribMed != null ? contribMed.toFixed(2) : '-'
+    })
+  }
+  const over = winRate - avgExp
+  if (MODEL.weights.out && Math.abs(over) >= 0.1) {
+    push(over > 0 ? 'overperform' : 'underperform', over * 3, {
+      win: Math.round(winRate * 100), exp: Math.round(avgExp * 100)
+    })
+  }
+  if (avgExp <= 0.42) push('underdog', 0, { exp: Math.round(avgExp * 100) })
+  const nConscript = feats.filter((f) => f.conscript).length
+  if (nConscript) push('conscript', 0, { n: nConscript })
+  const nAfk = feats.filter((f) => f.afk).length
+  if (nAfk) push('afkGames', -0.3 * nAfk, { n: nAfk })
+  const nShort = feats.filter((f) => f.minutes < 10).length
+  if (nShort >= 3) push('shortGames', 0, { n: nShort })
+  if (!roles.known) push('roleUnknown', 0)
+  if (feats.length < 8) push('fewMatches', 0, { n: feats.length })
+  reasons.sort((a, b) => Math.abs(b.weight) - Math.abs(a.weight))
+
+  const roleOut = { known: roles.known } as DragonScore['roles']
+  for (const q of ROLE_KEYS) roleOut[q] = Math.round(roles[q] * 100)
+  return {
+    stbid: String(stbid),
+    value,
+    range,
+    tier,
+    confidence: Math.round((1 - k.P / (k.P0 + MODEL.kalman.q * feats.length)) * 100) / 100,
+    matchCount: feats.length,
+    roles: roleOut,
+    parts,
+    summary: {
+      kdMedian: kdMed,
+      kdAgg: (() => {
+        const d = feats.reduce((a, f) => a + f.destruction, 0)
+        const l = feats.reduce((a, f) => a + f.losses, 0)
+        return l > 0 ? Math.round((d / l) * 100) / 100 : null
+      })(),
+      contribMedian: contribMed,
+      objMedian: objMed,
+      avgExpected: Math.round(avgExp * 100) / 100,
+      winRate: Math.round(winRate * 100) / 100
+    },
+    reasons,
+    rows: rows.map(({ c, x, S, E, eloN, gapN, ...r }) => r)
+  }
+}
+
+export interface ReviewPlayer {
+  id: string
+  name: string
+  teamId: number
+  score: number
+  mark: Mark
+  titles: Title[]
+  mvp: boolean
+  blame: boolean
+  afk: boolean
+  impact: number
+  outnumbered: boolean
+  conscript: boolean
+  won: boolean | null
+  rated: boolean
+  roleKnown: boolean
+  roles: Record<string, number>
+  parts: ScoreParts
+  kd: number
+  contrib: number | null
+  obj: number | null
+  /** BA rating: game Rating (no ELO, adjusted for role mix), 1.00 = average */
+  rating: number
+  /** Rating percentile among all games 0-1 */
+  ratingPct: number
+  /** BA rating mark by Rating */
+  ratingMark: Mark
+  /** Part z-scores (vs the same role mix, 0 = average) */
+  ratingZ: Partial<Record<SubKey, number>>
+  ratingRaw: RawSubs
+  /** Play style this game; null without unit data */
+  style: StyleKey | null
+}
+export interface MatchReview {
+  fid: string
+  winnerTeam: number | null
+  rated: boolean
+  players: ReviewPlayer[]
+  /** BA rating: team A win chance curve and biggest-swing deaths; null without unit timings */
+  swing: { start: number; curve: { t: number; p: number }[]; events: SwingEvent[] } | null
+}
+
+/**
+ * Single-game review: each player's mark (vs same rating band and roles) + titles (this game only)
+ * @param opts.rolesById fallback without unit data: { [playerId]: { categoryPreferences, highlightUnits } }
+ */
+export function analyzeMatch(
+  mi: MatchInfo,
+  fid: string | number,
+  opts: {
+    winnerTeam?: number | null
+    rolesById?: Record<string, { categoryPreferences?: CategoryPreference[]; highlightUnits?: HighlightUnit[] }>
+    unitMap?: UnitMap
+    /** false = no trade weighting (to compare with the old version) */
+    trade?: boolean
+  } = {}
+): MatchReview {
+  const raw: MatchEntry = { matchId: fid, data: mi }
+  // Winner: ranked games by ELO change (winners gain), else the given winner
+  let winnerTeam: number | null = null
+  const ratedP = Object.values(mi.Data || {}).find(
+    (p) => isRated(p) && (teamOf(p) === 0 || teamOf(p) === 1)
+  )
+  if (ratedP) {
+    winnerTeam = (ratedP.NewRating as number) > (ratedP.OldRating as number) ? teamOf(ratedP) : 1 - teamOf(ratedP)
+  } else if (opts.winnerTeam === 0 || opts.winnerTeam === 1) {
+    winnerTeam = opts.winnerTeam
+  }
+  // Titles (incl. MVP / scapegoat / AFK): this game only, no ELO
+  const aw = awardTitles(mi, { winnerTeam, unitMap: opts.unitMap })
+  const inactive = new Set(Object.keys(aw).filter((id) => aw[id].gone))
+  const absence = new Map(
+    Object.entries(aw).filter(([, v]) => v.gone).map(([id, v]) => [id, v.absence] as const)
+  )
+  const rolesOf = (p: PlayerData): Roles => {
+    const career = opts.rolesById?.[String(p.Id)]
+    return (
+      rolesFromUnits(p, opts.unitMap) ||
+      (career && rolesFromCareer(career.categoryPreferences, career.highlightUnits, opts.unitMap)) ||
+      defaultRoles()
+    )
+  }
+  const trade = new Map<string, TradeMult>()
+  if (opts.trade !== false) {
+    for (const p of Object.values(mi.Data || {})) trade.set(String(p.Id), tradeMult(p, rolesOf(p), opts.unitMap))
+  }
+  // BA rating game Rating: no ELO; AFK players leave at their last deployment
+  const durMin = num(mi.TotalPlayTimeInSec) / 60
+  const leaveAt = new Map([...absence].map(([id, a]) => [id, (1 - a) * durMin] as const))
+  const rs = rawSubs(mi, { winnerTeam, inactive, leaveAt, trade, unitMap: opts.unitMap })
+  const players: ReviewPlayer[] = []
+  for (const p of Object.values(mi.Data || {})) {
+    const tid = teamOf(p)
+    if (tid !== 0 && tid !== 1) continue // spectators
+    const f = matchFeatures(raw, p.Id, { allowUnrated: true, winnerTeam, inactive, absence, trade })
+    if (!f) continue
+    const roles = rolesOf(p)
+    // Marks: vs players with the same role mix and rating band (ELO counts here)
+    const s = scoreMatch(f, roles, 'match')
+    const a = aw[String(p.Id)]
+    const fromUnits = !!rolesFromUnits(p, opts.unitMap)
+    const raw3 = rs.raw[String(p.Id)]
+    const r3 = rateFromRaw(raw3, roles)
+    players.push({
+      id: String(p.Id),
+      name: p.Name || '',
+      teamId: tid,
+      score: to10(s.pct),
+      mark: markOf(s.pct),
+      titles: a?.titles || [],
+      mvp: !!a?.mvp,
+      blame: !!a?.blame,
+      afk: !!a?.gone,
+      impact: a?.impact ?? 0,
+      outnumbered: f.outnumbered,
+      conscript: f.conscript,
+      won: f.won,
+      rated: f.rated,
+      roleKnown: roles.known,
+      roles: Object.fromEntries(ROLE_KEYS.map((q) => [q, Math.round((roles[q] || 0) * 100)])),
+      parts: s.parts,
+      kd: f.kd,
+      contrib: f.contrib,
+      obj: f.obj,
+      rating: Math.round(r3.rating * 100) / 100,
+      ratingPct: r3.pct,
+      ratingMark: markOfRating(r3.rating),
+      ratingZ: r3.z,
+      ratingRaw: raw3,
+      style: fromUnits ? styleOf(roles) : null
+    })
+  }
+  const swing = rs.swing ? { start: rs.swing.start, curve: rs.swing.curve, events: rs.swing.events } : null
+  return { fid: String(fid), winnerTeam, rated: players.some((p) => p.rated), players, swing }
+}

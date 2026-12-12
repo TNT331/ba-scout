@@ -1,0 +1,19 @@
+{
+  "name": "ba-scout-global",
+  "private": true,
+  "description": "BA Scout global cheater list: Cloudflare Worker + D1, with the admin page",
+  "scripts": {
+    "login": "wrangler login",
+    "db:create": "wrangler d1 create ba-scout-global",
+    "db:init": "wrangler d1 execute ba-scout-global --remote --file=schema.sql",
+    "db:migrate": "wrangler d1 execute ba-scout-global --remote --file=migrate-3.20.sql",
+    "key": "wrangler secret put ADMIN_KEY",
+    "deploy": "wrangler deploy",
+    "backup": "wrangler d1 export ba-scout-global --remote --output=backup.sql",
+    "logs": "wrangler tail",
+    "db:update": "wrangler d1 execute ba-scout-global --remote --file=migrate-3.28.sql"
+  },
+  "devDependencies": {
+    "wrangler": "^3.90.0"
+  }
+}

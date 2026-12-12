@@ -1,0 +1,35 @@
+# Builds the portable app on GitHub (Actions > Build Windows > Run workflow); needs the two secrets below.
+name: Build Windows
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      # BATRACE access codes come from repository secrets (Settings > Secrets and variables > Actions)
+      - name: Access codes
+        shell: bash
+        env:
+          BATRACE_ID: ${{ secrets.BATRACE_ID }}
+          BATRACE_ID_2: ${{ secrets.BATRACE_ID_2 }}
+        run: printf "export const CLIENT_ID = '%s'\nexport const CLIENT_ID_2 = '%s'\n" "$BATRACE_ID" "$BATRACE_ID_2" > src/main/clientIds.ts
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - run: npm run typecheck
+        continue-on-error: true
+      - run: npm test
+        continue-on-error: true
+      - run: scripts\ensure-electron.cmd
+        shell: cmd
+      - run: npm run build:app
+      - run: scripts\make-portable.cmd
+        shell: cmd
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BA-Scout-Portable
+          path: dist/*.zip

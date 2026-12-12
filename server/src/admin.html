@@ -1,0 +1,502 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>BA Scout · Global list admin</title>
+<style>
+  :root {
+    --bg: #15181d; --panel: #1d2128; --raised: #262b34; --line: #333a45; --line-soft: #2a3039;
+    --text: #e3e6ea; --dim: #8d96a3; --faint: #5d6672;
+    --blue: #4f9cf0; --red: #d23a33; --red-t: #ff8a80; --amber: #e08a2e; --amber-t: #ffc27a; --green: #57c785;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  a { color: var(--blue); }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 20px 24px 60px; }
+  header { display: flex; align-items: center; gap: 14px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+  header svg { width: 34px; height: 34px; flex: none; }
+  header h1 { margin: 0; font-size: 18px; font-weight: 650; }
+  header .sub { color: var(--dim); font-size: 13px; }
+  header .right { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+  .btn { height: 32px; padding: 0 12px; border-radius: 4px; border: 1px solid var(--line); background: var(--panel); }
+  .btn:hover:not(:disabled) { background: var(--raised); }
+  .btn:disabled { opacity: .45; cursor: default; }
+  .btn.red { background: var(--red); border-color: var(--red); color: #fff; font-weight: 600; }
+  .btn.amber { background: #a8642a; border-color: #a8642a; color: #fff; font-weight: 600; }
+  .btn.quiet { background: transparent; border-color: transparent; color: var(--dim); }
+  .btn.quiet:hover { color: var(--text); }
+  .btn:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+  input[type=text], input[type=password], textarea, select { background: #111418; border: 1px solid var(--line); border-radius: 4px; padding: 6px 8px; }
+  textarea { width: 100%; resize: vertical; }
+  .gate { max-width: 440px; margin: 80px auto; padding: 22px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+  .gate h2 { margin: 0 0 6px; font-size: 16px; }
+  .gate p { color: var(--dim); margin: 0 0 14px; font-size: 13px; }
+  .gate input[type=password] { width: 100%; margin-bottom: 10px; }
+  .gate label { display: flex; gap: 8px; align-items: center; color: var(--dim); font-size: 13px; margin-bottom: 14px; }
+  .err { color: var(--red-t); font-size: 13px; min-height: 18px; }
+  nav { display: flex; gap: 2px; margin: 16px 0 18px; border-bottom: 1px solid var(--line); }
+  nav button { background: none; border: 0; padding: 8px 14px; color: var(--dim); border-bottom: 2px solid transparent; margin-bottom: -1px; }
+  nav button.on { color: var(--text); border-bottom-color: var(--blue); font-weight: 600; }
+  nav .n { display: inline-block; min-width: 18px; padding: 0 5px; margin-left: 6px; border-radius: 9px; background: var(--raised); font-size: 12px; text-align: center; }
+  nav button.on .n.hot, nav .n.hot { background: var(--red); color: #fff; }
+  .empty { color: var(--dim); padding: 30px 0; text-align: center; }
+  .player { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; margin-bottom: 14px; overflow: hidden; }
+  .player-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; padding: 12px 14px; border-bottom: 1px solid var(--line-soft); }
+  .player-head .name { font-size: 16px; font-weight: 650; }
+  .pid { font-family: ui-monospace, Consolas, monospace; font-size: 12px; color: var(--dim); }
+  .tag { display: inline-block; padding: 0 6px; border-radius: 3px; font-size: 12px; font-weight: 650; line-height: 19px; border: 1px solid var(--line); }
+  .tag.cheater { background: var(--red); border-color: var(--red); color: #fff; }
+  .tag.suspicious, .tag.suspected { background: rgba(245,140,50,.15); border-color: var(--amber); color: var(--amber-t); }
+  .tag.unmark { border-color: var(--green); color: var(--green); }
+  .tag.mark { border-color: var(--red-t); color: var(--red-t); }
+  .tag.approved, .tag.verified { border-color: var(--green); color: var(--green); }
+  .tag.hidden { border-style: dashed; color: var(--dim); }
+  .facts { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 4px 0 8px; font-size: 13px; }
+  .facts b { color: var(--text); font-weight: 600; }
+  .facts span { color: var(--dim); }
+  .copy { margin-left: 6px; height: 22px; padding: 0 7px; font-size: 12px; border-radius: 3px; border: 1px solid var(--line); background: var(--raised); }
+  .tag.rejected { border-color: var(--faint); color: var(--dim); }
+  .tag.pending { border-color: var(--amber); color: var(--amber-t); }
+  .count { color: var(--dim); font-size: 13px; }
+  .report { padding: 12px 14px; border-bottom: 1px solid var(--line-soft); display: grid; grid-template-columns: 1fr auto; gap: 10px 18px; }
+  .report:last-child { border-bottom: 0; }
+  .meta { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; color: var(--dim); font-size: 12.5px; margin-bottom: 6px; }
+  .reason { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .evidence { margin-top: 6px; font-size: 13px; overflow-wrap: anywhere; }
+  .evidence.discord { color: var(--amber-t); }
+  .acts { display: flex; flex-direction: column; gap: 6px; min-width: 250px; }
+  .acts .row { display: flex; gap: 6px; flex-wrap: wrap; }
+  .acts input { width: 100%; }
+  .acts .hint { color: var(--faint); font-size: 12px; }
+  table { width: 100%; border-collapse: collapse; }
+  .addmember { display: flex; gap: 8px; margin: 14px 0 8px; }
+  .addmember input { flex: 1; max-width: 360px; }
+  .newkey:not(:empty) { padding: 10px 12px; border: 1px solid var(--green); border-radius: 4px; }
+  .newkey code { user-select: all; word-break: break-all; margin-right: 6px; }
+  .me { display: inline-flex; gap: 6px; align-items: center; margin-right: 8px; }
+  th { text-align: left; color: var(--dim); font-weight: 500; font-size: 12px; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+  td { padding: 8px; border-bottom: 1px solid var(--line-soft); vertical-align: top; }
+  td.note { max-width: 380px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .addform { display: grid; grid-template-columns: 180px 1fr 2fr auto; gap: 8px; align-items: center; padding: 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; margin-bottom: 16px; }
+  .addform b { grid-column: 1 / -1; font-size: 13px; }
+  .toasts { position: fixed; right: 20px; bottom: 20px; display: flex; flex-direction: column; gap: 8px; align-items: flex-end; }
+  .toast { padding: 10px 14px; background: var(--raised); border: 1px solid var(--line); border-left: 3px solid var(--green); border-radius: 4px; max-width: 420px; }
+  .toast.bad { border-left-color: var(--red); }
+  .filters { display: flex; gap: 8px; margin-bottom: 12px; align-items: center; }
+  .small { font-size: 12.5px; color: var(--dim); }
+  @media (max-width: 760px) { .report { grid-template-columns: 1fr; } .addform { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <svg viewBox="0 0 512 512" aria-hidden="true"><defs><clipPath id="l"><rect width="256" height="512"/></clipPath><clipPath id="r"><rect x="256" width="256" height="512"/></clipPath></defs><rect width="512" height="512" rx="96" fill="#1b1e24"/><g transform="translate(256 270.5) scale(1.2) translate(-256 -248)"><path clip-path="url(#l)" d="M198 366 L164 392 L124 380 L256 104 L388 380 L348 392 L314 366" fill="none" stroke="#2f5f9e" stroke-width="40" stroke-linejoin="miter" stroke-miterlimit="2.2"/><path clip-path="url(#r)" d="M198 366 L164 392 L124 380 L256 104 L388 380 L348 392 L314 366" fill="none" stroke="#a8323a" stroke-width="40" stroke-linejoin="miter" stroke-miterlimit="2.2"/></g></svg>
+    <div>
+      <h1>Global cheater list</h1>
+      <div class="sub">A report from a <b>verified reporter</b> shows the account as <b>Suspected</b> to everyone until you review it; other reports stay hidden until then. Approve and it's a <b>Cheater</b>; reject and it's cleared. BA Scout picks changes up within about 15 minutes.</div>
+    </div>
+    <div class="right" id="hdr"></div>
+  </header>
+  <main id="app"></main>
+</div>
+<script>
+'use strict'
+// Everything shown here that came from a report is untrusted: it only ever goes in as text.
+const KEY_STORE = 'bascout-admin-key'
+let KEY = sessionStorage.getItem(KEY_STORE) || localStorage.getItem(KEY_STORE) || ''
+let TAB = 'pending'
+let DATA = { pending: [], history: [], marks: [], audit: [], blocks: [], trusted: [], members: [] }
+/** Who is signed in: { name, role: 'owner' | 'mod' } */
+let ME = null
+const isOwner = () => ME && ME.role === 'owner'
+const $app = document.getElementById('app')
+const $hdr = document.getElementById('hdr')
+
+function h(tag, attrs, ...kids) {
+  const el = document.createElement(tag)
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue
+    if (k === 'class') el.className = v
+    else if (k.startsWith('on')) el.addEventListener(k.slice(2), v)
+    else if (k === 'value') el.value = v
+    else el.setAttribute(k, v === true ? '' : v)
+  }
+  for (const c of kids.flat()) if (c != null && c !== false) el.append(c instanceof Node ? c : document.createTextNode(String(c)))
+  return el
+}
+const ago = (t) => {
+  if (!t) return ''
+  const s = (Date.now() - t) / 1000
+  return s < 90 ? 'just now' : s < 5400 ? Math.round(s / 60) + ' min ago' : s < 129600 ? Math.round(s / 3600) + ' h ago' : Math.round(s / 86400) + ' days ago'
+}
+const day = (t) => (t ? new Date(t).toLocaleString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '')
+const safeUrl = (u) => { try { const x = new URL(u); return x.protocol === 'https:' || x.protocol === 'http:' ? x.href : null } catch { return null } }
+const batrace = (pid) => h('a', { href: 'https://dash.batrace.top/player/' + encodeURIComponent(pid), target: '_blank', rel: 'noopener noreferrer' }, 'BATRACE')
+
+function toast(text, bad) {
+  let box = document.querySelector('.toasts')
+  if (!box) { box = h('div', { class: 'toasts', 'aria-live': 'polite' }); document.body.append(box) }
+  const t = h('div', { class: 'toast' + (bad ? ' bad' : ''), role: 'status' }, text)
+  box.append(t)
+  setTimeout(() => t.remove(), 4200)
+}
+
+async function api(path, opts = {}) {
+  const res = await fetch(path, { ...opts, headers: { 'content-type': 'application/json', authorization: 'Bearer ' + KEY, ...(opts.headers || {}) } })
+  const body = await res.json().catch(() => ({}))
+  if (res.status === 401) { lock(body.error || 'Wrong admin key.'); throw new Error(body.error || 'Unauthorized') }
+  if (!res.ok) throw new Error(body.error || 'Request failed (' + res.status + ')')
+  return body
+}
+
+function lock(msg) {
+  KEY = ''
+  sessionStorage.removeItem(KEY_STORE); localStorage.removeItem(KEY_STORE)
+  renderGate(msg)
+}
+
+function renderGate(msg) {
+  $hdr.replaceChildren()
+  const pass = h('input', { type: 'password', placeholder: 'Your key', autocomplete: 'current-password', 'aria-label': 'Your key' })
+  const remember = h('input', { type: 'checkbox' })
+  const err = h('div', { class: 'err', role: 'alert' }, msg || '')
+  const go = async () => {
+    KEY = pass.value.trim()
+    if (!KEY) return
+    try {
+      await api('/v1/admin/me')
+      ;(remember.checked ? localStorage : sessionStorage).setItem(KEY_STORE, KEY)
+      await loadAll()
+    } catch (e) { err.textContent = e.message }
+  }
+  pass.addEventListener('keydown', (e) => e.key === 'Enter' && go())
+  $app.replaceChildren(h('div', { class: 'gate' },
+    h('h2', {}, 'Unlock the admin page'),
+    h('p', {}, 'Owner: the ADMIN_KEY set on the server. Moderators: the personal key the owner gave you (starts with bsk_). It stays on this PC only.'),
+    pass,
+    h('label', {}, remember, 'Remember on this PC'),
+    h('button', { class: 'btn red', onclick: go }, 'Unlock'),
+    err))
+  pass.focus()
+}
+
+async function loadAll() {
+  ME = await api('/v1/admin/me')
+  const [p, hist] = await Promise.all([api('/v1/admin/reports?status=pending'), api('/v1/admin/reports?status=all')])
+  DATA = { pending: p.reports, history: hist.reports.filter((r) => r.status !== 'pending'), marks: [], audit: [], blocks: [], trusted: [], members: [] }
+  if (isOwner()) {
+    const [m, a, bl, tr, mem] = await Promise.all([api('/v1/admin/marks'), api('/v1/admin/audit'), api('/v1/admin/blocks'), api('/v1/admin/trusted'), api('/v1/admin/members')])
+    Object.assign(DATA, { marks: m.marks, audit: a.audit, blocks: bl.blocks, trusted: tr.trusted, members: mem.members })
+  } else if (!['pending', 'history'].includes(TAB)) TAB = 'pending'
+  render()
+}
+
+function render() {
+  $hdr.replaceChildren(
+    ME ? h('span', { class: 'small me' }, ME.name, ' ', h('span', { class: 'tag ' + (isOwner() ? 'approved' : 'pending') }, isOwner() ? 'Owner' : 'Moderator')) : null,
+    h('button', { class: 'btn', onclick: () => loadAll().then(() => toast('Refreshed')).catch((e) => toast(e.message, true)) }, 'Refresh'),
+    h('button', { class: 'btn quiet', onclick: () => lock('Locked.') }, 'Lock'))
+  const tab = (id, label, n, hot) => h('button', { class: TAB === id ? 'on' : '', onclick: () => { TAB = id; render() } }, label, n != null ? h('span', { class: 'n' + (hot && n ? ' hot' : '') }, n) : null)
+  $app.replaceChildren(
+    isOwner()
+      ? h('nav', {}, tab('pending', 'To review', DATA.pending.length, true), tab('marks', 'Cheaters', DATA.marks.length), tab('history', 'Decided'), tab('trusted', 'Verified reporters', DATA.trusted.length), tab('blocks', 'Blocked', DATA.blocks.length), tab('members', 'Members', DATA.members.length + 1), tab('audit', 'Audit log'))
+      : h('nav', {}, tab('pending', 'To review', DATA.pending.length, true), tab('history', 'Decided')),
+    TAB === 'pending' ? viewPending() : TAB === 'marks' ? viewMarks() : TAB === 'history' ? viewHistory() : TAB === 'trusted' ? viewTrusted() : TAB === 'blocks' ? viewBlocks() : TAB === 'members' ? viewMembers() : viewAudit())
+}
+
+// ---------- To review: grouped by player, oldest first ----------
+function viewPending() {
+  if (!DATA.pending.length) return h('div', { class: 'empty' }, 'Nothing to review.')
+  const groups = new Map()
+  for (const r of DATA.pending) {
+    if (!groups.has(r.pid)) groups.set(r.pid, [])
+    groups.get(r.pid).push(r)
+  }
+  return h('div', {}, [...groups.values()].map((rs) => {
+    const r0 = rs[0]
+    const names = [...new Set(rs.map((r) => r.name).filter(Boolean))]
+    return h('section', { class: 'player' },
+      h('div', { class: 'player-head' },
+        h('span', { class: 'name' }, names[0] || r0.pid),
+        names.length > 1 ? h('span', { class: 'small' }, 'also reported as ' + names.slice(1).join(', ')) : null,
+        h('span', { class: 'pid' }, r0.pid), batrace(r0.pid),
+        r0.current === 'cheater' ? h('span', { class: 'tag cheater' }, 'Cheater')
+          : r0.current === 'suspected' ? h('span', { class: 'tag suspected', title: 'A verified reporter\'s report is open: everyone sees Suspected' }, 'Suspected (public)')
+          : r0.current === 'reported' ? h('span', { class: 'tag hidden', title: 'Only reports from reporters who aren\'t verified: nobody else sees anything yet' }, 'Reported (hidden)') : h('span', { class: 'small' }, 'Not on the list'),
+        r0.markReports ? h('span', { class: 'count' }, r0.openReports + ' open cheating report' + (r0.openReports === 1 ? '' : 's') + ', ' + r0.markReports + ' ever, from ' + r0.reporters + ' install' + (r0.reporters === 1 ? '' : 's')) : null,
+        rs.filter((r) => r.type === 'mark').length > 1 ? clearAll(rs.find((r) => r.type === 'mark'), rs.filter((r) => r.type === 'mark').length, r0.current === 'suspected') : null),
+      rs.map(reportRow))
+  }))
+}
+
+/** Reject every open cheating report on a player at once: clears Suspected */
+function clearAll(r, n, isPublic) {
+  const b = h('button', { class: 'btn', style: 'margin-left:auto' }, 'Reject all ' + n + (isPublic ? ' (clear Suspected)' : ''))
+  b.addEventListener('click', async () => {
+    b.disabled = true
+    try {
+      await api('/v1/admin/reports/' + r.id + '/reject', { method: 'POST', body: JSON.stringify({ all: true }) })
+      toast('Rejected all open reports on ' + (r.name || r.pid))
+      await loadAll()
+    } catch (e) { toast(e.message, true); b.disabled = false }
+  })
+  return b
+}
+
+function reportRow(r) {
+  const url = r.evidence && safeUrl(r.evidence)
+  const note = h('input', { type: 'text', maxlength: '500', placeholder: r.type === 'mark' ? 'Note (public if approved; tells the reporter why if rejected)' : 'Note to the person who asked (optional)', 'aria-label': 'Note' })
+  const busy = (on) => acts.querySelectorAll('button').forEach((b) => (b.disabled = on))
+  const act = async (action) => {
+    busy(true)
+    try {
+      await api('/v1/admin/reports/' + r.id + '/' + action, { method: 'POST', body: JSON.stringify({ note: note.value }) })
+      toast(action === 'reject' ? 'Report #' + r.id + ' rejected' : r.type === 'mark' ? (r.name || r.pid) + ' is now a Cheater on the global list' : (r.name || r.pid) + ' cleared from the global list')
+      await loadAll()
+    } catch (e) { toast(e.message, true); busy(false) }
+  }
+  const acts = h('div', { class: 'acts' },
+    note,
+    r.type === 'mark'
+      ? h('div', { class: 'row' },
+          h('button', { class: 'btn red', onclick: () => act('approve') }, 'Approve: cheater'),
+          h('button', { class: 'btn', onclick: () => act('reject') }, 'Reject'))
+      : h('div', { class: 'row' },
+          h('button', { class: 'btn', onclick: () => act('approve') }, 'Unmark (clear them)'),
+          h('button', { class: 'btn', onclick: () => act('reject') }, 'Keep as is')),
+    isOwner() ? h('div', { class: 'row' }, r.reporterTrusted || r.type !== 'mark' ? null : trustBtn(r), blockBtn(r)) : null,
+    h('div', { class: 'hint' }, r.type === 'mark' ? 'Approve settles every open report on this player. Reject closes this one.' : 'Unmark removes Cheater and closes open cheating reports.'))
+  return h('div', { class: 'report' },
+    h('div', {},
+      h('div', { class: 'meta' },
+        h('span', { class: 'tag ' + r.type }, r.type === 'mark' ? 'Cheating report' : 'Unmark request'),
+        h('span', {}, '#' + r.id), h('span', { title: day(r.at) }, ago(r.at)),
+        r.fid ? h('span', {}, 'match ' + r.fid) : null,
+        r.reporter
+          ? h('span', { title: 'Who was signed in to the reporter\'s BA Scout. Sent by their app, not proof of identity.' }, 'by ',
+              h('b', {}, r.reporter.name || r.reporter.pid), ' ',
+              r.reporterTrusted ? [h('span', { class: 'tag verified' }, 'Verified'), ' '] : null,
+              r.reporter.pid ? h('a', { href: 'https://dash.batrace.top/player/' + encodeURIComponent(r.reporter.pid), target: '_blank', rel: 'noopener noreferrer' }, 'profile') : null,
+              r.otherAccounts && r.otherAccounts.length ? h('span', { class: 'small', title: 'Other accounts used in the same BA Scout install, as reported by their app' }, ' · also plays as ' + r.otherAccounts.map((a) => a.name + (a.role ? ' (' + a.role + ')' : '')).join(', ')) : null,
+              ' (install ' + r.install + ')')
+          : h('span', { title: 'BA Scout didn\'t know who was signed in' }, 'by unknown (install ' + r.install + ')', r.reporterTrusted ? [' ', h('span', { class: 'tag verified' }, 'Verified')] : null),
+        r.type === 'mark' ? h('span', { class: 'tag ' + (r.trusted ? 'suspected' : 'hidden'), title: r.trusted ? 'Counts toward Suspected: everyone sees it' : 'Hidden from players until you decide' }, r.trusted ? 'Public' : 'Hidden') : null,
+        r.appVersion ? h('span', {}, 'v' + r.appVersion) : null),
+      r.replay || r.when
+        ? h('div', { class: 'facts' },
+            r.replay ? h('span', {}, 'Replay ', h('b', {}, r.replay), copyBtn(r.replay)) : null,
+            r.when ? h('span', {}, 'When ', h('b', {}, r.when)) : null)
+        : null,
+      h('div', { class: 'reason' }, r.reason),
+      url ? h('div', { class: 'evidence' }, 'Evidence: ', h('a', { href: url, target: '_blank', rel: 'noopener noreferrer' }, url))
+          : r.discord ? h('div', { class: 'evidence discord' }, 'More coming on Discord: they DM you mentioning report #' + r.id)
+          : r.replay ? null : h('div', { class: 'evidence discord' }, 'No evidence given')),
+    acts)
+}
+
+function copyBtn(text) {
+  const b = h('button', { class: 'copy', title: 'Copy' }, 'Copy')
+  b.addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(text); b.textContent = 'Copied' } catch { b.textContent = 'Select it' }
+    setTimeout(() => (b.textContent = 'Copy'), 1500)
+  })
+  return b
+}
+
+/** Verify the sender: their open and future cheating reports show the player as Suspected right away */
+function trustBtn(r) {
+  const who = r.reporter ? r.reporter.name || r.reporter.pid : 'this reporter'
+  const b = h('button', { class: 'btn', title: 'Their cheating reports (this one, open ones and future ones) show the player as Suspected to everyone right away' }, 'Verify ' + who)
+  b.addEventListener('click', async () => {
+    b.disabled = true
+    try {
+      const res = await api('/v1/admin/reports/' + r.id + '/trust', { method: 'POST', body: '{}' })
+      toast(who + ' is verified' + (res.open ? '; ' + res.open + ' open report' + (res.open === 1 ? ' is' : 's are') + ' public now' : ''))
+      await loadAll()
+    } catch (e) { toast(e.message, true); b.disabled = false }
+  })
+  return b
+}
+
+// ---------- Verified reporters ----------
+function viewTrusted() {
+  if (!DATA.trusted.length) return h('div', { class: 'empty' }, 'Nobody is verified yet. Use "Verify …" on a report from someone whose reports you trust.')
+  return h('div', {},
+    h('p', { class: 'small' }, 'Cheating reports from these reporters show the player as Suspected to everyone right away, until you review them. Everyone else\'s reports stay hidden until you decide.'),
+    h('table', {},
+      h('thead', {}, h('tr', {}, h('th', {}, 'Reporter'), h('th', {}, 'Their reports'), h('th', {}, 'Verified'), h('th', {}))),
+      h('tbody', {}, DATA.trusted.map((x) => {
+        const un = h('button', { class: 'btn' }, 'Remove')
+        un.addEventListener('click', async () => {
+          try { await api('/v1/admin/trusted/' + x.id, { method: 'DELETE' }); toast((x.reporter.name || x.install) + ' is no longer verified'); await loadAll() } catch (e) { toast(e.message, true) }
+        })
+        return h('tr', {},
+          h('td', {}, h('b', {}, x.reporter.name || 'Unknown name'), h('div', { class: 'pid' }, x.reporter.pid ? x.reporter.pid + ' · ' : '', 'install ' + x.install)),
+          h('td', {}, x.reports + ' sent', h('div', { class: 'small' }, x.approved + ' approved, ' + x.rejected + ' rejected')),
+          h('td', { class: 'small', title: day(x.at) }, ago(x.at)),
+          h('td', {}, un))
+      }))))
+}
+
+/** Block the sender of this report (two clicks); their other open reports are rejected too */
+function blockBtn(r) {
+  let armed = false
+  const who = r.reporter ? r.reporter.name || r.reporter.pid : 'this reporter'
+  const b = h('button', { class: 'btn quiet', style: 'align-self:flex-start' }, 'Block ' + who + ' from reporting')
+  b.addEventListener('click', async () => {
+    if (!armed) {
+      armed = true
+      b.textContent = 'Click again: block and drop their open reports'
+      setTimeout(() => { armed = false; b.textContent = 'Block ' + who + ' from reporting' }, 4000)
+      return
+    }
+    b.disabled = true
+    try {
+      const res = await api('/v1/admin/reports/' + r.id + '/block', { method: 'POST', body: JSON.stringify({ rejectOpen: true }) })
+      toast('Blocked ' + who + (res.rejected ? '; ' + res.rejected + ' open report' + (res.rejected === 1 ? '' : 's') + ' rejected' : ''))
+      await loadAll()
+    } catch (e) { toast(e.message, true); b.disabled = false }
+  })
+  return b
+}
+
+// ---------- Blocked ----------
+function viewBlocks() {
+  if (!DATA.blocks.length) return h('div', { class: 'empty' }, 'Nobody is blocked. Use "Block … from reporting" on a report to stop someone sending more.')
+  return h('div', {},
+    h('p', { class: 'small' }, 'A blocked reporter gets "You can\'t send reports" from BA Scout. A block matches their BA Scout install, the account they were signed in as, and their IP (stored as a hash).'),
+    h('table', {},
+      h('thead', {}, h('tr', {}, h('th', {}, 'Reporter'), h('th', {}, 'Reports sent'), h('th', {}, 'Blocked'), h('th', {}))),
+      h('tbody', {}, DATA.blocks.map((x) => {
+        const un = h('button', { class: 'btn' }, 'Unblock')
+        un.addEventListener('click', async () => {
+          try { await api('/v1/admin/blocks/' + x.id, { method: 'DELETE' }); toast('Unblocked ' + (x.reporter.name || x.install)); await loadAll() } catch (e) { toast(e.message, true) }
+        })
+        return h('tr', {},
+          h('td', {}, h('b', {}, x.reporter.name || 'Unknown name'), h('div', { class: 'pid' }, x.reporter.pid ? x.reporter.pid + ' · ' : '', 'install ' + x.install)),
+          h('td', {}, x.reports, x.reportId ? h('div', { class: 'small' }, 'blocked on report #' + x.reportId) : null),
+          h('td', { class: 'small', title: day(x.at) }, ago(x.at)),
+          h('td', {}, un))
+      }))))
+}
+
+// ---------- Global list ----------
+function viewMarks() {
+  const pid = h('input', { type: 'text', placeholder: 'BATRACE id', inputmode: 'numeric', 'aria-label': 'BATRACE id' })
+  const name = h('input', { type: 'text', placeholder: 'Name', maxlength: '64', 'aria-label': 'Name' })
+  const note = h('input', { type: 'text', placeholder: 'Public note (optional)', maxlength: '500', 'aria-label': 'Public note' })
+  const add = async () => {
+    if (!/^\d+$/.test(pid.value.trim())) return toast('Enter the BATRACE account id (numbers only).', true)
+    try {
+      await api('/v1/admin/marks/' + pid.value.trim(), { method: 'PUT', body: JSON.stringify({ name: name.value, note: note.value }) })
+      toast('Added ' + (name.value || pid.value.trim()) + ' as a Cheater')
+      await loadAll()
+    } catch (e) { toast(e.message, true) }
+  }
+  return h('div', {},
+    h('div', { class: 'addform' },
+      h('b', {}, 'Add a cheater by hand (no report needed)'),
+      pid, name, note, h('button', { class: 'btn red', onclick: add }, 'Add as cheater')),
+    DATA.marks.length
+      ? h('table', {},
+          h('thead', {}, h('tr', {}, h('th', {}, 'Player'), h('th', {}, 'Public note'), h('th', {}, 'Cheater since'), h('th', {}))),
+          h('tbody', {}, DATA.marks.map(markRow)))
+      : h('div', { class: 'empty' }, 'No cheaters on the global list yet.'))
+}
+
+function markRow(m) {
+  const note = h('input', { type: 'text', value: m.note, maxlength: '500', style: 'width:100%', 'aria-label': 'Public note' })
+  let armed = false
+  const del = h('button', { class: 'btn quiet' }, 'Remove')
+  del.addEventListener('click', async () => {
+    if (!armed) { armed = true; del.textContent = 'Click again to remove'; setTimeout(() => { armed = false; del.textContent = 'Remove' }, 3000); return }
+    try { await api('/v1/admin/marks/' + m.pid, { method: 'DELETE' }); toast('Removed ' + (m.name || m.pid)); await loadAll() } catch (e) { toast(e.message, true) }
+  })
+  const save = async () => {
+    try { await api('/v1/admin/marks/' + m.pid, { method: 'PUT', body: JSON.stringify({ name: m.name, note: note.value }) }); toast('Saved ' + (m.name || m.pid)); await loadAll() } catch (e) { toast(e.message, true) }
+  }
+  return h('tr', {},
+    h('td', {}, h('div', {}, m.name || '—'), h('div', { class: 'pid' }, m.pid, ' · ', batrace(m.pid))),
+    h('td', { class: 'note' }, note),
+    h('td', { class: 'small', title: day(m.at) }, ago(m.at), m.reportId ? h('div', {}, 'report #' + m.reportId) : h('div', {}, 'added by hand')),
+    h('td', {}, h('div', { class: 'row', style: 'display:flex;gap:6px' }, h('button', { class: 'btn', onclick: save }, 'Save'), del)))
+}
+
+// ---------- Decided ----------
+function viewHistory() {
+  if (!DATA.history.length) return h('div', { class: 'empty' }, 'No decisions yet.')
+  return h('table', {},
+    h('thead', {}, h('tr', {}, h('th', {}, '#'), h('th', {}, 'Player'), h('th', {}, 'Request'), h('th', {}, 'Reason'), h('th', {}, 'Decision'), h('th', {}, 'When'))),
+    h('tbody', {}, DATA.history.map((r) => h('tr', {},
+      h('td', { class: 'small' }, r.id),
+      h('td', {}, r.name || '—', h('div', { class: 'pid' }, r.pid)),
+      h('td', {}, h('span', { class: 'tag ' + r.type }, r.type === 'mark' ? 'Cheating report' : 'Unmark request')),
+      h('td', { class: 'note' }, r.reason),
+      h('td', {}, h('span', { class: 'tag ' + r.status }, r.status), r.note ? h('div', { class: 'small' }, r.note) : null),
+      h('td', { class: 'small', title: day(r.decidedAt) }, ago(r.decidedAt))))))
+}
+
+// ---------- Audit ----------
+const ACTION_TEXT = { 'add-member': 'Added to the panel', 'remove-member': 'Removed from the panel', 'approve-mark': 'Approved: cheater', 'approve-unmark': 'Unmarked', reject: 'Rejected report', 'reject-all': 'Cleared Suspected (rejected all)', block: 'Blocked reporter', unblock: 'Unblocked reporter', trust: 'Verified reporter', untrust: 'Removed verified reporter', 'add-mark': 'Added by hand', 'edit-mark': 'Edited', 'remove-mark': 'Removed' }
+function viewAudit() {
+  if (!DATA.audit.length) return h('div', { class: 'empty' }, 'Nothing yet.')
+  return h('table', {},
+    h('thead', {}, h('tr', {}, h('th', {}, 'When'), h('th', {}, 'Who'), h('th', {}, 'What'), h('th', {}, 'Player'), h('th', {}, 'Details'))),
+    h('tbody', {}, DATA.audit.map((a) => h('tr', {},
+      h('td', { class: 'small', title: day(a.at) }, ago(a.at)),
+      h('td', {}, (a.detail && a.detail.by) || ''),
+      h('td', {}, ACTION_TEXT[a.action] || a.action),
+      h('td', { class: 'pid' }, a.pid || ''),
+      h('td', { class: 'note small' }, a.detail ? [a.detail.name, a.detail.note, a.detail.report ? 'report #' + a.detail.report : '', a.detail.rejected ? a.detail.rejected + ' open reports rejected' : '', a.detail.open ? a.detail.open + ' open reports made public' : ''].filter(Boolean).join(' · ') : '')))))
+}
+
+// ---------- Members (owner only) ----------
+function viewMembers() {
+  const name = h('input', { type: 'text', maxlength: '64', placeholder: 'Their name (shown as "Approved by")', 'aria-label': 'New member name' })
+  const out = h('div', { class: 'newkey', role: 'status' })
+  const add = async () => {
+    if (!name.value.trim()) return name.focus()
+    try {
+      const r = await api('/v1/admin/members', { method: 'POST', body: JSON.stringify({ name: name.value }) })
+      await loadAll()
+      TAB = 'members'
+      render()
+      document.querySelector('.newkey').replaceChildren(
+        h('b', {}, 'Key for ' + r.name + ': '), h('code', {}, r.key), copyBtn(r.key),
+        h('div', { class: 'small' }, "Send it to them privately. It won't be shown again; if it's lost, remove them and add them again."))
+    } catch (e) { toast(e.message, true) }
+  }
+  name.addEventListener('keydown', (e) => e.key === 'Enter' && add())
+  return h('div', {},
+    h('p', { class: 'small' }, 'Moderators can review reports: approve and reject. Verifying, blocking, editing the list and managing members stay with you (the owner). Each decision is logged under their name.'),
+    h('table', {},
+      h('thead', {}, h('tr', {}, h('th', {}, 'Name'), h('th', {}, 'Role'), h('th', {}, 'Added'), h('th', {}, 'Last used'), h('th', {}))),
+      h('tbody', {},
+        h('tr', {}, h('td', {}, h('b', {}, ME.name)), h('td', {}, h('span', { class: 'tag approved' }, 'Owner')), h('td', {}), h('td', { class: 'small' }, 'now'), h('td', {})),
+        DATA.members.map((x) => {
+          let armed = false
+          const rm = h('button', { class: 'btn' }, 'Remove')
+          rm.addEventListener('click', async () => {
+            if (!armed) { armed = true; rm.textContent = 'Click again to remove'; setTimeout(() => { armed = false; rm.textContent = 'Remove' }, 4000); return }
+            try { await api('/v1/admin/members/' + x.id, { method: 'DELETE' }); toast(x.name + ' was removed; their key no longer works'); await loadAll() } catch (e) { toast(e.message, true) }
+          })
+          return h('tr', {},
+            h('td', {}, h('b', {}, x.name)),
+            h('td', {}, h('span', { class: 'tag pending' }, 'Moderator')),
+            h('td', { class: 'small', title: day(x.createdAt) }, ago(x.createdAt)),
+            h('td', { class: 'small', title: day(x.lastUsed) }, x.lastUsed ? ago(x.lastUsed) : 'never'),
+            h('td', {}, rm))
+        }))),
+    h('div', { class: 'addmember' }, name, h('button', { class: 'btn red', onclick: add }, 'Add member')),
+    out)
+}
+
+if (KEY) loadAll().catch((e) => renderGate(e.message))
+else renderGate()
+</script>
+</body>
+</html>
