@@ -18,8 +18,10 @@ export const GAME_SCORE = {
   /** Lowest acceptable K/D: below it zones don't help, the trade counts double and spending
    * counts less (x (K/D / minKd)^3): big spending at a bad ratio is feeding, not pressure */
   minKd: 0.8,
-  /** The under-minKd penalty grows over this much K/D (full at 0.6) */
-  minKdSlope: 0.2,
+  /** The under-minKd penalty grows over this much K/D (full at 0.7) */
+  minKdSlope: 0.1,
+  /** Share of zone credit lost under minKd (0.5 = zones count half) */
+  zonesUnderMinKd: 0.5,
   /** Trade factor = 1 + this x (log2 K/D + zone lift), kept between 0.2 and 1.8 */
   trade: 0.4,
   /** Spending under this share of their team's average scales the score down */
@@ -129,12 +131,14 @@ export function buildGame(fid: string, mi: MatchInfo, mapName: (id?: number) => 
     const zn = maxZones > 0 ? p.zones / maxZones : 0
     const kd = p.lost > 0 ? p.destroyed / p.lost : p.destroyed > 0 ? 4 : 1
     const lk = Math.max(-2, Math.min(2, Math.log2(Math.max(kd, 0.05))))
-    // Under minKd the penalty fades in over minKdSlope (no jump at the line): 0 at 0.8, full at 0.6
+    // Under minKd the penalty fades in over minKdSlope (no jump at the line): 0 at 0.8, full at 0.7
     const pen = Math.max(0, Math.min(1, (G.minKd - kd) / G.minKdSlope))
     const trade = lk + G.zoneLift * zn * (1 - pen) + lk * pen
     const factor = Math.max(0.2, Math.min(1.8, 1 + G.trade * trade))
     const spendCredit = sp * (1 - pen * (1 - Math.min(1, kd / G.minKd) ** 3))
-    let v = (G.spent * spendCredit + G.zones * zn) * factor
+    // Zones count half once K/D is fully under the line (fades in with the penalty)
+    const zoneCredit = zn * (1 - G.zonesUnderMinKd * pen)
+    let v = (G.spent * spendCredit + G.zones * zoneCredit) * factor
     const tAvg = avg[p.team]
     if (tAvg > 0 && pr(p) < G.lowTeamSpend * tAvg) v *= pr(p) / (G.lowTeamSpend * tAvg)
     if (sp < G.noPressure && p.zones === 0) noPressure.add(p)
@@ -147,8 +151,15 @@ export function buildGame(fid: string, mi: MatchInfo, mapName: (id?: number) => 
     const third = raw.get(ok[2]) ?? 0
     for (const p of noPressure) if ((raw.get(p) ?? 0) >= third) raw.set(p, third * 0.99)
   }
-  const top = Math.max(0, ...raw.values())
-  for (const p of active) p.score = top > 0 ? r1((10 * (raw.get(p) ?? 0)) / top) : 0
+  // Two-sided scale: lobby average = 5, best = 10, worst = 0 (above and below average stretched separately)
+  const vals = active.map((p) => raw.get(p) ?? 0)
+  const mean = vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : 0
+  const hi = Math.max(mean, ...vals)
+  const lo = Math.min(mean, ...vals)
+  for (const p of active) {
+    const v = raw.get(p) ?? 0
+    p.score = r1(v >= mean ? (hi > mean ? 5 + (5 * (v - mean)) / (hi - mean) : 5) : mean > lo ? (5 * (v - lo)) / (mean - lo) : 5)
+  }
   active
     .slice()
     .sort(byRaw)
