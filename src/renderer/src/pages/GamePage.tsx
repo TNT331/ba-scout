@@ -7,6 +7,7 @@ import { PlaceTag, Score, SpecIcons, awards, type Award } from '../components/Ga
 import { useStore } from '../store'
 import { t, tf } from '../lib/i18n'
 import { ago, fmtElo } from '../lib/format'
+import { palette, readable } from '../lib/colors'
 
 export default function GamePage({ fid }: { fid: string }): React.JSX.Element {
   const goBack = useStore((s) => s.goBack)
@@ -77,7 +78,7 @@ export default function GamePage({ fid }: { fid: string }): React.JSX.Element {
       {game &&
         game.teams.map((team, i) =>
           team.length ? (
-            <TeamTable key={i} name={TEAM_NAMES[i]} tone={game.winner == null ? null : toneOf(game, i as 0 | 1, meId)} team={team} won={game.winner == null ? null : game.winner === i} eloNow={eloNow} award={awards(game)} />
+            <TeamTable key={i} nameColor={gameColors(game, meId, i as 0 | 1)} name={TEAM_NAMES[i]} tone={game.winner == null ? null : toneOf(game, i as 0 | 1, meId)} team={team} won={game.winner == null ? null : game.winner === i} eloNow={eloNow} award={awards(game)} />
           ) : null
         )}
       {game && <p className="dim small">{t('Game score: 0 to 10 against the others in this game; place 1 is the MVP. Points spent and zones captured set the base, K/D raises or lowers it, and zones lift a K/D down to 0.8. Under 0.8 counts as trading poorly. Each plane sortie counts fully toward points spent if it won back at least 85% of its value (60% if it flew home), less below that. Low spending with no zones never reaches the top 3, and spending far below your team average costs too. AFK players get no score.')}</p>}
@@ -110,6 +111,18 @@ function teamNation(team: GamePlayer[]): 'US' | 'RU' | null {
   return us === 0 && ru === 0 ? null : us >= ru ? 'US' : 'RU'
 }
 const sum = (xs: number[]): number => xs.reduce((a, b) => a + b, 0)
+/** Name colours for one team, matching the live page: you get your colour, your team the ally colours, the others the enemy colours */
+function gameColors(game: GameView, meId: string | undefined, team: 0 | 1): (p: GamePlayer, c: ReturnType<typeof palette>) => string | undefined {
+  const mineTeam = game.teams.findIndex((tm) => tm.some((p) => isMine(p, meId)))
+  const allyTeam = mineTeam >= 0 ? mineTeam : 0
+  return (p, c) => {
+    if (isMine(p, meId)) return c.player
+    const list = game.teams[team].filter((x) => !isMine(x, meId))
+    const i = list.findIndex((x) => x.id === p.id)
+    const set = team === allyTeam ? c.allies : c.enemies
+    return set[i % set.length]
+  }
+}
 /** Average ELO before the game */
 function avgElo(team: GamePlayer[]): number | null {
   const elos = team.map((p) => p.eloBefore).filter((x): x is number => x != null)
@@ -117,6 +130,7 @@ function avgElo(team: GamePlayer[]): number | null {
 }
 
 function TeamTable({
+  nameColor,
   name,
   tone,
   team,
@@ -130,8 +144,13 @@ function TeamTable({
   won: boolean | null
   eloNow: Record<string, number | null>
   award: Map<string, Award>
+  /** Player colours, like the live page: you, your allies in order, then the enemies */
+  nameColor: (p: GamePlayer, c: ReturnType<typeof palette>) => string | undefined
 }): React.JSX.Element {
   const go = useStore((s) => s.go)
+  const config = useStore((s) => s.config)
+  const status = useStore((s) => s.status)
+  const colors = palette(config, status)
   const meId = useStore((s) => s.status?.me?.id)
   return (
     <section className={'panel game-team' + (tone ? ' tone-' + tone : '')}>
@@ -185,7 +204,7 @@ function TeamTable({
                 </span>
               </td>
               <td>
-                <button type="button" className="linkish" onClick={() => go({ name: 'player', id: p.id, label: p.name })}>
+                <button type="button" className="linkish" style={{ color: readable(nameColor(p, colors)) }} onClick={() => go({ name: 'player', id: p.id, label: p.name })}>
                   {p.name}
                 </button>
                 {isMine(p, meId) && <span className="tag you">{t('You')}</span>}
@@ -218,31 +237,35 @@ function TeamTable({
   )
 }
 
-/** Victory with a trophy, Defeat with an arrow snapped in half */
+/** Victory with a crown, Defeat with an arrow snapped in half */
 function ResultRibbon({ won }: { won: boolean }): React.JSX.Element {
   return (
     <span className={'result-ribbon ' + (won ? 'win' : 'loss')}>
       {won ? (
         <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M7 4h10v4a5 5 0 0 1-10 0V4Z" fill="currentColor" />
-          <path d="M7 6H4.5a2.5 2.5 0 0 0 2.6 3.4M17 6h2.5a2.5 2.5 0 0 1-2.6 3.4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-          <path d="M12 13v4M8.5 20h7M10 17h4v3h-4z" fill="currentColor" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
+          {/* Crown */}
+          <path d="M3 8.5 7.5 12 12 5l4.5 7L21 8.5 19 18H5Z" fill="currentColor" strokeLinejoin="round" />
+          <path d="M5 20h14" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
         </svg>
       ) : (
         <svg viewBox="0 0 24 24" aria-hidden="true">
-          {/* Head half: arrowhead and the front of the shaft, with a jagged break */}
-          <path d="M21.5 2.5 13.8 4.6l5.6 5.6Z" fill="currentColor" />
-          <path d="M17.2 6.8 12.6 11.4" stroke="currentColor" strokeWidth="2.6" strokeLinecap="butt" />
-          <path d="m11.6 10.4 1 2.1 1.2-.6" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" />
-          {/* Tail half: knocked out of line */}
-          <g transform="rotate(14 7 17)">
-            <path d="M10.2 13.8 4 20" stroke="currentColor" strokeWidth="2.6" strokeLinecap="butt" />
-            <path d="m9.2 12.8 2 .9-.6 1.2" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" />
-            <path d="M6.4 17.6 2.6 16.6M6.4 17.6l1 3.8M4.6 19.4 1.4 18.6M4.6 19.4l.8 3.2" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+          {/* Head half, tipped up and away from the break */}
+          <g transform="rotate(-24 18 6)">
+            <path d="M22 2 14.6 4l5.4 5.4Z" fill="currentColor" />
+            <path d="M17.6 6.4 14 10" stroke="currentColor" strokeWidth="2.8" />
+            <path d="m12.9 9 1.5 2.3.9-1.4" fill="currentColor" stroke="currentColor" strokeWidth="1" strokeLinejoin="round" />
           </g>
+          {/* Tail half, dropped and turned the other way: a clear gap in the middle */}
+          <g transform="rotate(28 6 18)">
+            <path d="M9.6 14.4 3.6 20.4" stroke="currentColor" strokeWidth="2.8" />
+            <path d="m10.8 15.4-2.4-1.6 1.6-.8" fill="currentColor" stroke="currentColor" strokeWidth="1" strokeLinejoin="round" />
+            <path d="M6 18 2.2 17M6 18l1 3.8M4.2 19.8 1 19M4.2 19.8l.8 3.2" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+          </g>
+          {/* Splinters */}
+          <path d="M12.6 13.8l1.4.6M11.2 11.6l-.2-1.4" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
         </svg>
       )}
-      {t(won ? 'Victory' : 'Defeat')}
+      {t(won ? 'Victory' : 'Broken Arrow')}
     </span>
   )
 }

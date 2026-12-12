@@ -3552,26 +3552,23 @@ button.prow:hover {
   margin-left: 6px;
 }
 
-/* Game page: Victory / Defeat ribbon */
+/* Game page: Victory / Defeat badge in the team colour */
 .result-ribbon {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 3px 18px 3px 10px;
+  padding: 2px 10px;
+  border: 1px solid var(--tone, var(--line));
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--tone, #888) 15%, transparent);
+  color: var(--tone, var(--dim));
   font-family: var(--f-head);
-  font-size: 12.5px;
-  font-weight: 700;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
-  clip-path: polygon(0 0, 100% 0, calc(100% - 9px) 50%, 100% 100%, 0 100%);
-}
-.result-ribbon {
-  background: var(--tone, var(--raised));
-  color: color-mix(in srgb, var(--tone, #888) 22%, #000);
+  font-size: 13px;
+  font-weight: 600;
 }
 .result-ribbon svg {
-  width: 17px;
-  height: 17px;
+  width: 18px;
+  height: 18px;
 }
 /* Game page: player names in plain bold white; underline only on hover */
 .game-tbl .linkish {
@@ -3583,6 +3580,5 @@ button.prow:hover {
 }
 .game-tbl .linkish:hover,
 .game-tbl .linkish:focus-visible {
-  color: #fff;
   text-decoration: underline;
 }
