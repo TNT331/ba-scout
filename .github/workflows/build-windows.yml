@@ -42,9 +42,17 @@ jobs:
           $tag = "v$ver"
           if (-not $env:GH_TOKEN) { throw 'Secret RELEASES_TOKEN is missing (Settings > Secrets and variables > Actions)' }
           if (-not (Test-Path "release-notes/$ver-level.txt")) { Write-Host "No release-notes/$ver-level.txt: nothing to publish"; exit 0 }
+          $levelLines = (Get-Content "release-notes/$ver-level.txt") | Where-Object { $_ -and -not $_.StartsWith('#') } | ForEach-Object { $_.Trim() }
+          $level = $levelLines | Select-Object -First 1
+          $replace = $levelLines -contains 'replace'
           gh release view $tag --repo $repo *> $null
-          if ($LASTEXITCODE -eq 0) { Write-Host "$tag is already released: skipped"; exit 0 }
-          $level = ((Get-Content "release-notes/$ver-level.txt") | Where-Object { $_ -and -not $_.StartsWith('#') } | Select-Object -First 1).Trim()
+          if ($LASTEXITCODE -eq 0) {
+            if (-not $replace) { Write-Host "$tag is already released: skipped"; exit 0 }
+            # A 'replace' line in the level file: take the published release down and publish this build instead
+            gh release delete $tag --repo $repo --yes --cleanup-tag
+            if ($LASTEXITCODE) { throw "Could not remove the old $tag release" }
+            Write-Host "Removed the old $tag release"
+          }
           if ($level -notin @('major', 'minor')) { throw "release-notes/$ver-level.txt must say major or minor" }
           $zip = "dist/BA-Scout-Portable-$ver.zip"
           $prev = @()

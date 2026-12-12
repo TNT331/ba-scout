@@ -875,8 +875,10 @@ function startServices(): Services {
     openExternal: (url) => void shell.openExternal(url),
     spawnHelper: (script, cwd, extra) =>
       new Promise<void>((ok, bad) => {
-        const cmd = env.ComSpec || join(env.SystemRoot || 'C:\\Windows', 'System32', 'cmd.exe')
-        const child = spawn(cmd, ['/d', '/c', script], { cwd, env: { ...env, ...extra }, detached: true, windowsHide: true, stdio: 'ignore' })
+        // PowerShell with no console (detached): the helper calls no console programs, so no window shows
+        const ps = join(env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+        const args = ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', join(cwd, script)]
+        const child = spawn(ps, args, { cwd, env: { ...env, ...extra }, detached: true, windowsHide: true, stdio: 'ignore' })
         child.once('error', bad)
         child.once('spawn', () => {
           child.unref()
