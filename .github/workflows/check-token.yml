@@ -1,4 +1,4 @@
-# Checks RELEASES_TOKEN without publishing anything: Actions > Check release token > Run workflow.
+# Checks RELEASES_TOKEN without publishing anything: Actions > Check release token > Run workflow (or push this file).
 name: Check release token
 on:
   workflow_dispatch:
