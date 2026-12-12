@@ -1,4 +1,5 @@
 // Main window shell: sidebar, current page, toasts, and the in-app keyboard shortcuts
+import brandMark from './assets/brand.png'
 import { useEffect } from 'react'
 import { useStore, type Page } from './store'
 import { Keys, Light } from './components/ui'
@@ -149,18 +150,8 @@ function Sidebar(): React.JSX.Element {
   return (
     <aside className="sidebar">
       <div className="brand">
-        {/* Same drawing as the app icon (build/icon.svg): chevron split blue | red on a dark tile */}
-        <svg className="brand-mark" viewBox="0 0 512 512" aria-hidden>
-          <defs>
-            <clipPath id="bm-l"><rect x="0" y="0" width="256" height="512" /></clipPath>
-            <clipPath id="bm-r"><rect x="256" y="0" width="256" height="512" /></clipPath>
-          </defs>
-          <rect width="512" height="512" rx="96" fill="#1b1e24" />
-          <g transform="translate(256 270.5) scale(1.2) translate(-256 -248)">
-            <path clipPath="url(#bm-l)" d="M198 366 L164 392 L124 380 L256 104 L388 380 L348 392 L314 366" fill="none" stroke="#2f5f9e" strokeWidth="40" strokeLinejoin="miter" strokeMiterlimit="2.2" />
-            <path clipPath="url(#bm-r)" d="M198 366 L164 392 L124 380 L256 104 L388 380 L348 392 L314 366" fill="none" stroke="#a8323a" strokeWidth="40" strokeLinejoin="miter" strokeMiterlimit="2.2" />
-          </g>
-        </svg>
+        {/* Same picture as the app icon (build/icon.svg) */}
+        <img className="brand-mark" src={brandMark} alt="" draggable={false} />
         <span>{t("BA Scout")}<small>{t("for Broken Arrow")}</small>
         </span>
       </div>
