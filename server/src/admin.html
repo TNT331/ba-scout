@@ -465,7 +465,7 @@ function viewUsage() {
       : null,
     h('h3', {}, 'Downloads'),
     h('p', { class: 'small' }, 'From GitHub (updates every 10 minutes). Zip = downloads, including updates done in the app. Update checks are not people: every running copy checks now and then. Rebuilding a release starts its count again at 0.'),
-    u.downloadsError ? h('p', { class: 'small' }, 'Could not reach GitHub: ' + u.downloadsError) : null,
+    u.downloadsError ? h('p', { class: 'small' }, u.downloadsError) : null,
     h('div', { class: 'stats' }, stat(totalZip, 'zip downloads, all releases')),
     h('table', {},
       h('thead', {}, h('tr', {}, h('th', {}, 'Release'), h('th', {}, 'Published'), h('th', {}, 'Zip downloads'), h('th', {}, 'Update checks'))),

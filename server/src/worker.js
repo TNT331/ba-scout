@@ -513,6 +513,55 @@ async function deleteMark(pid, env, who) {
   return json({ ok: true })
 }
 
+/** Downloads per release from GitHub (cached 10 minutes). zip = real downloads, checks = update.json fetches */
+async function releaseDownloads(env) {
+  const repo = env.RELEASES_REPO || 'TNT331/ba-scout-releases'
+  try {
+    // GitHub limits anonymous calls per IP and Cloudflare's IPs are shared: a GITHUB_TOKEN secret (any read-only token) avoids that
+    const r = await fetch(`https://api.github.com/repos/${repo}/releases?per_page=100`, {
+      headers: { 'user-agent': 'ba-scout-server', accept: 'application/vnd.github+json', ...(env.GITHUB_TOKEN ? { authorization: 'Bearer ' + env.GITHUB_TOKEN } : {}) },
+      cf: { cacheTtl: 600, cacheEverything: true }
+    })
+    if (!r.ok) throw new Error('GitHub answered ' + r.status)
+    const rels = await r.json()
+    const list = rels
+      .filter((x) => !x.draft)
+      .map((x) => ({
+        tag: x.tag_name,
+        published: Date.parse(x.published_at) || null,
+        zip: (x.assets || []).filter((a) => /\.zip$/i.test(a.name)).reduce((s, a) => s + (a.download_count || 0), 0),
+        checks: (x.assets || []).filter((a) => a.name === 'update.json').reduce((s, a) => s + (a.download_count || 0), 0)
+      }))
+    // Keep the last good answer for when GitHub says no
+    await env.DB.prepare("INSERT INTO meta (k, v) VALUES ('downloads', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v")
+      .bind(JSON.stringify({ at: Date.now(), list }))
+      .run()
+      .catch(() => {})
+    return { list, at: Date.now(), stale: false }
+  } catch (e) {
+    const row = await env.DB.prepare("SELECT v FROM meta WHERE k = 'downloads'").first().catch(() => null)
+    if (row?.v) {
+      const saved = JSON.parse(row.v)
+      return { list: saved.list, at: saved.at, stale: true }
+    }
+    throw e
+  }
+}
+
+/** Public badge for the releases page (shields.io endpoint format): zip downloads of every release, update checks left out */
+async function downloadsBadge(env) {
+  let message = '?'
+  try {
+    const n = (await releaseDownloads(env)).list.reduce((s, d) => s + d.zip, 0)
+    message = n >= 10000 ? (n / 1000).toFixed(n >= 100000 ? 0 : 1) + 'k' : String(n)
+  } catch {
+    /* GitHub unreachable: show ? */
+  }
+  return new Response(JSON.stringify({ schemaVersion: 1, label: 'downloads', message, color: '4f9cf0', cacheSeconds: 600 }), {
+    headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=600', 'access-control-allow-origin': '*' }
+  })
+}
+
 /** Usage for the owner: active installs (from the list checks) and release downloads (from GitHub) */
 async function adminUsage(env) {
   const now = Date.now()
@@ -534,21 +583,9 @@ async function adminUsage(env) {
     out.installs = null
   }
   try {
-    const repo = env.RELEASES_REPO || 'TNT331/ba-scout-releases'
-    const r = await fetch(`https://api.github.com/repos/${repo}/releases?per_page=30`, {
-      headers: { 'user-agent': 'ba-scout-server', accept: 'application/vnd.github+json' },
-      cf: { cacheTtl: 600, cacheEverything: true }
-    })
-    if (!r.ok) throw new Error('GitHub answered ' + r.status)
-    const rels = await r.json()
-    out.downloads = rels
-      .filter((x) => !x.draft)
-      .map((x) => ({
-        tag: x.tag_name,
-        published: Date.parse(x.published_at) || null,
-        zip: (x.assets || []).filter((a) => /\.zip$/i.test(a.name)).reduce((s, a) => s + (a.download_count || 0), 0),
-        checks: (x.assets || []).filter((a) => a.name === 'update.json').reduce((s, a) => s + (a.download_count || 0), 0)
-      }))
+    const d = await releaseDownloads(env)
+    out.downloads = d.list
+    if (d.stale) out.downloadsError = 'GitHub is not answering right now; these numbers are from ' + new Date(d.at).toISOString().slice(0, 16).replace('T', ' ') + ' UTC'
   } catch (e) {
     out.downloadsError = String(e.message || e)
   }
@@ -670,6 +707,7 @@ export default {
       if (m === 'GET' && (p === '/admin' || p === '/')) return new Response(adminHtml, { headers: ADMIN_HEADERS })
       if (m === 'GET' && p === '/favicon.ico') return new Response(null, { status: 204 })
       if (m === 'GET' && p === '/v1/global') return await getGlobal(req, env)
+      if (m === 'GET' && p === '/v1/badge/downloads') return await downloadsBadge(env)
       if (m === 'POST' && p === '/v1/reports') return await postReport(req, env)
       if (m === 'GET' && p === '/v1/reports/mine') return await myReports(req, url, env)
       if (m === 'POST' && p === '/v1/accounts') return await postAccounts(req, env)
