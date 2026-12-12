@@ -735,6 +735,8 @@ const JA: Record<string, string> = {
   'Last {n} games: {w} wins': '直近{n}試合：{w}勝',
   'All time: {p} in {n} games': '通算：{n}試合で{p}',
   'All time: {kd}': '通算：{kd}',
+  '3 minutes': '3分',
+  'PC id (matches the admin panel):': 'PC ID（管理パネルと同じ）：',
   'main': 'メイン',
   'smurf': 'サブ',
   'Later': '後で',

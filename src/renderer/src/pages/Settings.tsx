@@ -96,6 +96,7 @@ export default function Settings(): React.JSX.Element {
               <option value={30}>{t("30 seconds")}</option>
               <option value={60}>{t("1 minute")}</option>
               <option value={120}>{t("2 minutes")}</option>
+              <option value={180}>{t("3 minutes")}</option>
               <option value={300}>{t("5 minutes")}</option>
             </select>
           </label>
@@ -347,6 +348,7 @@ export default function Settings(): React.JSX.Element {
           >{t("Save diagnostics report")}</Button>
           <Button kind="quiet" onClick={() => void window.BA.openLogs()}>{t("Open log folder")}</Button>
         </div>
+        {status?.pcId && <p className="dim small">{t('PC id (matches the admin panel):')} <span className="mono">{status.pcId}</span></p>}
         <p className="dim small">{t("The report is one zip on your Desktop. It contains the logs, BATRACE's replies for the players in your last scouted match (public data: names, IDs, match stats), what BA Scout calculated from them, your settings, and the end of the game log.")}</p>
       </section>
 
