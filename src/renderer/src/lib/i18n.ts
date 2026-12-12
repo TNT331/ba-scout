@@ -739,7 +739,6 @@ const JA: Record<string, string> = {
   'PC id (matches the admin panel):': 'PC ID（管理パネルと同じ）：',
   'Sharpening: exact game scores still coming in': '精度向上中：試合ごとの正確なスコアを取得中',
   'Sharpening… exact game scores coming in': '精度向上中… 正確なスコアを取得中',
-  'Sharpening… {d} of {n} games exact': '精度向上中… {n}試合中{d}試合を正確に',
   'main': 'メイン',
   'smurf': 'サブ',
   'Later': '後で',

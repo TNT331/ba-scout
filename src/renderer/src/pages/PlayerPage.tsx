@@ -36,7 +36,6 @@ export default function PlayerPage({ id, label }: { id: string; label?: string }
     // If the live roster already has a finished card, show that instantly
     if (live && live.infoState === 'done' && live.skillState === 'done') setCard(live)
     else void load()
-    startSharpen()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id])
 
@@ -59,15 +58,6 @@ export default function PlayerPage({ id, label }: { id: string; label?: string }
       }),
     [id]
   )
-  // Profile: load all their games + every full game skill uses (exact skill), with progress
-  const [sharp, setSharp] = useState<{ done: number; total: number } | null>(null)
-  useEffect(() => window.BA.on('player:sharpen', (p) => p.pid === id && setSharp(p.done < p.total ? { done: p.done, total: p.total } : null)), [id])
-  const startSharpen = (): void => {
-    void window.BA.sharpenPlayer(id).then((r) => {
-      setSharp(null)
-      if (!('error' in r)) setCard((c) => (c ? { ...c, skill: r.skill, dots: r.dots, basic: r.basic } : r))
-    })
-  }
   // Never leave the mark on if the lookup fails without a last update
   useEffect(() => {
     if (!unitsLoading) return
@@ -119,7 +109,7 @@ export default function PlayerPage({ id, label }: { id: string; label?: string }
           <Button onClick={() => void window.BA.openExternal('https://dash.batrace.top/player/' + id)}>{t("Open on BATRACE")}</Button>
           <Button
             onClick={() => {
-              void load(true).then(startSharpen)
+              void load(true)
               void window.BA.globalRefresh().then(async (st) => useStore.getState().setGlobal({ state: st, list: await window.BA.globalList() }))
             }}
             disabled={busy}
@@ -141,11 +131,11 @@ export default function PlayerPage({ id, label }: { id: string; label?: string }
         <>
           <div className="tiles">
             <div className="tile skill-tile">
-              <SkillBadge value={d.skill} tier={d.tier} size="lg" loading={busy && !c.skill} noRated={c.skillState === 'done' && !c.skill} sharpening={!!c.skill && (!!sharp || unitsLoading || c.unitsState === 'loading')} />
+              <SkillBadge value={d.skill} tier={d.tier} size="lg" loading={busy && !c.skill} noRated={c.skillState === 'done' && !c.skill} sharpening={!!c.skill && (unitsLoading || c.unitsState === 'loading')} />
               <div>
                 <span className="tile-l">{t("Skill")}</span>
                 <b>{tier ? t(tier.label) : c.skillState === 'done' ? t('No rated games') : '—'}</b>
-                <small>{c.skill && sharp ? tf('Sharpening… {d} of {n} games exact', { d: sharp.done, n: sharp.total }) : c.skill && (unitsLoading || c.unitsState === 'loading') ? t('Sharpening… exact game scores coming in') : c.skill ? tf('For their ELO, likely {a}–{b}', { a: c.skill.range[0].toFixed(1), b: c.skill.range[1].toFixed(1) }) : t('Needs recent rated games')}</small>
+                <small>{c.skill && (unitsLoading || c.unitsState === 'loading') ? t('Sharpening… exact game scores coming in') : c.skill ? tf('For their ELO, likely {a}–{b}', { a: c.skill.range[0].toFixed(1), b: c.skill.range[1].toFixed(1) }) : t('Needs recent rated games')}</small>
               </div>
             </div>
             <Tile

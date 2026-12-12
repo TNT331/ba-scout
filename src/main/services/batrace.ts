@@ -76,8 +76,6 @@ export class RateLimitError extends Error {
 }
 
 /** Default pause after a 429 without a Retry-After header, and the longest we'll honour */
-/** Profiles load up to this many games of history */
-export const DEEP_GAMES = 100
 const RATE_PAUSE_MS = 20_000
 const RATE_PAUSE_MAX_MS = 5 * 60_000
 
@@ -1009,43 +1007,21 @@ export class BatraceClient {
     if (!full || first.length !== 20) return first
     try {
       const more = (await this.playerHistory(stbid, 20, 20, opts.force))?.matches || []
-      return this.withDeepPages(stbid, dedupe([...first, ...more]))
+      return dedupe([...first, ...more])
     } catch {
       return first
     }
   }
 
-  /** Same as recentHistory, from cache only (no requests): page 2 and deeper profile pages too if we have them */
+  /** Same as recentHistory, from cache only (no requests): page 2 too if we have it */
   peekRecentHistory(stbid: string): MatchEntry[] | null {
     const first = this.peek<{ matches?: MatchEntry[] }>(`pmh:${stbid}:100:0`, 3600 * 1000)?.matches
     if (!first) return null
     if (first.length !== 20) return first
     const more = this.peek<{ matches?: MatchEntry[] }>(`pmh:${stbid}:20:20`, 3600 * 1000)?.matches || []
-    return this.withDeepPages(stbid, dedupe([...first, ...more]))
+    return dedupe([...first, ...more])
   }
 
-  /** Deeper pages (games 41-100) fetched for a profile, from cache only */
-  private withDeepPages(stbid: string, list: MatchEntry[]): MatchEntry[] {
-    let all = list
-    for (let offset = 40; offset < DEEP_GAMES && all.length >= offset; offset += 20) {
-      const page = this.peek<{ matches?: MatchEntry[] }>(`pmh:${stbid}:20:${offset}`, 3600 * 1000)?.matches
-      if (!page) break
-      all = dedupe([...all, ...page])
-      if (page.length < 20) break
-    }
-    return all
-  }
-
-  /** Profiles: their history page by page (20 a page) up to DEEP_GAMES games */
-  async deepHistory(stbid: string, force?: boolean): Promise<MatchEntry[]> {
-    let all = await this.recentHistory(stbid, { force })
-    for (let offset = 40; offset < DEEP_GAMES && all.length >= offset; offset += 20) {
-      const page = (await this.playerHistory(stbid, 20, offset, force))?.matches || []
-      all = dedupe([...all, ...page])
-      if (page.length < 20) break
-    }
-    return all
-  }
 
   /** Page 2 is cached too (or isn't needed): recentHistory({ full: true }) would send nothing */
   hasFullHistory(stbid: string): boolean {

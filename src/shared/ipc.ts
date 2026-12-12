@@ -780,8 +780,6 @@ export interface IpcMap {
   'update:restart': [void, { error: string } | null]
   'update:dismiss': [void, void]
   'update:openReleases': [void, void]
-  /** Profile page: load all their games + every full game skill uses (exact skill); progress via player:sharpen */
-  'player:sharpen': [string, PlayerCard | { error: string }]
   /** Re-score a player's skill from the full games now stored (no new requests); null if not loaded */
   'player:rescore': [string, PlayerCard | null]
   'favs:list': [void, FavPlayer[]]
@@ -813,8 +811,6 @@ export interface EventMap {
   'units:update': RecentUnits
   'marks:changed': PlayerMark[]
   'global:changed': { state: GlobalState; list: GlobalStatus[] }
-  /** Profile sharpening progress: full games downloaded for the skill score */
-  'player:sharpen': { pid: string; done: number; total: number }
   'update:state': UpdateState
   'favs:changed': FavPlayer[]
   /** A second account was seen: ask which is the main */
