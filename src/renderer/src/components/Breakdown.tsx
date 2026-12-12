@@ -1,4 +1,5 @@
 // Team breakdown: what each player on one team is likely to bring, and what to watch out for
+import { DeckSpecs } from './GameBits'
 import type { ReactNode } from 'react'
 import type { DeckUnits, PlayerCard, RecentUnit, Warning } from '@shared/ipc'
 import { GROUP_ORDER, defaultDeckHint, teamWarnings } from '@shared/units/threats'
@@ -113,7 +114,7 @@ export default function Breakdown({
                 <b style={{ color: readable(color) }}>{c.name || c.id}</b>
                 {deck ? (
                   <span className="bd-deck">
-                    {deckLabel(deck)}
+                    <DeckSpecs specs={deck.specs} fallback={t('core units')} />
                     <DeckSkillTag s={deckSkill(c.skill, deck.fids)} withLabel />
                     <span className={deck.lowSample ? 'bd-n low' : 'bd-n'} title={deck.lowSample ? t('Fewer than 5 games with this deck: low sample') : tf('Games with this deck in their last {n}', { n: c.units?.recentGames || 30 })}>
                       {deck.all.games}g{deck.lowSample ? ' ' + t('low sample') : ''}

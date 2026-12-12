@@ -36,6 +36,12 @@ export function SpecIcons({ ids, names }: { ids: number[]; names: string[] }): R
   )
 }
 
+/** A deck's specializations as badges; text when it's core units only */
+export function DeckSpecs({ specs, fallback }: { specs: { id: number; name: string }[]; fallback: string }): React.JSX.Element {
+  if (!specs.length) return <span className="spec-word">{fallback}</span>
+  return <SpecIcons ids={specs.map((x) => x.id)} names={specs.map((x) => x.name)} />
+}
+
 export type Award = 'MVP' | 'SVP'
 
 /** MVP: best game score on the winning team. SVP: best on the losing team. Unrated: the two teams' best, higher one is MVP */

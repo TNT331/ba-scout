@@ -1,4 +1,5 @@
 // Units a player uses, grouped by deck
+import { DeckSpecs } from './GameBits'
 import { useEffect, useState } from 'react'
 import type { DeckUnits, PlayerCard, RecentUnit, RecentUnits as RU, UnitGroup, UnitScope } from '@shared/ipc'
 import { GROUP_LABEL, GROUP_ORDER, defaultDeckHint } from '@shared/units/threats'
@@ -135,7 +136,7 @@ export default function RecentUnitsPanel({ card, open, compact, allNations }: { 
                 title={(d.faction ? d.faction + ': ' : '') + d.specs.map((s) => s.name).join(' + ') + (d.latest ? '\nUsed in their latest game' : '')}
               >
                 {d.latest && <span className="ru-latest">{t("Last game")}</span>}
-                {deckShort(d)}
+                <DeckSpecs specs={d.specs} fallback={(d.faction || '') + ' ' + t('core units')} />
                 <span className="ru-count">{d.all.games}</span>
                 <DeckSkillTag s={deckSkill(card.skill, d.fids)} />
               </button>
@@ -165,7 +166,7 @@ export default function RecentUnitsPanel({ card, open, compact, allNations }: { 
         <p className="ru-mix" title={t("Decks in their recent games")}>
           {decks.map((d, i) => (
             <span key={i}>
-              {deckShort(d)} <b>{Math.round((d.all.games / Math.max(1, decks.reduce((a, x) => a + x.all.games, 0))) * 100)}%</b>
+              <DeckSpecs specs={d.specs} fallback={(d.faction || '') + ' ' + t('core units')} /> <b>{Math.round((d.all.games / Math.max(1, decks.reduce((a, x) => a + x.all.games, 0))) * 100)}%</b>
             </span>
           ))}
         </p>

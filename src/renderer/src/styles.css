@@ -604,7 +604,7 @@ html[lang='ja'] {
 
 .prow {
   display: grid;
-  grid-template-columns: 16px 32px minmax(200px, 1fr) 128px 76px 120px 58px 172px;
+  grid-template-columns: 16px 40px minmax(200px, 1fr) 128px 76px 120px 58px 172px;
   gap: 12px;
   align-items: center;
   width: 100%;
@@ -1087,7 +1087,7 @@ button.prow:hover {
 
 /* After the match: one more column with the score for that game */
 .ptable.post .prow {
-  grid-template-columns: 16px 32px minmax(200px, 1fr) 128px 76px 120px 58px 172px 104px;
+  grid-template-columns: 16px 40px minmax(200px, 1fr) 128px 76px 120px 58px 172px 104px;
 }
 .post-game {
   display: inline-flex;
@@ -1098,11 +1098,11 @@ button.prow:hover {
 
 @media (max-width: 1240px) {
   .prow {
-    grid-template-columns: 16px 32px minmax(150px, 1fr) 116px 64px 104px 54px 150px;
+    grid-template-columns: 16px 40px minmax(150px, 1fr) 116px 64px 104px 54px 150px;
     gap: 9px;
   }
   .ptable.post .prow {
-    grid-template-columns: 16px 32px minmax(150px, 1fr) 116px 64px 104px 54px 150px 96px;
+    grid-template-columns: 16px 40px minmax(150px, 1fr) 116px 64px 104px 54px 150px 96px;
   }
   .grid2 {
     grid-template-columns: 1fr;
@@ -1133,8 +1133,8 @@ button.prow:hover {
   box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6);
 }
 .flag.tex {
-  width: 32px;
-  height: 20px;
+  width: 38px;
+  height: 24px;
   object-fit: cover;
   box-shadow: none;
   border-radius: 1px;
@@ -1253,8 +1253,8 @@ button.prow:hover {
   gap: 10px;
 }
 .player-h1 .flag {
-  width: 30px;
-  height: 20px;
+  width: 48px;
+  height: 30px;
 }
 
 /* ---------- drop-down */
@@ -3581,4 +3581,15 @@ button.prow:hover {
 .game-tbl .linkish:hover,
 .game-tbl .linkish:focus-visible {
   text-decoration: underline;
+}
+
+/* Deck badges in the live breakdown and the units panel */
+.bd-deck .spec-icons img,
+.ru-tabs .spec-icons img,
+.ru-mix .spec-icons img {
+  width: 22px;
+  height: 22px;
+}
+.ru-mix .spec-icons {
+  vertical-align: middle;
 }

@@ -746,3 +746,13 @@ body.overlay-body .spin {
   animation: none;
   opacity: 0.7;
 }
+
+/* Deck badges in the overlay breakdown: text-sized, so the layout stays as it was */
+.ov .bd-deck .spec-icons {
+  gap: 2px;
+  vertical-align: -3px;
+}
+.ov .bd-deck .spec-icons img {
+  width: 15px;
+  height: 15px;
+}
