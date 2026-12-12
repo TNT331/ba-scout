@@ -62,7 +62,10 @@ export default function GamePage({ fid }: { fid: string }): React.JSX.Element {
             {[0, 1].map((i) => (
               <span key={i} className={'game-vs-side tone-' + toneOf(game, i as 0 | 1, meId) + (game.winner === i ? ' won' : '')}>
                 <Flag nation={teamNation(game.teams[i])} />
-                {TEAM_NAMES[i]}
+                <span className="game-vs-name">
+                  {TEAM_NAMES[i]}
+                  <small title={t('Average ELO before this game')}>{fmtElo(avgElo(game.teams[i]))}</small>
+                </span>
               </span>
             ))}
           </div>
@@ -107,6 +110,11 @@ function teamNation(team: GamePlayer[]): 'US' | 'RU' | null {
   return us === 0 && ru === 0 ? null : us >= ru ? 'US' : 'RU'
 }
 const sum = (xs: number[]): number => xs.reduce((a, b) => a + b, 0)
+/** Average ELO before the game */
+function avgElo(team: GamePlayer[]): number | null {
+  const elos = team.map((p) => p.eloBefore).filter((x): x is number => x != null)
+  return elos.length ? Math.round(sum(elos) / elos.length) : null
+}
 
 function TeamTable({
   name,
@@ -125,8 +133,6 @@ function TeamTable({
 }): React.JSX.Element {
   const go = useStore((s) => s.go)
   const meId = useStore((s) => s.status?.me?.id)
-  const elos = team.map((p) => p.eloBefore).filter((x): x is number => x != null)
-  const avgElo = elos.length ? Math.round(sum(elos) / elos.length) : null
   return (
     <section className={'panel game-team' + (tone ? ' tone-' + tone : '')}>
       <div className="game-team-head">
@@ -134,7 +140,7 @@ function TeamTable({
         {won != null && <span className={'res ' + (won ? 'w' : 'l')}>{t(won ? 'Victory' : 'Defeat')}</span>}
         <Flag nation={teamNation(team)} />
         <span className="game-team-stats">
-          <span>{t('Average ELO')} <b>{fmtElo(avgElo)}</b></span>
+          <span>{t('Average ELO')} <b>{fmtElo(avgElo(team))}</b></span>
           <span>{t('Destroyed')} <b>{Math.round(sum(team.map((p) => p.destroyed))).toLocaleString()}</b></span>
           <span>{t('Zones')} <b>{sum(team.map((p) => p.zones))}</b></span>
         </span>

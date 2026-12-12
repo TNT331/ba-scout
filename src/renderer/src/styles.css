@@ -2961,6 +2961,17 @@ button.prow:hover {
   gap: 8px;
   color: color-mix(in srgb, var(--tone) 70%, var(--dim));
 }
+.game-vs-name {
+  display: inline-flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+.game-vs-name small {
+  color: var(--dim);
+  font-family: var(--f-num);
+  font-size: 12px;
+  font-weight: 400;
+}
 .game-vs-side.won {
   color: var(--tone);
   font-weight: 600;
