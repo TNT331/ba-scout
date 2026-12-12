@@ -1,2 +1,3 @@
-# BA Scout 3.32.1 release level
+# BA Scout 3.32.1 release level (rebuilt with the crystal logo)
 minor
+replace

@@ -1,5 +1,5 @@
 // Main window shell: sidebar, current page, toasts, and the in-app keyboard shortcuts
-import brandMark from './assets/brand.png'
+import brandMark from './assets/brand.svg'
 import { useEffect } from 'react'
 import { useStore, type Page } from './store'
 import { Keys, Light } from './components/ui'
