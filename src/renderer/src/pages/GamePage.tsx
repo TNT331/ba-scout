@@ -137,7 +137,7 @@ function TeamTable({
     <section className={'panel game-team' + (tone ? ' tone-' + tone : '')}>
       <div className="game-team-head">
         <span className="game-team-name">{name}</span>
-        {won != null && <span className={'res ' + (won ? 'w' : 'l')}>{t(won ? 'Victory' : 'Defeat')}</span>}
+        {won != null && <ResultRibbon won={won} />}
         <Flag nation={teamNation(team)} />
         <span className="game-team-stats">
           <span>{t('Average ELO')} <b>{fmtElo(avgElo(team))}</b></span>
@@ -215,5 +215,34 @@ function TeamTable({
         ))}
       </table>
     </section>
+  )
+}
+
+/** Victory with a trophy, Defeat with an arrow snapped in half */
+function ResultRibbon({ won }: { won: boolean }): React.JSX.Element {
+  return (
+    <span className={'result-ribbon ' + (won ? 'win' : 'loss')}>
+      {won ? (
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M7 4h10v4a5 5 0 0 1-10 0V4Z" fill="currentColor" />
+          <path d="M7 6H4.5a2.5 2.5 0 0 0 2.6 3.4M17 6h2.5a2.5 2.5 0 0 1-2.6 3.4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+          <path d="M12 13v4M8.5 20h7M10 17h4v3h-4z" fill="currentColor" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
+        </svg>
+      ) : (
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          {/* Head half: arrowhead and the front of the shaft, with a jagged break */}
+          <path d="M21.5 2.5 13.8 4.6l5.6 5.6Z" fill="currentColor" />
+          <path d="M17.2 6.8 12.6 11.4" stroke="currentColor" strokeWidth="2.6" strokeLinecap="butt" />
+          <path d="m11.6 10.4 1 2.1 1.2-.6" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" />
+          {/* Tail half: knocked out of line */}
+          <g transform="rotate(14 7 17)">
+            <path d="M10.2 13.8 4 20" stroke="currentColor" strokeWidth="2.6" strokeLinecap="butt" />
+            <path d="m9.2 12.8 2 .9-.6 1.2" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" />
+            <path d="M6.4 17.6 2.6 16.6M6.4 17.6l1 3.8M4.6 19.4 1.4 18.6M4.6 19.4l.8 3.2" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+          </g>
+        </svg>
+      )}
+      {t(won ? 'Victory' : 'Defeat')}
+    </span>
   )
 }
