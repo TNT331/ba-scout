@@ -15,5 +15,7 @@
   },
   "devDependencies": {
     "wrangler": "^3.90.0"
-  }
+  },
+  "license": "GPL-3.0-or-later",
+  "author": "TNT331"
 }

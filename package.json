@@ -3,7 +3,7 @@
   "version": "3.30.0",
   "description": "BA Scout - automatic player scouting overlay for Broken Arrow (ELO, K/D, skill score, recent form, playstyle)",
   "main": "./out/main/index.js",
-  "license": "MIT",
+  "license": "GPL-3.0-or-later",
   "private": true,
   "scripts": {
     "dev": "electron-vite dev",
@@ -31,5 +31,6 @@
     "vitest": "^2.1.8",
     "zustand": "^5.0.2"
   },
-  "productName": "BA Scout"
+  "productName": "BA Scout",
+  "author": "TNT331"
 }
