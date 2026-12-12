@@ -24,6 +24,6 @@ jobs:
           echo "3. Token expires: ${exp:-never}"
           tag="token-check-$GITHUB_RUN_ID"
           gh release create "$tag" --repo $repo --draft --title "Token check (deleted right away)" --notes "test" >/dev/null
-          gh release delete "$tag" --repo $repo --yes --cleanup-tag >/dev/null
+          gh release delete "$tag" --repo $repo --yes >/dev/null
           echo "4. Created and deleted a draft release"
           echo "PASS: RELEASES_TOKEN works"
