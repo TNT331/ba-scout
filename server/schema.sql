@@ -86,7 +86,8 @@ CREATE INDEX IF NOT EXISTS ix_trusted_pid ON trusted (reporter_pid);
 CREATE INDEX IF NOT EXISTS ix_trusted_install ON trusted (install);
 
 -- Accounts used on one BA Scout install (main / smurf), sent by the app. Public = the player chose to
--- show the link to other BA Scout users; otherwise only the admin sees it.
+-- show the link to other BA Scout users (shown only after the owner approves it, see below);
+-- otherwise only the admin sees it.
 CREATE TABLE IF NOT EXISTS account_links (
   install TEXT NOT NULL,
   pid TEXT NOT NULL,
@@ -97,6 +98,28 @@ CREATE TABLE IF NOT EXISTS account_links (
   PRIMARY KEY (install, pid)
 );
 CREATE INDEX IF NOT EXISTS ix_links_pid ON account_links (pid);
+
+-- The owner's decisions on public linked-account groups. A public group (2+ accounts) shows in the
+-- global list only when its install + group_hash is 'approved'. group_hash covers the account ids and
+-- roles, so any change to them is a new group that waits for the owner again (names may change).
+-- No row = waiting for review. Safe to run again (new table instead of ALTER on account_links).
+CREATE TABLE IF NOT EXISTS account_link_approvals (
+  install TEXT NOT NULL,
+  group_hash TEXT NOT NULL,
+  status TEXT NOT NULL,               -- 'approved' | 'rejected'
+  pids TEXT,                          -- the account ids at decision time, for the audit log
+  decided_by TEXT,
+  decided_at INTEGER NOT NULL,
+  PRIMARY KEY (install, group_hash)
+);
+
+-- Calls to /v1/accounts per install in the last hour (rate limit; older rows are deleted)
+CREATE TABLE IF NOT EXISTS account_posts (
+  install TEXT NOT NULL,
+  at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_account_posts ON account_posts (install, at);
+CREATE INDEX IF NOT EXISTS ix_account_posts_at ON account_posts (at);
 
 -- People the owner added to the admin panel. Each signs in with a personal key (only its hash is
 -- stored). Moderators can approve and reject reports; everything else is the owner's (ADMIN_KEY).

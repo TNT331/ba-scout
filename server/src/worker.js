@@ -7,7 +7,7 @@ const adminName = (env) => clip(env.ADMIN_NAME, 64) || CONTACT
 const names = (v) => [...new Set(String(v || '').split('\u0001').map((x) => x.trim()).filter(Boolean))]
 /** Distinct installs that must report an account before it shows as Suspected (env SUSPECT_MIN_REPORTERS) */
 const minReporters = (env) => Math.max(1, Number(env.SUSPECT_MIN_REPORTERS) || 1)
-const LIMITS = { perInstallHour: 8, perIpHour: 20, pendingTotal: 3000, reason: 1000, describe: 300, note: 500, name: 64, url: 500, when: 100 }
+const LIMITS = { perInstallHour: 8, perIpHour: 20, accountsPerInstallHour: 20, pendingTotal: 3000, reason: 1000, describe: 300, note: 500, name: 64, url: 500, when: 100 }
 const isReplay = (v) => /^[A-Za-z0-9_-]{3,64}$/.test(v)
 
 /** Is this reporter verified? By BA Scout install (PC) only: the player id the app sends isn't proof */
@@ -108,14 +108,11 @@ async function getGlobal(req, env) {
     )
       .bind(minReporters(env))
       .all(),
-    env.DB.prepare('SELECT install, pid, name, role FROM account_links WHERE public = 1 ORDER BY install, role').all()
+    env.DB.prepare('SELECT install, pid, name, role, updated_at FROM account_links WHERE public = 1 ORDER BY install, role').all()
   ])
-  // Linked accounts the players chose to show: one group per install, 2+ accounts
-  const byInstall = new Map()
-  for (const l of links.results) {
-    if (!byInstall.has(l.install)) byInstall.set(l.install, [])
-    byInstall.get(l.install).push({ pid: l.pid, name: l.name || '', role: l.role === 'main' || l.role === 'smurf' ? l.role : null })
-  }
+  // Linked accounts the players chose to show (one group per install, 2+ accounts), once the owner approved them
+  const approved = new Set((await env.DB.prepare("SELECT install, group_hash FROM account_link_approvals WHERE status = 'approved'").all()).results.map((r) => r.install + '|' + r.group_hash))
+  const linked = (await publicGroups(links.results)).filter((g) => approved.has(g.install + '|' + g.hash)).map((g) => g.accounts.map(({ pid, name, role }) => ({ pid, name, role })))
   return json(
     {
       version: Number(version),
@@ -133,7 +130,7 @@ async function getGlobal(req, env) {
       })),
       // Reasons, evidence and reporters' names stay private: only the count of reporters
       suspected: sus.results.map((r) => ({ pid: r.pid, name: r.name || '', reports: r.reporters, since: r.since, auto: true })),
-      linked: [...byInstall.values()].filter((g) => g.length >= 2)
+      linked
     },
     200,
     { etag, 'cache-control': 'public, max-age=60' }
@@ -198,31 +195,63 @@ async function postReport(req, env) {
 }
 
 const MAX_ACCOUNTS = 8
+const linkRole = (r) => (r === 'main' || r === 'smurf' ? r : null)
 
-/** The accounts used on one install, with main / smurf; replaces what was there */
+/** One install's linked-account group, as a hash of its account ids + roles (names left out: they may change) */
+const groupHash = (accounts) =>
+  sha256('links:' + JSON.stringify(accounts.map((a) => [String(a.pid), linkRole(a.role)]).sort((x, y) => (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0))))
+
+/** Public account_links rows -> one group per install with 2+ accounts, with its hash */
+async function publicGroups(rows) {
+  const by = new Map()
+  for (const l of rows) {
+    if (!by.has(l.install)) by.set(l.install, [])
+    by.get(l.install).push({ pid: l.pid, name: l.name || '', role: linkRole(l.role), at: l.updated_at })
+  }
+  const out = []
+  for (const [install, accounts] of by) if (accounts.length >= 2) out.push({ install, accounts, hash: await groupHash(accounts) })
+  return out
+}
+
+/** The accounts used on one install, with main / smurf; replaces what was there.
+ *  A public group shows in the global list only after the owner approves it (review: pending | approved | rejected). */
 async function postAccounts(req, env) {
   const b = await readBody(req)
   const install = clip(b.install, 64)
   if (!/^[A-Za-z0-9-]{8,64}$/.test(install)) return fail(400, 'Missing install id.')
+  const t = now()
+  const hourAgo = t - 3600e3
+  const recent = await env.DB.prepare('SELECT COUNT(*) AS n FROM account_posts WHERE install = ? AND at > ?').bind(install, hourAgo).first()
+  if (recent.n >= LIMITS.accountsPerInstallHour) return fail(429, 'Too many account updates in the last hour. Try again later.')
   const list = (Array.isArray(b.accounts) ? b.accounts : [])
     .filter((a) => isPid(String(a?.pid ?? '')))
     .slice(0, MAX_ACCOUNTS)
-    .map((a) => ({ pid: String(a.pid), name: clip(a.name, LIMITS.name), role: a.role === 'main' || a.role === 'smurf' ? a.role : null }))
+    .map((a) => ({ pid: String(a.pid), name: clip(a.name, LIMITS.name), role: linkRole(a.role) }))
   const pub = b.public ? 1 : 0
-  const before = await env.DB.prepare('SELECT pid, name, role, public FROM account_links WHERE install = ? ORDER BY pid').bind(install).all()
-  const t = now()
+  const [before, decided] = await Promise.all([
+    env.DB.prepare('SELECT pid, name, role, public FROM account_links WHERE install = ? ORDER BY pid').bind(install).all(),
+    env.DB.prepare('SELECT group_hash, status FROM account_link_approvals WHERE install = ?').bind(install).all()
+  ])
   await env.DB.batch([
+    env.DB.prepare('DELETE FROM account_posts WHERE at <= ?').bind(hourAgo),
+    env.DB.prepare('INSERT INTO account_posts (install, at) VALUES (?, ?)').bind(install, t),
     env.DB.prepare('DELETE FROM account_links WHERE install = ?').bind(install),
     ...list.map((a) =>
       env.DB.prepare('INSERT INTO account_links (install, pid, name, role, public, updated_at) VALUES (?, ?, ?, ?, ?, ?)').bind(install, a.pid, a.name || null, a.role, pub, t)
     )
   ])
-  // The global list only changes when public links did
-  const key = (rows) => JSON.stringify(rows.filter((r) => r.public).map((r) => [r.pid, r.name || '', r.role]).sort())
+  // The global list only changes when what it shows for this install did (public, 2+ accounts, approved)
+  const status = new Map(decided.results.map((r) => [r.group_hash, r.status]))
+  const review = async (rows) => {
+    const pubRows = rows.filter((r) => r.public)
+    return pubRows.length >= 2 ? status.get(await groupHash(pubRows)) || 'pending' : null
+  }
+  const shown = async (rows) =>
+    (await review(rows)) === 'approved' ? JSON.stringify(rows.filter((r) => r.public).map((r) => [r.pid, r.name || '', linkRole(r.role)]).sort()) : ''
   const after = list.map((a) => ({ ...a, public: pub }))
-  if (key(before.results) !== key(after)) await bumpVersion(env)
+  if ((await shown(before.results)) !== (await shown(after))) await bumpVersion(env)
   const trusted = await isTrusted(env, install)
-  return json({ ok: true, accounts: list.length, trusted })
+  return json({ ok: true, accounts: list.length, trusted, review: await review(after) })
 }
 
 async function myReports(req, url, env) {
@@ -464,6 +493,43 @@ async function adminAudit(env) {
   return json({ audit: results.map((r) => ({ id: r.id, at: r.at, action: r.action, pid: r.pid, detail: r.detail ? JSON.parse(r.detail) : null })) })
 }
 
+// public linked-account groups (owner only)
+
+/** Public groups the owner hasn't decided on yet, oldest first */
+async function adminLinks(env) {
+  const [links, decided] = await Promise.all([
+    env.DB.prepare('SELECT install, pid, name, role, updated_at FROM account_links WHERE public = 1 ORDER BY install, role, pid').all(),
+    env.DB.prepare('SELECT install, group_hash FROM account_link_approvals').all()
+  ])
+  const done = new Set(decided.results.map((r) => r.install + '|' + r.group_hash))
+  const pending = (await publicGroups(links.results))
+    .filter((g) => !done.has(g.install + '|' + g.hash))
+    .map((g) => ({ install: g.install, hash: g.hash, since: Math.max(...g.accounts.map((a) => a.at || 0)), accounts: g.accounts.map(({ pid, name, role }) => ({ pid, name, role })) }))
+    .sort((a, b) => a.since - b.since)
+  return json({ pending })
+}
+
+/** Approve or reject one install's public group, exactly as the owner saw it (install + hash) */
+async function decideLinks(action, req, env, who) {
+  const b = await readBody(req)
+  const install = clip(b.install, 64)
+  const hash = clip(b.hash, 64)
+  const rows = (await env.DB.prepare('SELECT install, pid, name, role, updated_at FROM account_links WHERE install = ? AND public = 1').bind(install).all()).results
+  const [g] = await publicGroups(rows)
+  if (!g || g.hash !== hash) return fail(409, 'The player changed or hid these accounts since you loaded the page. Refresh.')
+  const status = action === 'approve' ? 'approved' : 'rejected'
+  const pids = g.accounts.map((a) => a.pid).join(',')
+  await env.DB.batch([
+    // One approved group per install: an older approved group can't come back without a new OK
+    ...(status === 'approved' ? [env.DB.prepare("DELETE FROM account_link_approvals WHERE install = ? AND status = 'approved'").bind(install)] : []),
+    env.DB.prepare('INSERT OR REPLACE INTO account_link_approvals (install, group_hash, status, pids, decided_by, decided_at) VALUES (?, ?, ?, ?, ?, ?)').bind(install, hash, status, pids, who.name, now())
+  ])
+  if (status === 'approved') await bumpVersion(env)
+  const names = g.accounts.map((a) => (a.name || a.pid) + (a.role ? ' (' + a.role + ')' : '')).join(', ')
+  await audit(env, who, status === 'approved' ? 'approve-links' : 'reject-links', null, { name: names, install: install.slice(0, 8) })
+  return json({ ok: true, status })
+}
+
 // panel members (owner only)
 
 async function adminMembers(env) {
@@ -542,6 +608,8 @@ export default {
         if (m === 'DELETE' && (mm = /^\/v1\/admin\/marks\/(\d+)$/.exec(p))) return await deleteMark(mm[1], env, who)
         if (m === 'GET' && p === '/v1/admin/audit') return await adminAudit(env)
         if (m === 'GET' && p === '/v1/admin/members') return await adminMembers(env)
+        if (m === 'GET' && p === '/v1/admin/links') return await adminLinks(env)
+        if (m === 'POST' && (mm = /^\/v1\/admin\/links\/(approve|reject)$/.exec(p))) return await decideLinks(mm[1], req, env, who)
         if (m === 'POST' && p === '/v1/admin/members') return await addMember(req, env, who)
         if (m === 'DELETE' && (mm = /^\/v1\/admin\/members\/(\d+)$/.exec(p))) return await removeMember(Number(mm[1]), env, who)
       }
