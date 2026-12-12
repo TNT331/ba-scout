@@ -740,3 +740,9 @@ body.overlay-body #root {
   outline: 1px solid var(--dim);
   outline-offset: 1px;
 }
+
+/* No animation over the game (a moving overlay keeps the compositor busy): loading shows as a still ring */
+body.overlay-body .spin {
+  animation: none;
+  opacity: 0.7;
+}

@@ -18,6 +18,8 @@ export const GAME_SCORE = {
   /** Lowest acceptable K/D: below it zones don't help, the trade counts double and spending
    * counts less (x (K/D / minKd)^3): big spending at a bad ratio is feeding, not pressure */
   minKd: 0.8,
+  /** The under-minKd penalty grows over this much K/D (full at 0.6) */
+  minKdSlope: 0.2,
   /** Trade factor = 1 + this x (log2 K/D + zone lift), kept between 0.2 and 1.8 */
   trade: 0.4,
   /** Spending under this share of their team's average scales the score down */
@@ -127,9 +129,11 @@ export function buildGame(fid: string, mi: MatchInfo, mapName: (id?: number) => 
     const zn = maxZones > 0 ? p.zones / maxZones : 0
     const kd = p.lost > 0 ? p.destroyed / p.lost : p.destroyed > 0 ? 4 : 1
     const lk = Math.max(-2, Math.min(2, Math.log2(Math.max(kd, 0.05))))
-    const trade = kd >= G.minKd ? lk + G.zoneLift * zn : 2 * lk
+    // Under minKd the penalty fades in over minKdSlope (no jump at the line): 0 at 0.8, full at 0.6
+    const pen = Math.max(0, Math.min(1, (G.minKd - kd) / G.minKdSlope))
+    const trade = lk + G.zoneLift * zn * (1 - pen) + lk * pen
     const factor = Math.max(0.2, Math.min(1.8, 1 + G.trade * trade))
-    const spendCredit = kd >= G.minKd ? sp : sp * (kd / G.minKd) ** 3
+    const spendCredit = sp * (1 - pen * (1 - Math.min(1, kd / G.minKd) ** 3))
     let v = (G.spent * spendCredit + G.zones * zn) * factor
     const tAvg = avg[p.team]
     if (tAvg > 0 && pr(p) < G.lowTeamSpend * tAvg) v *= pr(p) / (G.lowTeamSpend * tAvg)

@@ -55,7 +55,7 @@ export default function PlayerDrop({
   const tier = s ? TIERS[tierKey(s.value) || 'average'] : null
   const met = metSummary(card.met)
   const n = card.nation
-  const rkd = kdBand(r?.kd)
+  const rkd = kdBand(r?.kd, r?.kdGames ?? null)
   const side = n?.current ? t(n.current === 'US' ? 'USA' : 'Russia') : null
 
   if (compact) {

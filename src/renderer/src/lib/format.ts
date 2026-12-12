@@ -66,7 +66,7 @@ export function derive(c: PlayerCard): Derived {
     games: b?.games ?? null,
     kd: b?.kd ?? null,
     kdGames: b?.kdGames ?? 0,
-    kdBand: kdBand(b?.kd),
+    kdBand: kdBand(b?.kd, b?.kdGames ?? null),
     skill: s ? s.value : null,
     tier: s ? tierKey(s.value) : null,
     nation: c.nation?.current ?? null,

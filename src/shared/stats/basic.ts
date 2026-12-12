@@ -46,10 +46,14 @@ export const wrCls = (wr: number | null | undefined): string => scaleCls(wrStep(
 export const ABNORMAL_KD = 2.0
 export const ABNORMAL_MIN_GAMES = 5
 
-export function kdBand(kd: number | null | undefined): KdBand {
+/** "Possible griefer" needs at least this many games in their history */
+export const GRIEFER_MIN_GAMES = 5
+
+/** games: how many games the K/D covers; under GRIEFER_MIN_GAMES the worst label isn't used */
+export function kdBand(kd: number | null | undefined, games?: number | null): KdBand {
   if (kd == null) return { level: 0, label: '', note: '' }
   // Warning bands: coloured, with a short label in the row
-  if (kd < 0.6) return { level: 4, label: 'Possible griefer', note: 'Possible griefer: loses far more than they destroy, game after game' }
+  if (kd < 0.6 && (games == null || games >= GRIEFER_MIN_GAMES)) return { level: 4, label: 'Possible griefer', note: 'Possible griefer: loses far more than they destroy, game after game' }
   if (kd < 0.65) return { level: 3, label: 'Suspected griefing', note: 'Suspected griefing: their trades are badly one-sided' }
   if (kd < 0.8) return { level: 2, label: 'Trading very poorly', note: 'Trading very poorly: gives away much more than they take' }
   if (kd < 0.9) return { level: 1, label: 'Trading negative', note: 'Trading negative: loses a bit more than they destroy' }
