@@ -244,10 +244,10 @@ function Team({
                   {x.loadingBasic && x.elo == null ? <Spinner /> : fmtElo(x.elo)}
                 </span>
               )}
-              {cols.winRate && <span className={'num ' + wrCls(x.winRate)}>{fmtPct(x.winRate)}</span>}
+              {cols.winRate && <span className={'num ' + wrCls(x.row.winRate)}>{fmtPct(x.row.winRate)}</span>}
               {cols.kd && (
                 <span className="num">
-                  <KdValue kd={x.kd} band={x.kdBand} games={x.kdGames} minMinutes={minMinutes} compact />
+                  <KdValue kd={x.row.kd} band={x.row.kdBand} games={x.row.kdGames} minMinutes={minMinutes} career={x.kd} compact />
                 </span>
               )}
               {cols.form && <ResultDots dots={x.dots} mapName={mapNamer(c)} />}

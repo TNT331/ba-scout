@@ -190,11 +190,11 @@ function Row({
         <span className="num">
           <EloBlock elo={d.elo} avg={d.eloAvg} change={d.eloChange} />
         </span>
-        <span className={'num big ' + wrCls(d.winRate)} title={d.basic ? tf('{w} wins in {n} games', { w: d.basic.wins, n: d.basic.games }) + (d.basic.winFrom === 'history' ? t(' (recent history)') : '') : undefined}>
-          {fmtPct(d.winRate)}
+        <span className={'num big ' + wrCls(d.row.winRate)} title={d.basic ? tf('Last {n} games: {w} wins', { n: d.row.rated, w: d.row.wins ?? 0 }) + '\n' + tf('All time: {p} in {n} games', { p: fmtPct(d.winRate), n: d.basic.games }) : undefined}>
+          {fmtPct(d.row.winRate)}
         </span>
         <span className="num">
-          <KdValue kd={d.kd} band={d.kdBand} games={d.kdGames} minMinutes={minMinutes} />
+          <KdValue kd={d.row.kd} band={d.row.kdBand} games={d.row.kdGames} minMinutes={minMinutes} career={d.kd} />
         </span>
         <span className="num">
           <SkillBadge value={d.skill} tier={d.tier} loading={d.loadingForm} noRated={card.skillState === 'done' && !card.skill} />

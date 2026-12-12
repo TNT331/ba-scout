@@ -198,7 +198,8 @@ export function KdValue({
   games,
   minMinutes,
   compact,
-  align
+  align,
+  career
 }: {
   kd: number | null
   band: KdBand
@@ -206,9 +207,12 @@ export function KdValue({
   minMinutes: number
   compact?: boolean
   align?: 'left'
+  /** All-time K/D, shown in the tooltip */
+  career?: number | null
 }): React.JSX.Element {
+  const all = career != null ? '\n' + tf('All time: {kd}', { kd: fmtKd(career) }) : ''
   return (
-    <span className={'kd-block ' + kdCls(band) + (align ? ' left' : '')} title={kd == null ? tr('No games long enough to count') : `${tr(band.note)}\n` + tf('From {n} games of {m}+ min', { n: games, m: minMinutes }) + ` (${tr('destruction ÷ losses')})`}>
+    <span className={'kd-block ' + kdCls(band) + (align ? ' left' : '')} title={(kd == null ? tr('No games long enough to count') : `${tr(band.note)}\n` + tf('From {n} games of {m}+ min', { n: games, m: minMinutes }) + ` (${tr('destruction ÷ losses')})`) + all}>
       <b>{fmtKd(kd)}</b>
       {!compact && band.label && <small>{tr(band.label)}</small>}
       {!compact && band.abnormal && games >= ABNORMAL_MIN_GAMES && (

@@ -21,6 +21,8 @@ export interface Derived {
   loadingBasic: boolean
   loadingForm: boolean
   basic: BasicStats | null
+  /** Live row + overlay: last 30 games (all-time numbers go in the tooltip) */
+  row: { winRate: number | null; wins: number | null; rated: number; kd: number | null; kdGames: number; kdBand: KdBand }
 }
 
 /** Skill brackets by the 1-10 score (half the players are above 5.5) */
@@ -73,8 +75,21 @@ export function derive(c: PlayerCard): Derived {
     dots: c.dots || [],
     loadingBasic: c.basicState === 'loading' || c.basicState === 'idle' || c.basicState === undefined,
     loadingForm: c.skillState === 'loading' || c.skillState === 'idle',
-    basic: b
+    basic: b,
+    row: rowStats(b)
   }
+}
+
+/** Last-30 numbers for the row; falls back to all games if there are none yet */
+function rowStats(b: BasicStats | null): Derived['row'] {
+  const r = b?.recent
+  const winRate = r && r.rated > 0 ? r.winRate : b?.winRate ?? null
+  const rated = r && r.rated > 0 ? r.rated : b?.games ?? 0
+  const wins = winRate != null && rated ? Math.round((winRate / 100) * rated) : null
+  const useRecentKd = !!r && r.kd != null
+  const kd = useRecentKd ? r!.kd : b?.kd ?? null
+  const kdGames = useRecentKd ? r!.kdGames : b?.kdGames ?? 0
+  return { winRate, wins, rated, kd, kdGames, kdBand: kdBand(kd, kdGames) }
 }
 
 export const fmtElo = (v: number | null | undefined): string => (v == null ? '—' : String(Math.round(v)))
