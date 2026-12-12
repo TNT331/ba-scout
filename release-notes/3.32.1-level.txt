@@ -1,3 +1,2 @@
-# BA Scout 3.32.1 release level (rebuild 3: re-run after the release step fix)
+# BA Scout 3.32.1 release level (already out; this push only refreshes its release page notes)
 minor
-replace

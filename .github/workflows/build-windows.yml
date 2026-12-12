@@ -47,6 +47,9 @@ jobs:
           $replace = $levelLines -contains 'replace'
           if ($level -notin @('major', 'minor')) { throw "release-notes/$ver-level.txt must say major or minor" }
           $zip = "dist/BA-Scout-Portable-$ver.zip"
+          # Release page notes: English, then Japanese
+          $notes = "release-notes/$ver-page.md"
+          @('## English', '', (Get-Content "release-notes/$ver-en.txt" -Raw -Encoding utf8).Trim(), '', '## 日本語', '', (Get-Content "release-notes/$ver-ja.txt" -Raw -Encoding utf8).Trim()) -join "`n" | Set-Content $notes -Encoding utf8
           # The previous release's update.json (history, last major): the newest published release other than this one.
           # Fetched before anything is removed, so a replace never loses it.
           $prev = @()
@@ -59,7 +62,12 @@ jobs:
           if (-not $prev.Count) { Write-Host 'No previous release: this is the first one' }
           gh release view $tag --repo $repo *> $null
           if ($LASTEXITCODE -eq 0) {
-            if (-not $replace) { Write-Host "$tag is already released: skipped"; exit 0 }
+            if (-not $replace) {
+              # Already out: just bring its release notes up to date (English and Japanese)
+              gh release edit $tag --repo $repo --notes-file $notes
+              Write-Host "$tag is already released: notes updated"
+              exit 0
+            }
             # A 'replace' line in the level file: take the published release down and publish this build instead
             gh release delete $tag --repo $repo --yes --cleanup-tag
             if ($LASTEXITCODE) { throw "Could not remove the old $tag release" }
@@ -68,7 +76,7 @@ jobs:
           node scripts/make-update-json.js $zip $level "release-notes/$ver-en.txt" "release-notes/$ver-ja.txt" @prev
           if ($LASTEXITCODE) { throw 'make-update-json failed' }
           # Draft first, public only once both files are up
-          gh release create $tag --repo $repo --title "BA Scout $ver" --notes-file "release-notes/$ver-en.txt" --draft
+          gh release create $tag --repo $repo --title "BA Scout $ver" --notes-file $notes --draft
           if ($LASTEXITCODE) { throw 'Could not create the release' }
           gh release upload $tag $zip dist/update.json --repo $repo
           if ($LASTEXITCODE) { throw 'Upload failed (the draft is left on ba-scout-releases: delete it and re-run)' }
