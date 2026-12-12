@@ -47,6 +47,11 @@ export class AccountStore {
     return this.s.list.filter((a) => !a.notMine)
   }
 
+  /** A known account (yours or not) with exactly this in-game name */
+  byName(name: string): Stored | null {
+    return this.s.list.slice().sort((a, b) => b.seenAt - a.seenAt).find((a) => a.name === name) ?? null
+  }
+
   /** The log shows this account playing here. Returns true if the main/smurf question should be asked now. */
   see(id: string, name: string): boolean {
     const a = this.s.list.find((x) => x.id === id)

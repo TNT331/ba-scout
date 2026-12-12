@@ -253,6 +253,8 @@ function startServices(): Services {
   // Your accounts on this PC (main / smurf)
   let verified: boolean | null = null
   const accounts = new AccountStore(db, () => syncAccounts())
+  /** The account the game last confirmed (a match roster had its name and id) */
+  let lastAccount: string | null = null
 
   const client = new BatraceClient(
     db,
@@ -690,8 +692,8 @@ function startServices(): Services {
       const hit = m?.players?.find((p) => p.name === name)
       if (hit?.id) return hit.id
     }
-    const ids = localIds()
-    return ids.length === 1 ? ids[0] : null
+    // A known account with this exact name; never a guess (a new account is confirmed by its first game)
+    return accounts.byName(name)?.id ?? null
   }
 
   function queryRoster(opts: { refresh?: boolean } = {}): void {
@@ -786,7 +788,11 @@ function startServices(): Services {
     const name = parser.snapshot().localName
     const id = currentId()
     if (!id || !name) return
+    // Playing on a different account now: the sidebar follows the game again
+    if (lastAccount && id !== lastAccount && accounts.activeId()) accounts.setActive(null)
+    lastAccount = id
     if (accounts.see(id, name)) send('accounts:prompt', accountsState())
+    send('app:status', null)
   }
   function accountsState(): AccountsState {
     return accounts.state(currentId(), verified)
@@ -799,7 +805,11 @@ function startServices(): Services {
   }
   function me(): AppStatus['me'] {
     const mine = accounts.mine()
-    const pick = mine.find((a) => a.id === accounts.activeId()) || mine.find((a) => a.id === currentId())
+    // Picked in the switcher, else the account in the game, else the last one the game confirmed
+    const pick =
+      mine.find((a) => a.id === accounts.activeId()) ||
+      mine.find((a) => a.id === currentId()) ||
+      mine.slice().sort((a, b) => b.seenAt - a.seenAt)[0]
     const id = pick?.id || localIds()[0]
     const name = pick?.name || parser.snapshot().localName
     if (!id || !name) return null
