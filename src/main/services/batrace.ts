@@ -1022,6 +1022,7 @@ export class BatraceClient {
     return dedupe([...first, ...more])
   }
 
+
   /** Page 2 is cached too (or isn't needed): recentHistory({ full: true }) would send nothing */
   hasFullHistory(stbid: string): boolean {
     const first = this.peek<{ matches?: MatchEntry[] }>(`pmh:${stbid}:100:0`, 3600 * 1000)?.matches

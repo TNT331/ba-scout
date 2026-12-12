@@ -197,7 +197,7 @@ function Row({
           <KdValue kd={d.row.kd} band={d.row.kdBand} games={d.row.kdGames} minMinutes={minMinutes} career={d.kd} />
         </span>
         <span className="num">
-          <SkillBadge value={d.skill} tier={d.tier} loading={d.loadingForm} noRated={card.skillState === 'done' && !card.skill} />
+          <SkillBadge value={d.skill} tier={d.tier} loading={d.loadingForm} noRated={card.skillState === 'done' && !card.skill} sharpening={card.unitsState === 'loading'} />
         </span>
         <span>
           <ResultDots dots={d.dots} mapName={mapNamer(card)} loading={d.loadingBasic} />

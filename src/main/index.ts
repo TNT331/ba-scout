@@ -875,13 +875,24 @@ function startServices(): Services {
     openExternal: (url) => void shell.openExternal(url),
     spawnHelper: (script, cwd, extra) =>
       new Promise<void>((ok, bad) => {
-        const cmd = env.ComSpec || join(env.SystemRoot || 'C:\\Windows', 'System32', 'cmd.exe')
-        const child = spawn(cmd, ['/d', '/c', script], { cwd, env: { ...env, ...extra }, detached: true, windowsHide: true, stdio: 'ignore' })
-        child.once('error', bad)
-        child.once('spawn', () => {
-          child.unref()
-          ok()
+        // A hidden PowerShell starts the helper as its own hidden process (Start-Process -WindowStyle Hidden)
+        // and exits; the helper keeps running after BA Scout closes. Fully detached PowerShell quits at once.
+        const ps = join(env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+        const q = (x: string): string => x.replace(/'/g, "''")
+        const file = join(cwd, script)
+        const inner =
+          `Start-Process -FilePath '${q(ps)}' -WindowStyle Hidden -WorkingDirectory '${q(cwd)}' ` +
+          `-ArgumentList '-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-WindowStyle','Hidden','-File','"${q(file)}"'`
+        // Encoded (UTF-16LE base64): no quoting trouble with spaces, & or ' in the folder path
+        const encoded = Buffer.from(inner, 'utf16le').toString('base64')
+        const child = spawn(ps, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-EncodedCommand', encoded], {
+          cwd,
+          env: { ...env, ...extra },
+          windowsHide: true,
+          stdio: 'ignore'
         })
+        child.once('error', bad)
+        child.once('exit', (code) => (code === 0 ? ok() : bad(new Error('helper launcher exited with code ' + code))))
       }),
     quit: () => app.quit(),
     log: (level, msg, data) => log(level, 'update', msg, data),

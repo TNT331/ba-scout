@@ -737,6 +737,8 @@ const JA: Record<string, string> = {
   'All time: {kd}': '通算：{kd}',
   '3 minutes': '3分',
   'PC id (matches the admin panel):': 'PC ID（管理パネルと同じ）：',
+  'Sharpening: exact game scores still coming in': '精度向上中：試合ごとの正確なスコアを取得中',
+  'Sharpening… exact game scores coming in': '精度向上中… 正確なスコアを取得中',
   'main': 'メイン',
   'smurf': 'サブ',
   'Later': '後で',
