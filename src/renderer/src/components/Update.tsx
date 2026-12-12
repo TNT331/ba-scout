@@ -125,7 +125,7 @@ export function UpdateLine(): React.JSX.Element | null {
   } else if (view === 'updated') {
     mark = 'good'
     text = tf('Updated to {v}', { v: u.last?.to || u.current })
-  } else if (u.queued) text = tf('Update {v} after this match', { v })
+  } else if (u.queued) text = tf('{v} after match', { v })
   else text = tf(lvl === 'major' ? 'Major update {v}' : 'Update {v} available', { v })
 
   const canClick = view !== 'restarting'

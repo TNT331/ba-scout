@@ -807,7 +807,7 @@ const JA: Record<string, string> = {
   "Update": "アップデート",
   "Update {v} available": "アップデート {v} あり",
   "Major update {v}": "メジャーアップデート {v}",
-  "Update {v} after this match": "アップデート {v} は試合後に",
+  "{v} after match": "{v} 試合後に",
   "Downloading {v} · {p}%": "{v} をダウンロード中 · {p}%",
   "Checking download…": "ダウンロードを確認中…",
   "{v} ready": "{v} 準備完了",
