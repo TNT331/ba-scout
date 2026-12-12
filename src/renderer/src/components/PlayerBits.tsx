@@ -1,5 +1,7 @@
 // Small pieces of a player row, shared by the main window and the overlay
 import type { GameDot, Met } from '@shared/ipc'
+import flagRu from '../assets/game/flag-ru.png'
+import flagUs from '../assets/game/flag-us.png'
 import { ABNORMAL_MIN_GAMES, kdCls, type KdBand, type SmurfFlag } from '@shared/stats/basic'
 import { TIERS, tierKey, dotColor, dotTitle, fmtDelta, fmtElo, fmtKd, metSummary } from '../lib/format'
 import { Spinner } from './ui'
@@ -76,28 +78,9 @@ export function Flag({ nation, share, loading, title }: { nation: 'US' | 'RU' | 
         : tr('Side not known yet')
       : tf('Played {side} in their latest game', { side: tr(nation === 'US' ? 'USA' : 'Russia') }) +
         (share != null ? tf(' (USA in {p}% of recent games)', { p: Math.round(share * 100) }) : '')
-  if (nation === 'RU') {
-    return (
-      <svg className="flag" viewBox="0 0 24 16" role="img" aria-label={t("Russia")}>
-        <title>{tip}</title>
-        <rect width="24" height="16" fill="#fff" />
-        <rect y="5.33" width="24" height="5.34" fill="#0039a6" />
-        <rect y="10.67" width="24" height="5.33" fill="#d52b1e" />
-      </svg>
-    )
-  }
-  if (nation === 'US') {
-    return (
-      <svg className="flag" viewBox="0 0 24 16" role="img" aria-label={t("USA")}>
-        <title>{tip}</title>
-        <rect width="24" height="16" fill="#fff" />
-        {[0, 2, 4, 6, 8, 10, 12].map((i) => (
-          <rect key={i} y={(i * 16) / 13} width="24" height={16 / 13} fill="#b22234" />
-        ))}
-        <rect width="10" height={(16 * 7) / 13} fill="#3c3b6e" />
-        {[0, 1, 2].map((r) => [0, 1, 2, 3].map((c) => <circle key={r + '-' + c} cx={1.4 + c * 2.4} cy={1.3 + r * 2.4} r="0.45" fill="#fff" />))}
-      </svg>
-    )
+  if (nation) {
+    const label = t(nation === 'US' ? 'USA' : 'Russia')
+    return <img className="flag tex" src={nation === 'US' ? flagUs : flagRu} alt={label} title={tip} draggable={false} />
   }
   return (
     <span className="flag none" title={tip}>

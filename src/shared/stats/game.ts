@@ -95,6 +95,7 @@ export function buildGame(fid: string, mi: MatchInfo, mapName: (id?: number) => 
         team: teamOf(p) as 0 | 1,
         side: factionName(read?.faction ?? null),
         specs: (read?.specs || []).map(specName),
+        specIds: read?.specs || [],
         eloBefore: before,
         eloAfter: after,
         eloDelta: before != null && after != null ? after - before : null,

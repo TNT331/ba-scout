@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import type { GamePlayer, GameView } from '@shared/ipc'
 import { Button } from '../components/ui'
 import { Flag } from '../components/PlayerBits'
+import { PlaceTag, Score, SpecIcons, awards, type Award } from '../components/GameBits'
 import { useStore } from '../store'
 import { t, tf } from '../lib/i18n'
 import { ago, fmtElo } from '../lib/format'
@@ -72,7 +73,7 @@ export default function GamePage({ fid }: { fid: string }): React.JSX.Element {
       {game &&
         game.teams.map((team, i) =>
           team.length ? (
-            <TeamTable key={i} name={TEAM_NAMES[i]} team={team} won={game.winner == null ? null : game.winner === i} eloNow={eloNow} />
+            <TeamTable key={i} name={TEAM_NAMES[i]} team={team} won={game.winner == null ? null : game.winner === i} eloNow={eloNow} award={awards(game)} />
           ) : null
         )}
       {game && <p className="dim small">{t('Game score: 0 to 10 against the others in this game; place 1 is the MVP. Points spent and zones captured set the base, K/D raises or lowers it, and zones lift a K/D down to 0.8. Under 0.8 counts as trading poorly. Each plane sortie counts fully toward points spent if it won back at least 85% of its value (60% if it flew home), less below that. Low spending with no zones never reaches the top 3, and spending far below your team average costs too. AFK players get no score.')}</p>}
@@ -94,12 +95,14 @@ function TeamTable({
   name,
   team,
   won,
-  eloNow
+  eloNow,
+  award
 }: {
   name: string
   team: GamePlayer[]
   won: boolean | null
   eloNow: Record<string, number | null>
+  award: Map<string, Award>
 }): React.JSX.Element {
   const go = useStore((s) => s.go)
   const meId = useStore((s) => s.status?.me?.id)
@@ -147,7 +150,7 @@ function TeamTable({
         {team.map((p) => (
           <tbody key={p.id} className={(p.id === meId ? 'me' : '') + (p.inactive ? ' afk' : '') || undefined}>
             <tr>
-              <td className="num"><Medal place={p.place} /></td>
+              <td className="num"><PlaceTag place={p.place} award={award.get(p.id)} /></td>
               <td>
                 <button type="button" className="linkish" onClick={() => go({ name: 'player', id: p.id, label: p.name })}>
                   {p.name}
@@ -157,7 +160,7 @@ function TeamTable({
                 {(p.side || p.specs.length > 0) && (
                   <span className="game-deck">
                     {p.side && <Flag nation={nationOf(p.side)} title={p.side} />}
-                    {p.specs.join(' + ')}
+                    <SpecIcons ids={p.specIds || []} names={p.specs} />
                   </span>
                 )}
               </td>
@@ -181,46 +184,9 @@ function TeamTable({
               </td>
               <td className="num">{p.zones}</td>
             </tr>
-            <tr className="game-units">
-              <td />
-              <td colSpan={9}>
-                {p.units.length
-                  ? p.units.map((u) => (
-                      <span key={u.id} className="game-unit">
-                        {u.name}
-                        {u.count > 1 && <b> ×{u.count}</b>}
-                      </span>
-                    ))
-                  : <span className="dim">{t('No units')}</span>}
-              </td>
-            </tr>
           </tbody>
         ))}
       </table>
     </section>
-  )
-}
-
-/** Gold, silver and bronze for the top 3 across both teams */
-function Medal({ place }: { place: number | null }): React.JSX.Element {
-  if (place == null) return <span className="medal none">—</span>
-  const cls = place === 1 ? ' gold' : place === 2 ? ' silver' : place === 3 ? ' bronze' : ''
-  return (
-    <span className={'medal' + cls} title={place === 1 ? 'MVP' : undefined}>
-      {place}
-    </span>
-  )
-}
-
-function Score({ v }: { v: number | null }): React.JSX.Element {
-  if (v == null) return <span className="dim">—</span>
-  const cls = v >= 7 ? 'good' : v <= 3 ? 'bad' : ''
-  return (
-    <span className={'game-score ' + cls}>
-      <b>{v.toFixed(1)}</b>
-      <span className="game-score-track">
-        <i style={{ width: `${v * 10}%` }} />
-      </span>
-    </span>
   )
 }

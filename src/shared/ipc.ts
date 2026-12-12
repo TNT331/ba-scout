@@ -43,6 +43,8 @@ export interface GamePlayer {
   team: 0 | 1
   side: string | null
   specs: string[]
+  /** Specialization ids, same order as specs (for the icons) */
+  specIds: number[]
   eloBefore: number | null
   eloAfter: number | null
   eloDelta: number | null

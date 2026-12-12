@@ -11,6 +11,7 @@ import { palette, readable, slotColors } from '../lib/colors'
 import { avg, derive, fmtElo, fmtPct, fmtSkill, splitTeams } from '../lib/format'
 import { t, tf, warnText } from '../lib/i18n'
 import { GlobalTag, MarkBox, MarkTag, MarkedBanner, useGlobal, useMark } from '../components/Marks'
+import { PlaceTag, Score, usePostGame, type PostGameRow } from '../components/GameBits'
 
 const PASS_TEXT: Record<number, string> = {
   1: 'Basic stats',
@@ -33,7 +34,9 @@ export default function LiveMatch(): React.JSX.Element {
   const [open, setOpen] = useState<string[]>([])
   const toggle = (id: string): void => setOpen((o) => (o.includes(id) ? o.filter((x) => x !== id) : [...o, id]))
   const colors = slotColors(cards, palette(config, status))
-  const tp = { open, toggle, minMinutes: config?.kdMinMinutes || 20, colors }
+  // After the match: each player's score for that game, once BATRACE has it
+  const post = usePostGame(over ? query.fid : null)
+  const tp = { open, toggle, minMinutes: config?.kdMinMinutes || 20, colors, post }
 
   return (
     <div className="page">
@@ -101,7 +104,8 @@ function TeamTable({
   open,
   toggle,
   minMinutes,
-  colors
+  colors,
+  post
 }: {
   title: string
   side: 'ally' | 'enemy' | 'none'
@@ -110,6 +114,7 @@ function TeamTable({
   toggle: (id: string) => void
   minMinutes: number
   colors: Map<string, string>
+  post: Map<string, PostGameRow> | null
 }): React.JSX.Element {
   const d = cards.map(derive)
   return (
@@ -121,7 +126,7 @@ function TeamTable({
         <span className="team-avg">{t("Average skill")}{' '}<b>{fmtSkill(avg(d.map((x) => x.skill)))}</b>
         </span>
       </div>
-      <div className="ptable" role="table">
+      <div className={'ptable' + (post ? ' post' : '')} role="table">
         <div className="prow head" role="row">
           <span />
           <span title={t("Side they played in their latest game")}>{t("Side")}</span>
@@ -131,9 +136,10 @@ function TeamTable({
           <span className="num" title={tf('Destruction ÷ losses, games of {n}+ min only', { n: minMinutes })}>K/D</span>
           <span className="num" title={tf('Skill for their ELO, 1–10, from their last 30 rated games of {n}+ min', { n: minMinutes })}>{t("Skill")}</span>
           <span title={t("Last 10 games, oldest to newest. Greener = better, redder = worse. Short squares are losses.")}>{t("Last 10")}</span>
+          {post && <span className="num" title={t('Their score in the match that just ended, 0 to 10 against the others')}>{t('This game')}</span>}
         </div>
         {cards.map((c, i) => (
-          <Row key={c.id} card={c} d={d[i]} open={open.includes(c.id)} onToggle={() => toggle(c.id)} minMinutes={minMinutes} color={colors.get(c.id)} />
+          <Row key={c.id} card={c} d={d[i]} open={open.includes(c.id)} onToggle={() => toggle(c.id)} minMinutes={minMinutes} color={colors.get(c.id)} post={post ? (post.get(c.id) ?? null) : undefined} />
         ))}
       </div>
     </section>
@@ -146,7 +152,8 @@ function Row({
   open,
   onToggle,
   minMinutes,
-  color
+  color,
+  post
 }: {
   card: PlayerCard
   d: ReturnType<typeof derive>
@@ -154,6 +161,8 @@ function Row({
   onToggle: () => void
   minMinutes: number
   color?: string
+  /** undefined: no post-game column; null: this player isn't in the game data */
+  post?: PostGameRow | null
 }): React.JSX.Element {
   const go = useStore((s) => s.go)
   const mark = useMark(card.id, card)
@@ -202,6 +211,16 @@ function Row({
         <span>
           <ResultDots dots={d.dots} mapName={mapNamer(card)} loading={d.loadingBasic} />
         </span>
+        {post !== undefined && (
+          <span className="num post-game">
+            {post == null ? <span className="dim">—</span> : post.inactive ? <span className="dim">AFK</span> : (
+              <>
+                <PlaceTag place={post.place} award={post.award} />
+                <Score v={post.score} />
+              </>
+            )}
+          </span>
+        )}
       </button>
       {open && (
         <div className="prow-drop">
