@@ -11,6 +11,7 @@ import { saveDiagnostics } from './diagnostics'
 import { log, logDir } from './logger'
 import { openAdminWindow } from './adminWindow'
 import { mapName } from './services/players'
+import { storedRaw } from './services/sampleStore'
 
 export function registerIpc(s: Services): void {
   const on = <K extends keyof IpcMap>(ch: K, fn: (arg: IpcMap[K][0]) => IpcMap[K][1] | Promise<IpcMap[K][1]>): void => {
@@ -154,7 +155,10 @@ export function registerIpc(s: Services): void {
     try {
       const mi = (await s.client.matchById(fid))?.matchInfo
       if (!mi?.Data || !Object.keys(mi.Data).length) return { error: 'BATRACE has no data for this game yet.' }
-      return buildGame(fid, mi, mapName)
+      const g = buildGame(fid, mi, mapName)
+      const mine = new Set(s.accounts.mine().map((a) => a.id))
+      for (const p of [...g.teams[0], ...g.teams[1]]) if (mine.has(p.id)) p.mine = true
+      return g
     } catch (e) {
       return { error: String((e as Error)?.message || e) }
     }
@@ -174,6 +178,29 @@ export function registerIpc(s: Services): void {
     } catch {
       return null
     }
+  })
+
+  on('games:withMe', (fids) => {
+    const want = [...new Set((fids || []).map(String))].slice(0, 200)
+    const mine = new Set(s.accounts.mine().map((a) => a.id))
+    if (!want.length || !mine.size) return []
+    const hit = new Set<string>()
+    const marks = want.map(() => '?').join(',')
+    const ids = [...mine]
+    try {
+      const rows = s.db.all<{ fid: string }>(
+        `SELECT DISTINCT fid FROM encounter WHERE fid IN (${marks}) AND local_id IN (${ids.map(() => '?').join(',')})`,
+        [...want, ...ids]
+      )
+      for (const r of rows) hit.add(String(r.fid))
+    } catch {
+      /* no encounter table yet */
+    }
+    const raw = storedRaw(s.db, want.filter((f) => !hit.has(f)))
+    for (const [fid, mi] of Object.entries(raw)) {
+      if (Object.values(mi?.Data || {}).some((p) => mine.has(String(p.Id)))) hit.add(fid)
+    }
+    return want.filter((f) => hit.has(f))
   })
 
   on('query:setEnemyNation', ({ nation }) => {

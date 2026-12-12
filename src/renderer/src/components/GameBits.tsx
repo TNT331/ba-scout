@@ -120,3 +120,18 @@ export function usePostGame(fid: string | null | undefined): Map<string, PostGam
   }, [fid])
   return rows
 }
+
+/** Which of these games you played in (one of your accounts); no requests, just what's saved */
+export function useGamesWithMe(fids: string[]): Set<string> {
+  const key = fids.join(',')
+  const [hit, setHit] = useState<Set<string>>(new Set())
+  useEffect(() => {
+    if (!key) return
+    let live = true
+    void window.BA.gamesWithMe(key.split(',')).then((r) => live && setHit(new Set(r)))
+    return () => {
+      live = false
+    }
+  }, [key])
+  return hit
+}

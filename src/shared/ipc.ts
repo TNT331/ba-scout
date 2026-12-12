@@ -45,6 +45,8 @@ export interface GamePlayer {
   specs: string[]
   /** Specialization ids, same order as specs (for the icons) */
   specIds: number[]
+  /** One of your own accounts */
+  mine?: boolean
   eloBefore: number | null
   eloAfter: number | null
   eloDelta: number | null
@@ -738,6 +740,8 @@ export interface IpcMap {
   'game:get': [{ fid: string }, GameView | { error: string }]
   /** A player's ELO now: saved card first, else page 1 of their history (1 request at the normal pace) */
   'game:eloNow': [string, number | null]
+  /** Which of these games one of your accounts played in (from games you scouted and saved full games; no requests) */
+  'games:withMe': [string[], string[]]
   'overlay:toggle': [boolean | void, OverlayState]
   'overlay:interactive': [boolean | void, OverlayState]
   'overlay:openPlayer': [{ id: string; name?: string }, void]

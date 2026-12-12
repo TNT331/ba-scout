@@ -776,6 +776,7 @@ const JA: Record<string, string> = {
   'Their ELO now': '現在のELO',
   'Now': '現在',
   'Deck': 'デッキ',
+  'You played in this game': 'あなたもこの試合に参加',
   'Best on the winning team': '勝利チームのベスト',
   'Best on the losing team': '敗北チームのベスト',
   'This game': 'この試合',

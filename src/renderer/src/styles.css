@@ -2926,10 +2926,22 @@ button.prow:hover {
 
 /* Game breakdown */
 .game-banner {
+  --tone: var(--line);
   display: flex;
   align-items: center;
   gap: 24px;
   padding: 14px 18px;
+}
+.tone-win { --tone: var(--win); }
+.tone-loss { --tone: var(--loss); }
+.tone-alpha { --tone: #4f9cf0; }
+.tone-bravo { --tone: #e5484d; }
+/* The winner's colour glows in from the left and fades into the panel grey */
+.game-banner[class*='tone-'] {
+  background:
+    radial-gradient(120% 160% at 0% 50%, color-mix(in srgb, var(--tone) 30%, transparent) 0%, transparent 60%),
+    linear-gradient(90deg, color-mix(in srgb, var(--tone) 22%, var(--panel)) 0%, var(--panel) 70%);
+  box-shadow: inset 4px 0 var(--tone), -6px 0 22px -10px var(--tone);
 }
 .game-banner h1 {
   margin: 0;
@@ -2947,42 +2959,38 @@ button.prow:hover {
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  color: color-mix(in srgb, var(--tone) 70%, var(--dim));
+}
+.game-vs-side.won {
+  color: var(--tone);
+  font-weight: 600;
 }
 .game-vs-side + .game-vs-side::before {
   content: 'vs';
   margin-right: 10px;
   color: var(--faint);
   font-size: 12px;
-}
-.game-vs-side.w {
-  color: var(--win);
-  font-weight: 600;
-}
-.game-vs-side.l {
-  color: var(--loss);
+  font-weight: 400;
 }
 .game-winner {
   padding: 5px 14px;
   border-radius: 6px;
-  background: rgba(79, 191, 127, 0.14);
-  color: var(--win);
+  background: color-mix(in srgb, var(--tone) 18%, transparent);
+  color: var(--tone);
   font-family: var(--f-head);
   font-size: 15px;
   font-weight: 600;
   white-space: nowrap;
 }
-.game-winner.none {
+.game-banner:not([class*='tone-']) .game-winner {
   background: var(--raised);
   color: var(--dim);
 }
 .game-team {
   border-left: 4px solid var(--line);
 }
-.game-team.win {
-  border-left-color: var(--win);
-}
-.game-team.loss {
-  border-left-color: var(--loss);
+.game-team[class*='tone-'] {
+  border-left-color: var(--tone);
 }
 .game-team-head {
   display: flex;
@@ -3524,4 +3532,9 @@ button.prow:hover {
   outline: 1px dashed currentColor;
   outline-offset: 2px;
   opacity: 0.85;
+}
+
+/* "You" tag on games you played in too */
+.tbl td .tag.you {
+  margin-left: 6px;
 }

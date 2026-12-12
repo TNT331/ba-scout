@@ -16,6 +16,7 @@ const api = {
   limitTest: () => invoke('dev:limitTest'),
   game: (fid: string) => invoke('game:get', { fid }),
   eloNow: (pid: string) => invoke('game:eloNow', pid),
+  gamesWithMe: (fids: string[]) => invoke('games:withMe', fids),
   setEnemyNation: (nation: 'US' | 'RU' | null) => invoke('query:setEnemyNation', { nation }),
   getSession: () => invoke('session:get'),
 

@@ -10,6 +10,7 @@ import { ago, fmtElo } from '../lib/format'
 
 export default function GamePage({ fid }: { fid: string }): React.JSX.Element {
   const goBack = useStore((s) => s.goBack)
+  const meId = useStore((s) => s.status?.me?.id)
   const [game, setGame] = useState<GameView | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -50,7 +51,7 @@ export default function GamePage({ fid }: { fid: string }): React.JSX.Element {
       {error && <p className="warn-text">{error}</p>}
       {!game && !error && <p className="dim">{t('Loading the game…')}</p>}
       {game && (
-        <section className="panel game-banner">
+        <section className={'panel game-banner' + (bannerTone(game, meId) ? ' tone-' + bannerTone(game, meId) : '')}>
           <div>
             <h1>{game.map || t('Game')}</h1>
             <p className="sub">
@@ -59,7 +60,7 @@ export default function GamePage({ fid }: { fid: string }): React.JSX.Element {
           </div>
           <div className="game-vs">
             {[0, 1].map((i) => (
-              <span key={i} className={'game-vs-side' + (game.winner == null ? '' : game.winner === i ? ' w' : ' l')}>
+              <span key={i} className={'game-vs-side tone-' + toneOf(game, i as 0 | 1, meId) + (game.winner === i ? ' won' : '')}>
                 <Flag nation={teamNation(game.teams[i])} />
                 {TEAM_NAMES[i]}
               </span>
@@ -73,7 +74,7 @@ export default function GamePage({ fid }: { fid: string }): React.JSX.Element {
       {game &&
         game.teams.map((team, i) =>
           team.length ? (
-            <TeamTable key={i} name={TEAM_NAMES[i]} team={team} won={game.winner == null ? null : game.winner === i} eloNow={eloNow} award={awards(game)} />
+            <TeamTable key={i} name={TEAM_NAMES[i]} tone={game.winner == null ? null : toneOf(game, i as 0 | 1, meId)} team={team} won={game.winner == null ? null : game.winner === i} eloNow={eloNow} award={awards(game)} />
           ) : null
         )}
       {game && <p className="dim small">{t('Game score: 0 to 10 against the others in this game; place 1 is the MVP. Points spent and zones captured set the base, K/D raises or lowers it, and zones lift a K/D down to 0.8. Under 0.8 counts as trading poorly. Each plane sortie counts fully toward points spent if it won back at least 85% of its value (60% if it flew home), less below that. Low spending with no zones never reaches the top 3, and spending far below your team average costs too. AFK players get no score.')}</p>}
@@ -82,6 +83,22 @@ export default function GamePage({ fid }: { fid: string }): React.JSX.Element {
 }
 
 const TEAM_NAMES = ['Alpha', 'Bravo'] as const
+
+type Tone = 'win' | 'loss' | 'alpha' | 'bravo'
+/** Your own games: green for the side that won, red for the side that lost. Anyone else's: Alpha blue, Bravo red */
+function toneOf(game: GameView, team: 0 | 1, meId: string | undefined): Tone {
+  const mine = game.teams.some((tm) => tm.some((p) => isMine(p, meId)))
+  if (mine && game.winner != null) return game.winner === team ? 'win' : 'loss'
+  return team === 0 ? 'alpha' : 'bravo'
+}
+const isMine = (p: GamePlayer, meId: string | undefined): boolean => !!p.mine || (!!meId && p.id === meId)
+/** The banner: in your own games, your result (green won, red lost); otherwise the winning team's colour */
+function bannerTone(game: GameView, meId: string | undefined): Tone | null {
+  if (game.winner == null) return null
+  const myTeam = game.teams.findIndex((tm) => tm.some((p) => isMine(p, meId)))
+  if (myTeam >= 0) return myTeam === game.winner ? 'win' : 'loss'
+  return game.winner === 0 ? 'alpha' : 'bravo'
+}
 const nationOf = (side: string | null): 'US' | 'RU' | null => (side === 'USA' ? 'US' : side === 'Russia' ? 'RU' : null)
 /** The faction most of the team played */
 function teamNation(team: GamePlayer[]): 'US' | 'RU' | null {
@@ -93,12 +110,14 @@ const sum = (xs: number[]): number => xs.reduce((a, b) => a + b, 0)
 
 function TeamTable({
   name,
+  tone,
   team,
   won,
   eloNow,
   award
 }: {
   name: string
+  tone: Tone | null
   team: GamePlayer[]
   won: boolean | null
   eloNow: Record<string, number | null>
@@ -109,7 +128,7 @@ function TeamTable({
   const elos = team.map((p) => p.eloBefore).filter((x): x is number => x != null)
   const avgElo = elos.length ? Math.round(sum(elos) / elos.length) : null
   return (
-    <section className={'panel game-team' + (won == null ? '' : won ? ' win' : ' loss')}>
+    <section className={'panel game-team' + (tone ? ' tone-' + tone : '')}>
       <div className="game-team-head">
         <span className="game-team-name">{name}</span>
         {won != null && <span className={'res ' + (won ? 'w' : 'l')}>{t(won ? 'Victory' : 'Defeat')}</span>}
@@ -150,7 +169,7 @@ function TeamTable({
           </tr>
         </thead>
         {team.map((p) => (
-          <tbody key={p.id} className={(p.id === meId ? 'me' : '') + (p.inactive ? ' afk' : '') || undefined}>
+          <tbody key={p.id} className={(isMine(p, meId) ? 'me' : '') + (p.inactive ? ' afk' : '') || undefined}>
             <tr>
               <td className="num"><PlaceTag place={p.place} award={award.get(p.id)} /></td>
               <td>
@@ -163,7 +182,7 @@ function TeamTable({
                 <button type="button" className="linkish" onClick={() => go({ name: 'player', id: p.id, label: p.name })}>
                   {p.name}
                 </button>
-                {p.id === meId && <span className="tag you">{t('You')}</span>}
+                {isMine(p, meId) && <span className="tag you">{t('You')}</span>}
                 {p.inactive && <span className="tag afk" title={t('Disconnected or AFK')}>AFK</span>}
               </td>
               <td className="num">{p.inactive ? <span className="dim">—</span> : <Score v={p.score} />}</td>

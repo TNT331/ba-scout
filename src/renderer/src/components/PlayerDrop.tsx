@@ -4,6 +4,7 @@ import { gameMapName } from '@shared/maps'
 import { kdBand, kdCls, wrCls } from '@shared/stats/basic'
 import { TIERS, tierKey, dotColor, fmtDelta, fmtKd, fmtPct, metSummary } from '../lib/format'
 import RecentUnitsPanel from './RecentUnits'
+import { useGamesWithMe } from './GameBits'
 import { Button } from './ui'
 import { t, tf } from '../lib/i18n'
 
@@ -52,6 +53,7 @@ export default function PlayerDrop({
   const r = b?.recent
   const mapName = mapNamer(card)
   const dots = (card.dots || []).slice().reverse() // newest first in the list
+  const withMe = useGamesWithMe(card.isMe ? [] : dots.map((d) => d.fid))
   const s = card.skill
   const tier = s ? TIERS[tierKey(s.value) || 'average'] : null
   const met = metSummary(card.met)
@@ -119,7 +121,10 @@ export default function PlayerDrop({
                     <td>
                       <i className="dot-sq" style={{ background: dotColor(d.score) }} />
                     </td>
-                    <td>{t(d.win == null ? 'Unrated' : d.victory ? `${d.victory === 'major' ? 'Major' : 'Minor'} ${d.win ? 'win' : 'loss'}` : d.win ? 'Win' : 'Loss')}</td>
+                    <td>
+                      {t(d.win == null ? 'Unrated' : d.victory ? `${d.victory === 'major' ? 'Major' : 'Minor'} ${d.win ? 'win' : 'loss'}` : d.win ? 'Win' : 'Loss')}
+                      {withMe.has(d.fid) && <span className="tag you" title={t('You played in this game')}>{t('You')}</span>}
+                    </td>
                     <td className="map">{d.mapId != null ? mapName(d.mapId) : ''}</td>
                     <td className="num dim">
                       {Math.round(d.minutes)}m{d.early ? '*' : ''}
