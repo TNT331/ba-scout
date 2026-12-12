@@ -1,1 +1,0 @@
-Small update to check that in-app updating works. No other changes.

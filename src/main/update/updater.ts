@@ -1,4 +1,4 @@
-// Updater: check update.json, download + verify the zip, unpack it in the background, hand over to swap.ps1.
+// Updater: check update.json, download + verify the zip, unpack it in the background, hand over to swap.cmd.
 // No Electron import here (index.ts passes net.fetch, shell, spawn, quit), so the logic runs in plain Node tests.
 import { createHash } from 'node:crypto'
 import { createReadStream, createWriteStream } from 'node:fs'
@@ -46,7 +46,7 @@ export interface UpdaterDeps {
   scoutBusy: () => boolean
   push: (s: UpdateState) => void
   openExternal: (url: string) => void
-  /** Start PowerShell on swap.ps1, detached, no console window, with these extra env vars; resolves once it's running */
+  /** Start cmd.exe /c swap.cmd detached + hidden with these extra env vars; resolves once it's running */
   spawnHelper: (script: string, cwd: string, env: Record<string, string>) => Promise<void>
   quit: () => void
   log: (level: Level, msg: string, data?: unknown) => void
@@ -524,9 +524,9 @@ export class Updater {
       const incoming = await readdir(join(u, 'new'))
       checkIncoming(incoming)
       const out = itemsToMoveOut(await readdir(this.d.appDir), incoming)
-      for (const n of ['old', 'failed', 'ok', 'pid', 'swap.done', 'swap.log', 'swap.cmd', 'swap.ps1']) await rm(join(u, n), { recursive: true, force: true, maxRetries: 3 })
-      script = join(u, 'swap.ps1')
-      await writeFile(script, swapScript(out, incoming), 'utf8')
+      for (const n of ['old', 'failed', 'ok', 'pid', 'swap.done', 'swap.log']) await rm(join(u, n), { recursive: true, force: true, maxRetries: 3 })
+      script = join(u, 'swap.cmd')
+      await writeFile(script, swapScript(out, incoming), 'latin1')
       this.d.log('INFO', `update ${this.ready.version}: restarting to swap`, { out: out.length, in: incoming.length })
     } catch (e) {
       const code = errorCode(e, 'other')
@@ -535,7 +535,7 @@ export class Updater {
     }
     this.set({ phase: 'restarting', error: null })
     try {
-      await this.d.spawnHelper('swap.ps1', u, { BA_APP: this.d.appDir, BA_PID: String(process.pid), BA_FROM: this.d.current, BA_TO: this.ready.version })
+      await this.d.spawnHelper('swap.cmd', u, { BA_APP: this.d.appDir, BA_PID: String(process.pid), BA_FROM: this.d.current, BA_TO: this.ready.version })
     } catch (e) {
       // Windows or antivirus wouldn't start the helper
       this.d.log('ERROR', 'update helper could not start', String((e as Error)?.message || e))

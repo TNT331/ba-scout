@@ -12,16 +12,13 @@ export function SkillBadge({
   tier,
   loading,
   noRated,
-  size,
-  sharpening
+  size
 }: {
   value: number | null
   tier: string | null
   loading?: boolean
   noRated?: boolean
   size?: 'lg'
-  /** Full games still downloading: the number may still move a little */
-  sharpening?: boolean
 }): React.JSX.Element {
   const t = tier ? TIERS[tier] : null
   if (value == null) {
@@ -32,7 +29,7 @@ export function SkillBadge({
     )
   }
   return (
-    <span className={'skill ' + (t?.cls || '') + (size ? ' ' + size : '') + (sharpening ? ' sharpening' : '')} title={tf('Skill {v} / 10: {tier} for their ELO', { v: value.toFixed(1), tier: tr(t?.label || '') }) + (sharpening ? '\n' + tr('Sharpening: exact game scores still coming in') : '')}>
+    <span className={'skill ' + (t?.cls || '') + (size ? ' ' + size : '')} title={tf('Skill {v} / 10: {tier} for their ELO', { v: value.toFixed(1), tier: tr(t?.label || '') })}>
       {value.toFixed(1)}
     </span>
   )

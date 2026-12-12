@@ -2,10 +2,19 @@
 /*
  * Writes update.json for a release (the file the BA Scout updater reads). Node only, no packages needed.
  *
- * RELEASES ARE AUTOMATIC: write release-notes/<version>-en.txt, -ja.txt and -level.txt (major|minor), set the
- * version in package.json and push to main. Pushing the level file makes GitHub Actions (Build Windows) build
- * the zip, run this script and publish both files to https://github.com/TNT331/ba-scout-releases.
- * By hand (same thing): node scripts/make-update-json.js dist/BA-Scout-Portable-<v>.zip <level> notes-en notes-ja [previous.json]
+ * RELEASE CHECKLIST (manual upload to https://github.com/TNT331/ba-scout-releases)
+ *  1. Build with the new version in package.json: build-portable.bat (or Actions > Build Windows; unzip
+ *     the downloaded artifact once). You get dist\BA-Scout-Portable-<version>.zip.
+ *  2. Save the current update.json as previous.json (skip for the very first release):
+ *     https://github.com/TNT331/ba-scout-releases/releases/latest/download/update.json
+ *     Write the notes: notes-en.txt and notes-ja.txt, one short line per line, saved as UTF-8.
+ *  3. node scripts\make-update-json.js dist\BA-Scout-Portable-<version>.zip minor notes-en.txt notes-ja.txt previous.json
+ *     ("major" instead of "minor" = red update). It writes dist\update.json next to the zip.
+ *  4. On ba-scout-releases: Releases > Draft a new release. Tag: v<version> (exactly, new tag). Title:
+ *     BA Scout <version>. Drag in BOTH files: the zip and update.json. Wait until both finish uploading.
+ *  5. Publish release ("Set as the latest release" ticked). Open the update.json link from step 2: it
+ *     must show the new version. Never edit or re-upload the zip of a published release (its sha256 is
+ *     in update.json); fix things with a new version instead.
  */
 'use strict'
 const fs = require('fs')

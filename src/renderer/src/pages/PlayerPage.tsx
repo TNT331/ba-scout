@@ -46,24 +46,6 @@ export default function PlayerPage({ id, label }: { id: string; label?: string }
   const mark = useMark(id, c)
   const gmark = useGlobal(id, c)
   const liveFid = useStore((s) => (s.query.cards.some((x) => x.id === id) ? s.query.fid : null))
-  // Full games still downloading for this player: skill may still sharpen
-  const [unitsLoading, setUnitsLoading] = useState(false)
-  useEffect(
-    () =>
-      window.BA.on('units:update', (u) => {
-        if (u.pid !== id) return
-        setUnitsLoading(!!u.loading)
-        // Done: skill re-scored from the full games just stored (no requests)
-        if (!u.loading) void window.BA.rescorePlayer(id).then((r) => r && setCard((c) => (c ? { ...c, skill: r.skill, dots: r.dots } : c)))
-      }),
-    [id]
-  )
-  // Never leave the mark on if the lookup fails without a last update
-  useEffect(() => {
-    if (!unitsLoading) return
-    const t = setTimeout(() => setUnitsLoading(false), 90_000)
-    return () => clearTimeout(t)
-  }, [unitsLoading])
   // Accounts this player chose to show as theirs
   const [linked, setLinked] = useState<LinkedAccount[] | null>(null)
   const globalList = useStore((s) => s.global)
@@ -131,11 +113,11 @@ export default function PlayerPage({ id, label }: { id: string; label?: string }
         <>
           <div className="tiles">
             <div className="tile skill-tile">
-              <SkillBadge value={d.skill} tier={d.tier} size="lg" loading={busy && !c.skill} noRated={c.skillState === 'done' && !c.skill} sharpening={!!c.skill && (unitsLoading || c.unitsState === 'loading')} />
+              <SkillBadge value={d.skill} tier={d.tier} size="lg" loading={busy && !c.skill} noRated={c.skillState === 'done' && !c.skill} />
               <div>
                 <span className="tile-l">{t("Skill")}</span>
                 <b>{tier ? t(tier.label) : c.skillState === 'done' ? t('No rated games') : '—'}</b>
-                <small>{c.skill && (unitsLoading || c.unitsState === 'loading') ? t('Sharpening… exact game scores coming in') : c.skill ? tf('For their ELO, likely {a}–{b}', { a: c.skill.range[0].toFixed(1), b: c.skill.range[1].toFixed(1) }) : t('Needs recent rated games')}</small>
+                <small>{c.skill ? tf('For their ELO, likely {a}–{b}', { a: c.skill.range[0].toFixed(1), b: c.skill.range[1].toFixed(1) }) : t('Needs recent rated games')}</small>
               </div>
             </div>
             <Tile

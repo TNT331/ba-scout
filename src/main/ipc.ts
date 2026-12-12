@@ -224,13 +224,6 @@ export function registerIpc(s: Services): void {
     return s.players.fullCard(id, { name: known, refresh })
   })
   on('player:met', (pid) => s.tracker.met(String(pid)))
-  on('player:rescore', async (pid) => {
-    const card = s.players.cached(String(pid), 24 * 3600e3)
-    if (!card?.skill) return null
-    await s.players.rescore(card)
-    s.players.saveCard(card, null)
-    return card
-  })
   on('player:units', async ({ id, fetch, allNations }) => {
     try {
       return await s.loadUnits(String(id), !!fetch, 30, !!allNations)

@@ -1,2 +1,0 @@
-# BA Scout 3.30.0 release level
-major

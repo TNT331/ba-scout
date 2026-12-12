@@ -21,7 +21,6 @@ const api = {
   searchPlayers: (q: string) => invoke('players:search', q),
   getPlayerCard: (stbid: string, opts?: { name?: string; refresh?: boolean }) => invoke('player:card', { stbid, ...(opts || {}) }),
   getMet: (pid: string) => invoke('player:met', pid),
-  rescorePlayer: (pid: string) => invoke('player:rescore', pid),
   getRecentUnits: (id: string, fetch?: boolean, allNations?: boolean) => invoke('player:units', { id, fetch, allNations }),
   queryRoster: (refresh?: boolean) => invoke('match:query', { refresh }),
   getQueryState: () => invoke('match:state'),

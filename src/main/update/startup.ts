@@ -87,8 +87,8 @@ export function writeOk(appDir: string): void {
 export function helperRunning(appDir: string, now = Date.now()): boolean {
   const u = updateDir(appDir)
   try {
-    if (!existsSync(join(u, 'swap.ps1')) || existsSync(join(u, 'swap.done'))) return false
-    return now - statSync(join(u, 'swap.ps1')).mtimeMs < HELPER_MAX_MS
+    if (!existsSync(join(u, 'swap.cmd')) || existsSync(join(u, 'swap.done'))) return false
+    return now - statSync(join(u, 'swap.cmd')).mtimeMs < HELPER_MAX_MS
   } catch {
     return false
   }
@@ -99,10 +99,10 @@ const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms
 /** Wait (max 30 s) for the helper to write swap.done, then return its log lines */
 export async function helperLog(appDir: string, waitMs = DONE_WAIT_MS): Promise<string[]> {
   const u = updateDir(appDir)
-  if (!existsSync(join(u, 'swap.ps1'))) return []
+  if (!existsSync(join(u, 'swap.cmd'))) return []
   const t0 = Date.now()
   while (!existsSync(join(u, 'swap.done')) && Date.now() - t0 < waitMs) await sleep(500)
-  // Let the helper write its last line and exit
+  // Let cmd read its last line and exit
   await sleep(500)
   try {
     return (await readFile(join(u, 'swap.log'), 'latin1'))

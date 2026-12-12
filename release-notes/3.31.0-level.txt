@@ -1,3 +1,0 @@
-# BA Scout 3.31.0 release level (replace = rebuild and replace the published 3.31.0)
-minor
-replace

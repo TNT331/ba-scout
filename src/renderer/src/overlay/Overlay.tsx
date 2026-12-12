@@ -219,7 +219,7 @@ function Team({
           <div key={c.id} className="ov-item">
             <div className={'ov-row' + (c.isMe ? ' me' : '')}>
               {cols.nation && <Flag nation={x.nation} share={c.nation?.usShare} loading={c.nationState === 'loading'} />}
-              {cols.skill && <SkillBadge value={x.skill} tier={x.tier} loading={x.loadingForm} noRated={c.skillState === 'done' && !c.skill} sharpening={c.unitsState === 'loading'} />}
+              {cols.skill && <SkillBadge value={x.skill} tier={x.tier} loading={x.loadingForm} noRated={c.skillState === 'done' && !c.skill} />}
               <span className="ov-name">
                 <span className="n" style={{ color: readable(colors.get(c.id)) }}>
                   {c.name || c.id}

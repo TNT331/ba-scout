@@ -780,8 +780,6 @@ export interface IpcMap {
   'update:restart': [void, { error: string } | null]
   'update:dismiss': [void, void]
   'update:openReleases': [void, void]
-  /** Re-score a player's skill from the full games now stored (no new requests); null if not loaded */
-  'player:rescore': [string, PlayerCard | null]
   'favs:list': [void, FavPlayer[]]
   /** Pin or unpin; returns the new list */
   'favs:toggle': [{ id: string; name: string }, FavPlayer[]]
