@@ -559,6 +559,8 @@ export interface AppStatus {
   /** Hotkeys that failed to register (taken by another app) */
   hotkeyErrors: string[]
   gameColors: GameColors
+  /** This PC's id on the cheater server: first 8 characters only */
+  pcId: string | null
 }
 
 /** In-game label colours, one per slot (Settings → Label colors in Broken Arrow) */
@@ -628,7 +630,7 @@ export interface Settings {
   globalServer: string
   /** Random id of this install, sent with global-list reports so you can see their status */
   installId: string
-  /** Hide it again this many seconds into the match (0 = stay until you hide it) */
+  /** Auto-shown overlay hides this many seconds after the match starts loading (0 = stay until you hide it) */
   overlayAutoHideSec: number
   overlayCorner: OverlayCorner
   /** Custom position after dragging (null = use the corner) */

@@ -10,6 +10,9 @@ const MARGIN = 10
 /** A fresh random lobby for every simulate / preview press */
 const newSeed = (): number => Math.floor(Math.random() * 2 ** 31)
 
+/** An auto-shown overlay that pops after its hide time still stays up this long */
+const MIN_AUTO_VISIBLE_MS = 30_000
+
 export class OverlayController {
   private previewSeed = 1
   private win: BrowserWindow | null = null
@@ -144,7 +147,8 @@ export class OverlayController {
     return { x: Math.round(x), y: Math.round(y) }
   }
 
-  show(opts: { autoHide?: boolean } = {}): void {
+  /** `autoHide`: hide `overlayAutoHideSec` after `since` (match loading; now if unknown), but stay up at least 30 s */
+  show(opts: { autoHide?: boolean; since?: number | null } = {}): void {
     if (!this.config.get('overlayEnabled') && !this.preview) return
     const win = this.ensure()
     this.resize(this.size.width, this.size.height)
@@ -153,7 +157,10 @@ export class OverlayController {
     this.visible = true
     this.clearHide()
     const sec = Number(this.config.get('overlayAutoHideSec')) || 0
-    if (opts.autoHide && sec > 0) this.hideTimer = setTimeout(() => this.hide(), sec * 1000)
+    if (opts.autoHide && sec > 0) {
+      const due = (opts.since ?? Date.now()) + sec * 1000
+      this.hideTimer = setTimeout(() => this.hide(), Math.max(due - Date.now(), MIN_AUTO_VISIBLE_MS))
+    }
     this.emit()
   }
 

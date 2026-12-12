@@ -26,7 +26,7 @@ import { MatchSync } from './services/matchSync'
 import { OverlayController } from './overlay'
 import { HotkeyManager } from './hotkeys'
 import { registerIpc } from './ipc'
-import { initLog, log, logOnce, setLogInstallId } from './logger'
+import { initLog, log, logOnce, setLogInstallId, shortInstallId } from './logger'
 import { AutoLaunch, BACKGROUND_ARG } from './autoLaunch'
 
 // Own data folder
@@ -210,6 +210,9 @@ function startServices(): Services {
   }
   pruneSamples()
   setInterval(pruneSamples, 24 * 3600 * 1000)
+  // Shrink the file now (before any scouting) if a lot was freed; at most once a week
+  const vac = db.vacuumIfWorth()
+  if (vac) log('INFO', 'db', `database compacted: ${vac.freedMb} MB freed in ${vac.ms} ms`)
   loadMapNames(db)
   loadLogMaps(db)
   if (seeded) setTimeout(() => send('toast', { kind: 'info', text: 'Imported your match history from the previous version.' }), 3000)
@@ -266,7 +269,7 @@ function startServices(): Services {
       autoPop = false
       if (config.get('overlayAutoShow')) {
         log('INFO', 'app', 'basic stats ready, showing overlay')
-        overlay.show({ autoHide: true })
+        overlay.show({ autoHide: true, since: matchLoadedAt })
       }
     }
   )
@@ -498,6 +501,8 @@ function startServices(): Services {
 
   /** Set when a live match starts; the first query of that match may pop the overlay */
   let autoPop = false
+  /** When the live match started loading (null: launched mid-match, so the auto-hide counts from the pop) */
+  let matchLoadedAt: number | null = null
 
   const parser = new LogParser((type, data) => {
     send('session:state', session())
@@ -537,6 +542,7 @@ function startServices(): Services {
     if (watcher.isHistorical()) return
     if (type === 'matchStart') {
       autoPop = true
+      matchLoadedAt = Date.now()
       // Fresh global list for the new match (skipped if checked in the last 2 minutes)
       void global.refresh(2 * 60 * 1000)
     }
@@ -559,6 +565,7 @@ function startServices(): Services {
     onCatchUpDone: () => {
       if (!watcher.isStale() && parser.snapshot().current?.players.length) {
         autoPop = true
+        matchLoadedAt = null
         scheduleQuery()
       }
     }
@@ -824,7 +831,8 @@ function startServices(): Services {
       api: client.health(),
       overlay: overlay.state(),
       hotkeyErrors: hotkeys.failed(),
-      gameColors
+      gameColors,
+      pcId: shortInstallId(String(config.get('installId') || '')) || null
     }
   }
 

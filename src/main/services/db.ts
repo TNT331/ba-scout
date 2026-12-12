@@ -81,6 +81,9 @@ export function seedFromLegacy(file: string, legacyFile: string): boolean {
 const MEMO_MAX = 400
 /** Stored full games (sample_match) older than this are deleted */
 const SAMPLE_MAX_AGE_MS = 30 * 24 * 3600 * 1000
+/** VACUUM (startup only) when this much is free inside the file, at most once a week */
+const VACUUM_MIN_FREE_BYTES = 100 * 1024 * 1024
+const VACUUM_EVERY_MS = 7 * 24 * 3600 * 1000
 
 export class Db {
   private db: Database
@@ -109,6 +112,23 @@ export class Db {
       this.run('DELETE FROM api_cache WHERE at < ?', [Date.now() - 14 * 24 * 3600 * 1000])
     } catch {
       /* not critical */
+    }
+  }
+
+  /** Startup only: shrink the file when at least 100 MB is free inside it, at most once a week; null if skipped */
+  vacuumIfWorth(): { freedMb: number; ms: number } | null {
+    try {
+      const pages = this.get<{ freelist_count: number }>('PRAGMA freelist_count')?.freelist_count || 0
+      const size = this.get<{ page_size: number }>('PRAGMA page_size')?.page_size || 4096
+      const freed = pages * size
+      const last = Number(this.meta('vacuum:at')) || 0
+      if (freed < VACUUM_MIN_FREE_BYTES || Date.now() - last < VACUUM_EVERY_MS) return null
+      const t0 = Date.now()
+      this.run('VACUUM')
+      this.setMeta('vacuum:at', String(Date.now()))
+      return { freedMb: Math.round(freed / 1048576), ms: Date.now() - t0 }
+    } catch {
+      return null
     }
   }
 

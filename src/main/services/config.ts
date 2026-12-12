@@ -22,7 +22,8 @@ export const DEFAULTS: Settings = {
   markAlerts: true,
   globalServer: '',
   installId: '',
-  overlayAutoHideSec: 0,
+  // New installs: hide 3 min after the match starts loading (saved settings keep their value)
+  overlayAutoHideSec: 180,
   overlayCorner: 'top-right',
   overlayPos: null,
   overlayScale: 1,
