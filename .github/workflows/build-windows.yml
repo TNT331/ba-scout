@@ -1,10 +1,12 @@
 # Builds the portable app on GitHub. Run by hand (Actions > Build Windows): zip as a download.
-# Push a tag v<version>: also publishes it to TNT331/ba-scout-releases (needs secret RELEASES_TOKEN).
+# Pushing release-notes/<version>-level.txt to main also publishes that version to TNT331/ba-scout-releases
+# (needs secret RELEASES_TOKEN). An already released version is skipped.
 name: Build Windows
 on:
   workflow_dispatch:
   push:
-    tags: ['v*']
+    branches: [main]
+    paths: ['release-notes/*-level.txt']
 jobs:
   build:
     runs-on: windows-latest
@@ -29,18 +31,20 @@ jobs:
           path: dist/*.zip
       # Release: notes + level come from release-notes/<version>-en.txt, -ja.txt, -level.txt (major|minor)
       - name: Publish to ba-scout-releases
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: github.event_name == 'push'
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
-          TAG: ${{ github.ref_name }}
         run: |
           $ErrorActionPreference = 'Stop'
           $repo = 'TNT331/ba-scout-releases'
           $ver = (Get-Content package.json -Raw | ConvertFrom-Json).version
-          if ("v$ver" -ne $env:TAG) { throw "Tag $env:TAG doesn't match package.json version $ver" }
+          $tag = "v$ver"
           if (-not $env:GH_TOKEN) { throw 'Secret RELEASES_TOKEN is missing (Settings > Secrets and variables > Actions)' }
-          $level = (Get-Content "release-notes/$ver-level.txt" -Raw).Trim()
+          if (-not (Test-Path "release-notes/$ver-level.txt")) { Write-Host "No release-notes/$ver-level.txt: nothing to publish"; exit 0 }
+          gh release view $tag --repo $repo *> $null
+          if ($LASTEXITCODE -eq 0) { Write-Host "$tag is already released: skipped"; exit 0 }
+          $level = ((Get-Content "release-notes/$ver-level.txt") | Where-Object { $_ -and -not $_.StartsWith('#') } | Select-Object -First 1).Trim()
           if ($level -notin @('major', 'minor')) { throw "release-notes/$ver-level.txt must say major or minor" }
           $zip = "dist/BA-Scout-Portable-$ver.zip"
           $prev = @()
@@ -51,10 +55,10 @@ jobs:
           node scripts/make-update-json.js $zip $level "release-notes/$ver-en.txt" "release-notes/$ver-ja.txt" @prev
           if ($LASTEXITCODE) { throw 'make-update-json failed' }
           # Draft first, public only once both files are up
-          gh release create $env:TAG --repo $repo --title "BA Scout $ver" --notes-file "release-notes/$ver-en.txt" --draft
+          gh release create $tag --repo $repo --title "BA Scout $ver" --notes-file "release-notes/$ver-en.txt" --draft
           if ($LASTEXITCODE) { throw 'Could not create the release' }
-          gh release upload $env:TAG $zip dist/update.json --repo $repo
+          gh release upload $tag $zip dist/update.json --repo $repo
           if ($LASTEXITCODE) { throw 'Upload failed (the draft is left on ba-scout-releases: delete it and re-run)' }
-          gh release edit $env:TAG --repo $repo --draft=false --latest
+          gh release edit $tag --repo $repo --draft=false --latest
           if ($LASTEXITCODE) { throw 'Could not publish the release' }
           Write-Host "Published BA Scout $ver ($level)"

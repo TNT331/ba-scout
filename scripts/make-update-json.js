@@ -3,8 +3,8 @@
  * Writes update.json for a release (the file the BA Scout updater reads). Node only, no packages needed.
  *
  * RELEASES ARE AUTOMATIC: write release-notes/<version>-en.txt, -ja.txt and -level.txt (major|minor), set the
- * version in package.json, push, then push the tag v<version>. GitHub Actions (Build Windows) builds the zip,
- * runs this script and publishes both files to https://github.com/TNT331/ba-scout-releases.
+ * version in package.json and push to main. Pushing the level file makes GitHub Actions (Build Windows) build
+ * the zip, run this script and publish both files to https://github.com/TNT331/ba-scout-releases.
  * By hand (same thing): node scripts/make-update-json.js dist/BA-Scout-Portable-<v>.zip <level> notes-en notes-ja [previous.json]
  */
 'use strict'
