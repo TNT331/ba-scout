@@ -1,5 +1,6 @@
 // IPC handlers: everything the UI can ask the main process for
 import { buildGame } from '@shared/stats/game'
+import { readGame } from '@shared/stats/basic'
 import { app, dialog, ipcMain, screen, shell } from 'electron'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
@@ -156,6 +157,22 @@ export function registerIpc(s: Services): void {
       return buildGame(fid, mi, mapName)
     } catch (e) {
       return { error: String((e as Error)?.message || e) }
+    }
+  })
+
+  on('game:eloNow', async (pid) => {
+    const id = String(pid)
+    const saved = s.players.cached(id, 24 * 3600e3)?.basic?.elo
+    if (saved != null) return saved
+    try {
+      const hist = await s.client.recentHistory(id, { full: false })
+      const g = hist
+        .map((e) => readGame(e, id, 0))
+        .filter((x): x is NonNullable<typeof x> => !!x && x.rated && x.newRating != null)
+        .sort((a, b) => (b.at || 0) - (a.at || 0))[0]
+      return g ? Math.round(g.newRating as number) : null
+    } catch {
+      return null
     }
   })
 

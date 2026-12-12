@@ -734,6 +734,8 @@ export interface IpcMap {
   'match:state': [void, QueryState]
   /** A finished game's breakdown (1 request if it isn't saved yet) */
   'game:get': [{ fid: string }, GameView | { error: string }]
+  /** A player's ELO now: saved card first, else page 1 of their history (1 request at the normal pace) */
+  'game:eloNow': [string, number | null]
   'overlay:toggle': [boolean | void, OverlayState]
   'overlay:interactive': [boolean | void, OverlayState]
   'overlay:openPlayer': [{ id: string; name?: string }, void]
