@@ -1,0 +1,9 @@
+New logo.
+Game page redesign: "Alpha wins" / "Bravo wins" banner in the winning team's colour (your own games: green if you won, red if you lost).
+Each team shows its average ELO, total destroyed and zones; places are square tags with MVP (best on the winning team) and SVP (best on the losing team).
+Decks show as the game's own badges and flags, lined up in their own column; new "Now" column with each player's current ELO.
+Live page: after a match, a "This game" column shows each player's score, MVP and SVP.
+"You" tag on every game you played in too, on player pages and in the drop-down.
+Map names now match the game (Baltiisk Peninsula, Riga Airport, ...).
+Flags use the game's textures and are bigger.
+Fixed: after switching Steam accounts, the name and bottom-left account didn't change; a new account is now confirmed by its first game and you're asked main or smurf.
