@@ -9,7 +9,7 @@ import { rememberMatch, storedRaw } from './sampleStore'
 
 const BASE = process.env.BA_BATRACE_BASE || 'https://bot.batrace.top'
 
-/** BATRACE access codes (sent as X-Client), from the private clientIds.ts */
+/** BATRACE access codes (sent as X-Client), from clientIds.ts */
 export { CLIENT_ID, CLIENT_ID_2 }
 
 const CLIENT_HEADERS = (clientId: string): Record<string, string> => ({

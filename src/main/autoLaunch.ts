@@ -6,7 +6,8 @@ import { log } from './logger'
 
 /** Started by Windows at sign-in: stay hidden until the game runs */
 export const BACKGROUND_ARG = '--background'
-const POLL_MS = 5000
+/** While the game is closed */
+const POLL_MS = 15_000
 /** While the game is running */
 const GAME_UP_POLL_MS = 30_000
 

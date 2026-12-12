@@ -13,6 +13,23 @@ let bytes = 0
 /** "seen once" keys so repeated problems (same missing field for every player) log once per session */
 const once = new Set<string>()
 
+/** The install id (this PC's id on the cheater server): only its first 8 characters go into logs */
+let installId = ''
+
+/** First 8 characters of the install id, for logs, status and diagnostics */
+export function shortInstallId(id: string): string {
+  return id ? id.slice(0, 8) : ''
+}
+
+/** Replace the full install id with its first 8 characters anywhere in this text */
+export function maskInstallId(text: string): string {
+  return installId.length > 8 && text.includes(installId) ? text.split(installId).join(shortInstallId(installId)) : text
+}
+
+export function setLogInstallId(id: string): void {
+  installId = id || ''
+}
+
 export function initLog(userData: string): string {
   dir = join(userData, 'logs')
   mkdirSync(dir, { recursive: true })
@@ -35,10 +52,9 @@ export function logDir(): string | null {
 }
 
 export function log(level: Level, area: string, msg: string, data?: unknown): void {
-  const line =
-    `${new Date().toISOString()} ${level.padEnd(5)} ${area.padEnd(8)} ${msg}` +
-    (data === undefined ? '' : ' ' + safeJson(data)) +
-    '\n'
+  const line = maskInstallId(
+    `${new Date().toISOString()} ${level.padEnd(5)} ${area.padEnd(8)} ${msg}` + (data === undefined ? '' : ' ' + safeJson(data)) + '\n'
+  )
   if (level !== 'INFO') console.warn(line.trim())
   if (!file || bytes > MAX_BYTES) return
   try {

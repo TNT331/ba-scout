@@ -26,7 +26,7 @@ import { MatchSync } from './services/matchSync'
 import { OverlayController } from './overlay'
 import { HotkeyManager } from './hotkeys'
 import { registerIpc } from './ipc'
-import { initLog, log, logOnce } from './logger'
+import { initLog, log, logOnce, setLogInstallId } from './logger'
 import { AutoLaunch, BACKGROUND_ARG } from './autoLaunch'
 
 // Own data folder
@@ -82,6 +82,8 @@ export interface Services {
   accountsState: () => AccountsState
   /** Roles or the active account changed: update the sidebar and the server */
   accountsChanged: () => void
+  /** Live scouting (match or lobby) is running or about to start */
+  scoutBusy: () => boolean
 }
 
 if (!app.requestSingleInstanceLock()) app.quit()
@@ -201,6 +203,13 @@ function startServices(): Services {
   const dbFile = join(dataDir, 'scout.sqlite')
   const seeded = seedFromLegacy(dbFile, join(LEGACY_DIR, 'dragon.sqlite'))
   const db = new Db(dbFile)
+  // Stored full games older than 30 days: deleted now and about once a day
+  const pruneSamples = (): void => {
+    const n = db.pruneSamples()
+    if (n) log('INFO', 'db', `deleted ${n} stored full games older than 30 days`)
+  }
+  pruneSamples()
+  setInterval(pruneSamples, 24 * 3600 * 1000)
   loadMapNames(db)
   loadLogMaps(db)
   if (seeded) setTimeout(() => send('toast', { kind: 'info', text: 'Imported your match history from the previous version.' }), 3000)
@@ -209,6 +218,7 @@ function startServices(): Services {
   const marks = new MarkStore(db)
   // Global cheater list: built-in server (shared/globalServer.ts); dev mode can point it elsewhere
   if (!config.get('installId')) config.set({ installId: randomUUID() })
+  setLogInstallId(String(config.get('installId') || ''))
   const global = new GlobalList(db, {
     server: () => String((config.get('devMode') && config.get('globalServer')) || GLOBAL_SERVER_URL || ''),
     installId: () => String(config.get('installId') || ''),
@@ -584,7 +594,10 @@ function startServices(): Services {
   function scheduleQuery(): void {
     if (!config.get('autoQuery')) return
     if (queryTimer) clearTimeout(queryTimer)
-    queryTimer = setTimeout(() => queryRoster(), 2000)
+    queryTimer = setTimeout(() => {
+      queryTimer = null
+      queryRoster()
+    }, 2000)
   }
 
   // Lobby: scout teammates before the match
@@ -594,9 +607,24 @@ function startServices(): Services {
   function scheduleLobby(): void {
     if (!config.get('autoQuery')) return
     if (lobbyTimer) clearTimeout(lobbyTimer)
-    lobbyTimer = setTimeout(() => void warmLobby(), 2000)
+    lobbyTimer = setTimeout(() => {
+      lobbyTimer = null
+      void warmLobby()
+    }, 2000)
   }
+  /** Lobby warm-ups running right now */
+  let lobbyRuns = 0
+  /** Live scouting is running or about to start (match or lobby): background lookups wait */
+  const scoutBusy = (): boolean => query.isRunning() || lobbyRuns > 0 || !!queryTimer || !!lobbyTimer
   async function warmLobby(): Promise<void> {
+    lobbyRuns++
+    try {
+      await warmLobbyRun()
+    } finally {
+      lobbyRuns--
+    }
+  }
+  async function warmLobbyRun(): Promise<void> {
     const snap = parser.snapshot()
     // In a match already: nothing to warm up
     if (snap.current?.players?.length && !snap.current.endTime) return
@@ -820,6 +848,14 @@ function startServices(): Services {
   })
   autoLaunch.apply(config.get('launchWithGame') === true)
 
+  // Linked accounts: make sure the server has them, and learn whether this PC is verified
+  setTimeout(() => {
+    if (accounts.mine().length >= 2) syncAccounts()
+    void global.mine().then((r) => {
+      if (!('error' in r)) verified = r.trusted
+    })
+  }, 6000)
+
   return {
     config,
     db,
@@ -847,15 +883,9 @@ function startServices(): Services {
     accounts,
     favs,
     accountsState,
-    accountsChanged: () => send('app:status', null)
+    accountsChanged: () => send('app:status', null),
+    scoutBusy
   }
-  // Linked accounts: make sure the server has them, and learn whether this PC is verified
-  setTimeout(() => {
-    if (accounts.mine().length >= 2) syncAccounts()
-    void global.mine().then((r) => {
-      if (!('error' in r)) verified = r.trusted
-    })
-  }, 6000)
 }
 
 app.on('second-instance', () => showMain())

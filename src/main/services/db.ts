@@ -29,6 +29,7 @@ CREATE INDEX IF NOT EXISTS ix_mp_pid ON match_player (pid);
 
 -- Other people's matches pulled for the skill score (raw only)
 CREATE TABLE IF NOT EXISTS sample_match (fid TEXT PRIMARY KEY, raw TEXT, fetched_at INTEGER);
+CREATE INDEX IF NOT EXISTS ix_sample_at ON sample_match (fetched_at);
 
 CREATE TABLE IF NOT EXISTS player (
   pid TEXT PRIMARY KEY, name TEXT, names TEXT,
@@ -78,6 +79,8 @@ export function seedFromLegacy(file: string, legacyFile: string): boolean {
 
 /** Parsed api_cache entries kept in memory */
 const MEMO_MAX = 400
+/** Stored full games (sample_match) older than this are deleted */
+const SAMPLE_MAX_AGE_MS = 30 * 24 * 3600 * 1000
 
 export class Db {
   private db: Database
@@ -106,6 +109,18 @@ export class Db {
       this.run('DELETE FROM api_cache WHERE at < ?', [Date.now() - 14 * 24 * 3600 * 1000])
     } catch {
       /* not critical */
+    }
+  }
+
+  /** Other people's full games stored more than 30 days ago go (pulled again if needed); returns how many */
+  pruneSamples(maxAgeMs = SAMPLE_MAX_AGE_MS): number {
+    try {
+      const cut = Date.now() - maxAgeMs
+      const n = this.get<{ n: number }>('SELECT COUNT(*) AS n FROM sample_match WHERE fetched_at < ?', [cut])?.n || 0
+      if (n) this.run('DELETE FROM sample_match WHERE fetched_at < ?', [cut])
+      return n
+    } catch {
+      return 0
     }
   }
 

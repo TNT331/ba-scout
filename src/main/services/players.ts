@@ -456,11 +456,16 @@ export class PlayerService {
   }
 
   /** One player, all stages (search / player page) */
-  async fullCard(stbid: string, opts: { name?: string; refresh?: boolean } = {}): Promise<PlayerCard> {
+  /** `gate`: awaited before each step (favourites refresh waits there while live scouting runs) */
+  async fullCard(stbid: string, opts: { name?: string; refresh?: boolean; gate?: () => Promise<void> } = {}): Promise<PlayerCard> {
     const card = this.emptyCard(stbid, opts.name || '')
+    await opts.gate?.()
     await this.loadBasic(card, opts.refresh)
+    await opts.gate?.()
     await this.loadLevel(card)
+    await opts.gate?.()
     await this.loadForm(card, opts.refresh)
+    await opts.gate?.()
     await this.loadNation(card, opts.refresh).catch(() => undefined)
     this.saveCard(card, null)
     return card

@@ -10,8 +10,7 @@ server/node_modules/
 server/.wrangler/
 .dev.vars
 
-# Secrets: BATRACE access codes (copy src/main/clientIds.example.ts to clientIds.ts)
-src/main/clientIds.ts
+# Secrets
 .env
 .env.*
 

@@ -25,6 +25,10 @@ export async function inOrder<T>(items: T[], n: number, fn: (item: T) => Promise
 export class QueryService {
   private state: QueryState = { fid: null, map: '', pass: null, done: 0, total: 0, cards: [], startedAt: null }
   private running = false
+  /** A scout (or its after-scout units step) is running */
+  isRunning(): boolean {
+    return this.running
+  }
   private cancelled = false
 
   constructor(

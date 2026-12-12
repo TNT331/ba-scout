@@ -102,11 +102,16 @@ export function registerIpc(s: Services): void {
     if (favRefreshing) return
     favRefreshing = true
     try {
+      // Live scouting (match or lobby) always first: wait here until it's idle
+      const gate = async (): Promise<void> => {
+        while (s.scoutBusy()) await new Promise((r) => setTimeout(r, 1000))
+      }
       for (const f of s.favs.all()) {
+        await gate()
         const at = s.players.cachedAt(f.id)
         if (!o?.force && at && Date.now() - at < FAV_FRESH_MS) continue
         try {
-          const c = await s.players.fullCard(f.id, { name: f.name, refresh: !!o?.force })
+          const c = await s.players.fullCard(f.id, { name: f.name, refresh: !!o?.force, gate })
           if (c?.name) s.favs.rename(f.id, c.name)
         } catch (e) {
           log('WARN', 'favs', `couldn't load ${f.id}: ` + String((e as Error)?.message || e))

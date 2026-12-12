@@ -4,7 +4,7 @@ import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from '
 import { join } from 'node:path'
 import { readCareer, VICTORY_LEVELS } from '@shared/stats/basic'
 import type { MatchEntry } from '@shared/types/batrace'
-import { log, logDir } from './logger'
+import { log, logDir, maskInstallId, shortInstallId } from './logger'
 import type { Services } from './index'
 import { zipCreate } from './zip'
 
@@ -65,7 +65,8 @@ export function saveDiagnostics(s: Services): { file: string } | { error: string
           electron: process.versions.electron,
           savedAt: new Date().toISOString(),
           status: s.status(),
-          settings: s.config.all(),
+          // The install id is this PC's id on the cheater server: first 8 characters only
+          settings: { ...s.config.all(), installId: shortInstallId(String(s.config.get('installId') || '')) },
           lastMatch: { fid: q.fid, map: q.map, players: q.cards.length },
           playerInfoKeysSeen: [...careerKeys].sort(),
           victoryLevelsSeen: victory,
@@ -78,6 +79,12 @@ export function saveDiagnostics(s: Services): { file: string } | { error: string
 
     const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 16)
     const file = join(app.getPath('desktop'), `BA-Scout-diagnostics-${stamp}.zip`)
+    // Older log lines (or anything else) with the full install id: first 8 characters only
+    for (const f of files) {
+      const text = typeof f.data === 'string' ? f.data : f.data.toString('utf8')
+      const masked = maskInstallId(text)
+      if (masked !== text) f.data = masked
+    }
     writeFileSync(file, zipCreate(files))
     log('INFO', 'app', 'diagnostics saved', { file, entries: files.length })
     return { file }
