@@ -24,6 +24,8 @@ export const DEFAULTS: Settings = {
   installId: '',
   // New installs: hide 3 min after the match starts loading (saved settings keep their value)
   overlayAutoHideSec: 180,
+  updateCheck: true,
+  updateSkip: null,
   overlayCorner: 'top-right',
   overlayPos: null,
   overlayScale: 1,

@@ -520,6 +520,43 @@ export interface LimitTestChannel {
   error?: string
 }
 
+/** Updater (see swarm contract): red = major, yellow = minor */
+export type UpdateLevel = 'major' | 'minor'
+export interface UpdateNote {
+  version: string
+  level: UpdateLevel
+  date: number | null
+  text: string[]
+  ja?: string[]
+}
+export interface UpdateError {
+  code: 'offline' | 'server' | 'badFile' | 'disk' | 'blocked' | 'locked' | 'noHash' | 'other'
+  during: 'check' | 'download' | 'install'
+  needMb?: number
+  detail?: string
+}
+export interface UpdateState {
+  phase: 'idle' | 'checking' | 'none' | 'available' | 'downloading' | 'verifying' | 'ready' | 'restarting' | 'error'
+  current: string
+  latest: string | null
+  /** lastMajor rule already applied */
+  level: UpdateLevel | null
+  /** Every version newer than the installed one, newest first */
+  notes: UpdateNote[]
+  size: number | null
+  progress: { got: number; total: number } | null
+  canInstall: boolean
+  /** Why it can't install here: show "Download manually" */
+  why: 'readonly' | 'temp' | 'dev' | 'space' | 'minVersion' | null
+  error: UpdateError | null
+  checkedAt: number | null
+  inMatch: boolean
+  /** Download waiting for the match to end */
+  queued: boolean
+  /** Shown once after a restart */
+  last: { kind: 'updated' | 'rolledBack'; from: string; to: string; reason?: string; notes?: UpdateNote[] } | null
+}
+
 export interface AppStatus {
   version: string
   logDir: string
@@ -530,6 +567,8 @@ export interface AppStatus {
   localName: string | null
   /** You on BATRACE (from the game log): opens your profile from the sidebar */
   me?: { id: string; name: string; elo: number | null; role?: 'main' | 'smurf' | null; accounts?: number } | null
+  /** Updater state (also pushed as update:state) */
+  update?: UpdateState
   api: {
     ok: boolean | null
     at: number | null
@@ -599,6 +638,10 @@ export interface Hotkeys {
 }
 
 export interface Settings {
+  /** Check GitHub for app updates (on by default) */
+  updateCheck: boolean
+  /** A version not to offer again (it was rolled back) */
+  updateSkip: string | null
   gameDir: string
   logDir: string
   pollMs: number
@@ -730,6 +773,13 @@ export interface IpcMap {
   'global:linked': [string, LinkedAccount[] | null]
   /** Open the cheater-list admin panel: in an app window, or the browser */
   'admin:open': [{ external?: boolean }, { error: string } | null]
+  'update:check': [void, UpdateState]
+  /** force: "Try again" for a version that was rolled back */
+  'update:download': [{ force?: boolean } | void, UpdateState]
+  'update:cancel': [void, UpdateState]
+  'update:restart': [void, { error: string } | null]
+  'update:dismiss': [void, void]
+  'update:openReleases': [void, void]
   'favs:list': [void, FavPlayer[]]
   /** Pin or unpin; returns the new list */
   'favs:toggle': [{ id: string; name: string }, FavPlayer[]]
@@ -759,6 +809,7 @@ export interface EventMap {
   'units:update': RecentUnits
   'marks:changed': PlayerMark[]
   'global:changed': { state: GlobalState; list: GlobalStatus[] }
+  'update:state': UpdateState
   'favs:changed': FavPlayer[]
   /** A second account was seen: ask which is the main */
   'accounts:prompt': AccountsState
