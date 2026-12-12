@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
-  <!-- BA Scout icon: a broken arrowhead on a dark metal tile. Left piece blue (allies), right piece red (enemies),
-       split by a slanted crack with the right piece knocked slightly out of line. Brushed-metal gradients and a soft glow. -->
+  <!-- BA Scout icon: three shards of a broken arrowhead on a dark metal tile.
+       Blue (allies) left, red (enemies) right, beige base. Colours from the app theme. -->
   <defs>
     <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" stop-color="#2a2f37"/>
@@ -13,60 +13,40 @@
       <stop offset="0.7" stop-color="#4a525e"/>
       <stop offset="1" stop-color="#1a1d23"/>
     </linearGradient>
-    <!-- Brushed metal: dark, bright band, mid, thin glint, dark -->
-    <linearGradient id="blue" x1="0.1" y1="0" x2="0.75" y2="1">
-      <stop offset="0" stop-color="#bfe0ff"/>
-      <stop offset="0.16" stop-color="#5d9ff2"/>
-      <stop offset="0.42" stop-color="#2a63b6"/>
-      <stop offset="0.58" stop-color="#7fb8ff"/>
-      <stop offset="0.66" stop-color="#2e6cc4"/>
-      <stop offset="1" stop-color="#102a52"/>
+    <linearGradient id="blue" x1="0.6" y1="0" x2="0.2" y2="1">
+      <stop offset="0" stop-color="#5e9ee8"/>
+      <stop offset="0.45" stop-color="#3c82d6"/>
+      <stop offset="1" stop-color="#1f4f9c"/>
     </linearGradient>
-    <linearGradient id="red" x1="0.9" y1="0" x2="0.25" y2="1">
-      <stop offset="0" stop-color="#ffd0d1"/>
-      <stop offset="0.16" stop-color="#f05a5f"/>
-      <stop offset="0.42" stop-color="#b3262d"/>
-      <stop offset="0.58" stop-color="#ff8c90"/>
-      <stop offset="0.66" stop-color="#c0303a"/>
-      <stop offset="1" stop-color="#4f0c10"/>
+    <linearGradient id="red" x1="0.3" y1="0" x2="0.8" y2="1">
+      <stop offset="0" stop-color="#dc5458"/>
+      <stop offset="0.45" stop-color="#c93a40"/>
+      <stop offset="1" stop-color="#8a1b22"/>
     </linearGradient>
-    <linearGradient id="sheen" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#ffffff" stop-opacity="0.55"/>
-      <stop offset="0.35" stop-color="#ffffff" stop-opacity="0.08"/>
-      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    <linearGradient id="white" x1="0.4" y1="0" x2="0.6" y2="1">
+      <stop offset="0" stop-color="#e9dbb4"/>
+      <stop offset="0.5" stop-color="#d6c28e"/>
+      <stop offset="1" stop-color="#a58d58"/>
     </linearGradient>
-    <filter id="glowB" x="-40%" y="-40%" width="180%" height="180%">
-      <feGaussianBlur stdDeviation="14"/>
+    <filter id="glow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="16"/>
     </filter>
-    <!-- The arrowhead: tip, right barb, notch, left barb -->
-    <path id="head" d="M256 76 L404 408 L256 330 L108 408 Z"/>
-    <!-- The crack runs from upper right to lower left; 10 px gap -->
-    <clipPath id="leftHalf"><path d="M0 0 H269 L233 512 H0 Z"/></clipPath>
-    <clipPath id="rightHalf"><path d="M279 0 H512 V512 H243 Z"/></clipPath>
+    <path id="b" d="M492 100 L617 348 L490 598 L118 848 Z"/>
+    <path id="r" d="M658 432 L905 925 L537 678 Z"/>
+    <path id="w" d="M460 707 L782 924 L170 900 Z"/>
   </defs>
 
   <rect width="512" height="512" rx="96" fill="url(#rim)"/>
   <rect x="10" y="10" width="492" height="492" rx="87" fill="url(#tile)"/>
 
-  <g transform="translate(0 14)">
-    <!-- Glow -->
-    <g opacity="0.75" filter="url(#glowB)">
-      <use href="#head" clip-path="url(#leftHalf)" fill="#3d8bff"/>
-      <g transform="translate(8 10)"><use href="#head" clip-path="url(#rightHalf)" fill="#ff3b44"/></g>
+  <g transform="translate(256 262) scale(0.43) translate(-511.5 -512.5)" stroke-linejoin="round">
+    <g opacity="0.3" filter="url(#glow)">
+      <use href="#b" fill="#3d8bff"/>
+      <use href="#r" fill="#ff3b44"/>
+      <use href="#w" fill="#e8d29a" opacity="0.55"/>
     </g>
-
-    <!-- Left piece: blue -->
-    <g clip-path="url(#leftHalf)">
-      <use href="#head" fill="url(#blue)" stroke="#d6ebff" stroke-opacity="0.7" stroke-width="4" stroke-linejoin="round"/>
-      <use href="#head" fill="url(#sheen)"/>
-    </g>
-
-    <!-- Right piece: red, knocked out of line -->
-    <g transform="translate(8 10)">
-      <g clip-path="url(#rightHalf)">
-        <use href="#head" fill="url(#red)" stroke="#ffd9da" stroke-opacity="0.7" stroke-width="4" stroke-linejoin="round"/>
-        <use href="#head" fill="url(#sheen)"/>
-      </g>
-    </g>
+    <use href="#b" fill="url(#blue)" stroke="#86b4ea" stroke-opacity="0.8" stroke-width="8"/>
+    <use href="#r" fill="url(#red)" stroke="#e8888b" stroke-opacity="0.8" stroke-width="8"/>
+    <use href="#w" fill="url(#white)" stroke="#f0e2bb" stroke-opacity="0.75" stroke-width="6"/>
   </g>
 </svg>
