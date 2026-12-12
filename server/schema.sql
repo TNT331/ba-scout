@@ -140,3 +140,13 @@ CREATE TABLE IF NOT EXISTS admins (
 UPDATE reports SET trusted = 0
 WHERE status = 'pending' AND trusted = 1
   AND (install IS NULL OR install NOT IN (SELECT install FROM trusted WHERE install IS NOT NULL));
+
+-- BA Scout installs that checked the global list (every 15 min while open), for the owner's usage counts.
+-- Only the random install id, the app version and when it was first and last seen: no IP, no account.
+CREATE TABLE IF NOT EXISTS installs (
+  install TEXT PRIMARY KEY,
+  version TEXT,
+  first_seen INTEGER NOT NULL,
+  last_seen INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_installs_seen ON installs (last_seen);

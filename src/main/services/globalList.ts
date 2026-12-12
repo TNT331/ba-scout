@@ -138,7 +138,13 @@ export class GlobalList {
   private async doRefresh(): Promise<void> {
     try {
       const r = await this.http()(this.base() + '/v1/global', {
-        headers: { 'x-client': 'ba-scout', ...(this.etag && this.map.size ? { 'if-none-match': this.etag } : {}) },
+        headers: {
+          'x-client': 'ba-scout',
+          // For the owner's usage count (active installs): the random install id and the app version, nothing else
+          'x-ba-install': this.opts.installId(),
+          'x-ba-version': this.opts.appVersion,
+          ...(this.etag && this.map.size ? { 'if-none-match': this.etag } : {})
+        },
         signal: AbortSignal.timeout(TIMEOUT_MS)
       })
       if (r.status === 304) {

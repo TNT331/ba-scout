@@ -89,6 +89,10 @@
   .filters { display: flex; gap: 8px; margin-bottom: 12px; align-items: center; }
   .small { font-size: 12.5px; color: var(--dim); }
   @media (max-width: 760px) { .report { grid-template-columns: 1fr; } .addform { grid-template-columns: 1fr; } }
+.stats { display: flex; flex-wrap: wrap; gap: 12px; margin: 4px 0 18px; }
+.stat { min-width: 130px; padding: 12px 14px; border-radius: 8px; background: rgba(255,255,255,.04); }
+.stat b { display: block; font-size: 24px; }
+.stat span { font-size: 12px; opacity: .7; }
 </style>
 </head>
 <body>
@@ -109,6 +113,7 @@
 const KEY_STORE = 'bascout-admin-key'
 let KEY = sessionStorage.getItem(KEY_STORE) || localStorage.getItem(KEY_STORE) || ''
 let TAB = 'pending'
+let USAGE = null // loaded when the Usage tab opens
 let DATA = { pending: [], history: [], marks: [], audit: [], blocks: [], trusted: [], members: [], links: [], linksApproved: [] }
 /** Who is signed in: { name, role: 'owner' | 'mod' } */
 let ME = null
@@ -203,9 +208,9 @@ function render() {
   const tab = (id, label, n, hot) => h('button', { class: TAB === id ? 'on' : '', onclick: () => { TAB = id; render() } }, label, n != null ? h('span', { class: 'n' + (hot && n ? ' hot' : '') }, n) : null)
   $app.replaceChildren(
     isOwner()
-      ? h('nav', {}, tab('pending', 'To review', DATA.pending.length, true), tab('marks', 'Cheaters', DATA.marks.length), tab('history', 'Decided'), tab('trusted', 'Verified reporters', DATA.trusted.length), tab('blocks', 'Blocked', DATA.blocks.length), tab('links', 'Linked accounts', DATA.links.length, true), tab('members', 'Members', DATA.members.length + 1), tab('audit', 'Audit log'))
+      ? h('nav', {}, tab('pending', 'To review', DATA.pending.length, true), tab('marks', 'Cheaters', DATA.marks.length), tab('history', 'Decided'), tab('trusted', 'Verified reporters', DATA.trusted.length), tab('blocks', 'Blocked', DATA.blocks.length), tab('links', 'Linked accounts', DATA.links.length, true), tab('members', 'Members', DATA.members.length + 1), tab('usage', 'Usage'), tab('audit', 'Audit log'))
       : h('nav', {}, tab('pending', 'To review', DATA.pending.length, true), tab('history', 'Decided')),
-    TAB === 'pending' ? viewPending() : TAB === 'marks' ? viewMarks() : TAB === 'history' ? viewHistory() : TAB === 'trusted' ? viewTrusted() : TAB === 'blocks' ? viewBlocks() : TAB === 'members' ? viewMembers() : TAB === 'links' ? viewLinks() : viewAudit())
+    TAB === 'pending' ? viewPending() : TAB === 'marks' ? viewMarks() : TAB === 'history' ? viewHistory() : TAB === 'trusted' ? viewTrusted() : TAB === 'blocks' ? viewBlocks() : TAB === 'members' ? viewMembers() : TAB === 'links' ? viewLinks() : TAB === 'usage' ? viewUsage() : viewAudit())
 }
 
 // ---------- To review: grouped by player, oldest first ----------
@@ -438,6 +443,34 @@ function viewHistory() {
       h('td', { class: 'note' }, r.reason),
       h('td', {}, h('span', { class: 'tag ' + r.status }, r.status), r.note ? h('div', { class: 'small' }, r.note) : null),
       h('td', { class: 'small', title: day(r.decidedAt) }, ago(r.decidedAt))))))
+}
+
+// ---------- Usage (owner only) ----------
+function viewUsage() {
+  if (!USAGE) {
+    api('/v1/admin/usage').then((u) => { USAGE = u; if (TAB === 'usage') render() }).catch((e) => toast(e.message, true))
+    return h('div', { class: 'empty' }, 'Loading…')
+  }
+  const u = USAGE
+  const stat = (n, label) => h('div', { class: 'stat' }, h('b', {}, n == null ? '—' : String(n)), h('span', {}, label))
+  const totalZip = u.downloads.reduce((s, d) => s + d.zip, 0)
+  return h('div', {},
+    h('h3', {}, 'Active BA Scout installs'),
+    h('p', { class: 'small' }, 'Different PCs that checked the global list (every 15 minutes while BA Scout is open). Only BA Scout versions after 3.32.1 report this. No IPs or accounts are kept.'),
+    u.installs
+      ? h('div', { class: 'stats' }, stat(u.installs.day, 'last 24 hours'), stat(u.installs.week, 'last 7 days'), stat(u.installs.month, 'last 30 days'), stat(u.installs.newWeek, 'new this week'), stat(u.installs.total, 'all time'))
+      : h('p', { class: 'small' }, 'Not set up yet: run Update server.'),
+    u.versions.length
+      ? h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Version (last 7 days)'), h('th', {}, 'PCs'))), h('tbody', {}, u.versions.map((v) => h('tr', {}, h('td', {}, v.version), h('td', {}, String(v.n))))))
+      : null,
+    h('h3', {}, 'Downloads'),
+    h('p', { class: 'small' }, 'From GitHub (updates every 10 minutes). Zip = downloads, including updates done in the app. Update checks are not people: every running copy checks now and then. Rebuilding a release starts its count again at 0.'),
+    u.downloadsError ? h('p', { class: 'small' }, 'Could not reach GitHub: ' + u.downloadsError) : null,
+    h('div', { class: 'stats' }, stat(totalZip, 'zip downloads, all releases')),
+    h('table', {},
+      h('thead', {}, h('tr', {}, h('th', {}, 'Release'), h('th', {}, 'Published'), h('th', {}, 'Zip downloads'), h('th', {}, 'Update checks'))),
+      h('tbody', {}, u.downloads.map((d) => h('tr', {}, h('td', {}, d.tag), h('td', { class: 'small', title: day(d.published) }, ago(d.published)), h('td', {}, String(d.zip)), h('td', { class: 'small' }, String(d.checks)))))),
+    h('p', {}, h('button', { class: 'btn', onclick: () => { USAGE = null; render() } }, 'Refresh usage')))
 }
 
 // ---------- Audit ----------

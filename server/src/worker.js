@@ -94,7 +94,25 @@ async function readBody(req, max = 8192) {
 
 // players
 
+/** Note that this install is running (for the usage counts). At most one write per install every 10 minutes */
+async function noteInstall(req, env) {
+  const install = req.headers.get('x-ba-install') || ''
+  if (!/^[A-Za-z0-9-]{8,64}$/.test(install)) return
+  const version = clip(req.headers.get('x-ba-version') || '', 20) || null
+  const now = Date.now()
+  try {
+    await env.DB.prepare(
+      `INSERT INTO installs (install, version, first_seen, last_seen) VALUES (?, ?, ?, ?)
+       ON CONFLICT(install) DO UPDATE SET version = excluded.version, last_seen = excluded.last_seen
+       WHERE excluded.last_seen - installs.last_seen > 600000 OR IFNULL(installs.version, '') <> IFNULL(excluded.version, '')`
+    ).bind(install, version, now, now).run()
+  } catch {
+    /* table not created yet (run Update server) */
+  }
+}
+
 async function getGlobal(req, env) {
+  await noteInstall(req, env)
   const version = await listVersion(env)
   const etag = `"v${version}"`
   if (req.headers.get('if-none-match') === etag) return new Response(null, { status: 304, headers: { etag } })
@@ -495,6 +513,48 @@ async function deleteMark(pid, env, who) {
   return json({ ok: true })
 }
 
+/** Usage for the owner: active installs (from the list checks) and release downloads (from GitHub) */
+async function adminUsage(env) {
+  const now = Date.now()
+  const DAY = 86400000
+  const out = { installs: null, versions: [], downloads: [], downloadsError: null }
+  try {
+    const count = (sql, ...a) => env.DB.prepare(sql).bind(...a).first().then((r) => r?.n ?? 0)
+    const [day, week, month, total, newWeek, versions] = await Promise.all([
+      count('SELECT COUNT(*) AS n FROM installs WHERE last_seen > ?', now - DAY),
+      count('SELECT COUNT(*) AS n FROM installs WHERE last_seen > ?', now - 7 * DAY),
+      count('SELECT COUNT(*) AS n FROM installs WHERE last_seen > ?', now - 30 * DAY),
+      count('SELECT COUNT(*) AS n FROM installs'),
+      count('SELECT COUNT(*) AS n FROM installs WHERE first_seen > ?', now - 7 * DAY),
+      env.DB.prepare('SELECT version, COUNT(*) AS n FROM installs WHERE last_seen > ? GROUP BY version ORDER BY n DESC').bind(now - 7 * DAY).all()
+    ])
+    out.installs = { day, week, month, total, newWeek }
+    out.versions = versions.results.map((r) => ({ version: r.version || '?', n: r.n }))
+  } catch {
+    out.installs = null
+  }
+  try {
+    const repo = env.RELEASES_REPO || 'TNT331/ba-scout-releases'
+    const r = await fetch(`https://api.github.com/repos/${repo}/releases?per_page=30`, {
+      headers: { 'user-agent': 'ba-scout-server', accept: 'application/vnd.github+json' },
+      cf: { cacheTtl: 600, cacheEverything: true }
+    })
+    if (!r.ok) throw new Error('GitHub answered ' + r.status)
+    const rels = await r.json()
+    out.downloads = rels
+      .filter((x) => !x.draft)
+      .map((x) => ({
+        tag: x.tag_name,
+        published: Date.parse(x.published_at) || null,
+        zip: (x.assets || []).filter((a) => /\.zip$/i.test(a.name)).reduce((s, a) => s + (a.download_count || 0), 0),
+        checks: (x.assets || []).filter((a) => a.name === 'update.json').reduce((s, a) => s + (a.download_count || 0), 0)
+      }))
+  } catch (e) {
+    out.downloadsError = String(e.message || e)
+  }
+  return json(out)
+}
+
 async function adminAudit(env) {
   const { results } = await env.DB.prepare('SELECT * FROM audit ORDER BY id DESC LIMIT 200').all()
   return json({ audit: results.map((r) => ({ id: r.id, at: r.at, action: r.action, pid: r.pid, detail: r.detail ? JSON.parse(r.detail) : null })) })
@@ -638,6 +698,7 @@ export default {
         if (m === 'PUT' && (mm = /^\/v1\/admin\/marks\/(\d+)$/.exec(p))) return await putMark(mm[1], req, env, who)
         if (m === 'DELETE' && (mm = /^\/v1\/admin\/marks\/(\d+)$/.exec(p))) return await deleteMark(mm[1], env, who)
         if (m === 'GET' && p === '/v1/admin/audit') return await adminAudit(env)
+        if (m === 'GET' && p === '/v1/admin/usage') return await adminUsage(env)
         if (m === 'GET' && p === '/v1/admin/members') return await adminMembers(env)
         if (m === 'GET' && p === '/v1/admin/links') return await adminLinks(env)
         if (m === 'POST' && (mm = /^\/v1\/admin\/links\/(approve|reject)$/.exec(p))) return await decideLinks(mm[1], req, env, who)
