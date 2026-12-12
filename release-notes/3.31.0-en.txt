@@ -1,0 +1,4 @@
+Skill shows "Sharpening…" (dashed outline) while a player's full games are still downloading; the number updates by itself when done.
+Profile pages update their skill on their own after the units lookup finishes; no need to reopen.
+Minimum game length for K/D and skill is back to 20 min for everyone (you can change it again in Settings).
+BA Scout is now open source under GPL-3.0.
