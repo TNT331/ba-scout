@@ -6,7 +6,7 @@ import { LOW_SAMPLE, defaultDeckCheck, deckWarnings, withTone } from '@shared/un
 import { BlockedError, CaptchaError, type BatraceClient } from './batrace'
 import { log } from '../logger'
 import type { Db } from './db'
-import { mapName } from './players'
+import { mapName, shownMap } from './players'
 import { storedRaw } from './sampleStore'
 import { openingStyles, openingWarnings } from '@shared/units/opening'
 
@@ -207,7 +207,7 @@ export class UnitsService {
         .slice(0, 5)
       return {
         ...base(),
-        map: o.map ? { ...o.map, name: o.map.name || (o.map.id != null ? mapName(o.map.id) : '') } : null,
+        map: o.map ? { ...o.map, name: o.map.name ? shownMap(o.map.name) : o.map.id != null ? mapName(o.map.id) : '' } : null,
         decks: head ? (o.onlyDeck ? [head] : [head, ...rest].slice(0, 5)) : [],
         otherDecks,
         side: factionName(side ?? null),

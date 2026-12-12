@@ -1,5 +1,6 @@
 // What opens under a player: recent form (last 30 games), career totals, game by game, skill, history with you, maps, and the units they use
 import type { PlayerCard } from '@shared/ipc'
+import { gameMapName } from '@shared/maps'
 import { kdBand, kdCls, wrCls } from '@shared/stats/basic'
 import { TIERS, tierKey, dotColor, fmtDelta, fmtKd, fmtPct, metSummary } from '../lib/format'
 import RecentUnitsPanel from './RecentUnits'
@@ -13,8 +14,8 @@ function shortAgo(t: number): string {
 
 export function mapNamer(card: PlayerCard): (id: number) => string {
   const names = new Map<number, string>()
-  for (const m of card.basic?.maps || []) if (!/^Map #/.test(m.name)) names.set(m.mapId, m.name)
-  for (const m of card.info?.mapStats || []) if (m.name && !/^Map #/.test(m.name)) names.set(m.mapId, m.name)
+  for (const m of card.basic?.maps || []) if (!/^Map #/.test(m.name)) names.set(m.mapId, gameMapName(m.name))
+  for (const m of card.info?.mapStats || []) if (m.name && !/^Map #/.test(m.name)) names.set(m.mapId, gameMapName(m.name))
   return (id) => names.get(id) || 'Map #' + id
 }
 

@@ -10,6 +10,7 @@ import type { Db } from './db'
 import { sampleMatch, storedRaw } from './sampleStore'
 import type { Tracker } from './tracker'
 import type { MarkStore } from './marks'
+import { gameMapName, isGameMap } from '@shared/maps'
 
 // Map id → name
 const MAP_NAMES = new Map<number, string>()
@@ -84,12 +85,21 @@ export function resolveMapId(logName: string | null | undefined): number | null 
 
 export function mapName(id?: number): string {
   if (id == null) return ''
-  return MAP_NAMES.get(Number(id)) || 'Map #' + id
+  const raw = MAP_NAMES.get(Number(id))
+  return raw ? shownMap(raw) : 'Map #' + id
+}
+
+/** The game's own map name; a name we can't match is logged once so it can be added */
+export function shownMap(raw: string): string {
+  const name = gameMapName(raw)
+  if (!isGameMap(name)) logOnce('map:' + raw, 'Map name not in the game list: ' + raw)
+  return name
 }
 
 /** Name only if we actually know it */
 export function knownMapName(id: number): string | null {
-  return MAP_NAMES.get(Number(id)) || null
+  const raw = MAP_NAMES.get(Number(id))
+  return raw ? shownMap(raw) : null
 }
 
 const r2 = (x: number): number => Math.round(x * 100) / 100
@@ -127,7 +137,7 @@ export function toInfo(stbid: string, a: AnalysisPlayer): PlayerInfo | null {
       .slice()
       .sort((x, y) => y.matchCount - x.matchCount)
       .slice(0, 8)
-      .map((m) => ({ mapId: m.mapId, name: m.mapName || mapName(m.mapId), matchCount: m.matchCount, winRate: m.winRate })),
+      .map((m) => ({ mapId: m.mapId, name: m.mapName ? shownMap(m.mapName) : mapName(m.mapId), matchCount: m.matchCount, winRate: m.winRate })),
     recentMatches: points
       .slice(-20)
       .reverse()

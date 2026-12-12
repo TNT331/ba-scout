@@ -38,7 +38,7 @@ const NAME_FORMS = [
 
 const US_SPECS = [3, 4, 5, 6, 13, 16]
 const RU_SPECS = [7, 8, 9, 10, 12, 15]
-const MAPS = ['Riga', 'Tallinn Harbour', 'Parnu', 'Suwalki', 'Baltiisk', 'Airbase', 'Oil refinery', 'Central Village', 'Daugavpils', 'Coal Mountain']
+const MAPS = ['Riga Airport', 'Black Coast', 'Bay of Winds', 'Suwalki Gap', 'Baltiisk Peninsula', 'Chkalovsk Airbase', 'Oil Rush', 'Dead Center', 'Daugavpils', 'Coal Mountain']
 
 /** Units a deck of that side and those specs can field, by group (real game data, ranked units only) */
 function unitPool(country: number, specs: number[]): Record<UnitGroup, number[]> {
