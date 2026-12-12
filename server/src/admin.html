@@ -307,10 +307,10 @@ function copyBtn(text) {
   return b
 }
 
-/** Verify the sender: their open and future cheating reports show the player as Suspected right away */
+/** Verify the sender's PC (BA Scout install): its open and future cheating reports show the player as Suspected right away */
 function trustBtn(r) {
   const who = r.reporter ? r.reporter.name || r.reporter.pid : 'this reporter'
-  const b = h('button', { class: 'btn', title: 'Their cheating reports (this one, open ones and future ones) show the player as Suspected to everyone right away' }, 'Verify ' + who)
+  const b = h('button', { class: 'btn', title: 'Cheating reports from their PC (this one, open ones and future ones) show the player as Suspected to everyone right away. Verifies this BA Scout install only: on another PC they need verifying again.' }, 'Verify ' + who)
   b.addEventListener('click', async () => {
     b.disabled = true
     try {
@@ -326,7 +326,7 @@ function trustBtn(r) {
 function viewTrusted() {
   if (!DATA.trusted.length) return h('div', { class: 'empty' }, 'Nobody is verified yet. Use "Verify …" on a report from someone whose reports you trust.')
   return h('div', {},
-    h('p', { class: 'small' }, 'Cheating reports from these reporters show the player as Suspected to everyone right away, until you review them. Everyone else\'s reports stay hidden until you decide.'),
+    h('p', { class: 'small' }, 'Cheating reports sent from these reporters\' PCs (BA Scout installs) show the player as Suspected to everyone right away, until you review them. Verification is per PC, not per account: from another PC they need verifying again. Everyone else\'s reports stay hidden until you decide.'),
     h('table', {},
       h('thead', {}, h('tr', {}, h('th', {}, 'Reporter'), h('th', {}, 'Their reports'), h('th', {}, 'Verified'), h('th', {}))),
       h('tbody', {}, DATA.trusted.map((x) => {

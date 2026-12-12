@@ -10,10 +10,11 @@ const minReporters = (env) => Math.max(1, Number(env.SUSPECT_MIN_REPORTERS) || 1
 const LIMITS = { perInstallHour: 8, perIpHour: 20, pendingTotal: 3000, reason: 1000, describe: 300, note: 500, name: 64, url: 500, when: 100 }
 const isReplay = (v) => /^[A-Za-z0-9_-]{3,64}$/.test(v)
 
-/** Is this reporter verified? */
-async function isTrusted(env, pid, install) {
-  const r = await env.DB.prepare('SELECT id FROM trusted WHERE (reporter_pid IS NOT NULL AND reporter_pid = ?) OR (install IS NOT NULL AND install = ?) LIMIT 1')
-    .bind(pid ?? '', install ?? '')
+/** Is this reporter verified? By BA Scout install (PC) only: the player id the app sends isn't proof */
+async function isTrusted(env, install) {
+  if (!install) return false
+  const r = await env.DB.prepare('SELECT id FROM trusted WHERE install IS NOT NULL AND install = ? LIMIT 1')
+    .bind(install)
     .first()
   return !!r
 }
@@ -101,8 +102,7 @@ async function getGlobal(req, env) {
        FROM marks m ORDER BY m.updated_at DESC`
     ).all(),
     env.DB.prepare(
-      `SELECT pid, MAX(name) AS name, COUNT(DISTINCT install) AS reporters, MIN(created_at) AS since,
-         GROUP_CONCAT(reporter_name, char(1)) AS reported_by FROM reports
+      `SELECT pid, MAX(name) AS name, COUNT(DISTINCT install) AS reporters, MIN(created_at) AS since FROM reports
        WHERE type = 'mark' AND status = 'pending' AND trusted = 1 AND pid NOT IN (SELECT pid FROM marks)
        GROUP BY pid HAVING COUNT(DISTINCT install) >= ? ORDER BY since DESC`
     )
@@ -120,7 +120,7 @@ async function getGlobal(req, env) {
     {
       version: Number(version),
       contact: CONTACT,
-      // reportedBy: reporters' in-game names; approvedBy: the admin; manual: added by hand (no report)
+      // reportedBy: reporters' in-game names (Cheaters only); approvedBy: the admin; manual: added by hand (no report)
       cheaters: results.map((r) => ({
         pid: r.pid,
         name: r.name || '',
@@ -131,8 +131,8 @@ async function getGlobal(req, env) {
         approvedBy: r.approved_by || adminName(env),
         manual: !r.report_id
       })),
-      // Reasons and evidence stay private
-      suspected: sus.results.map((r) => ({ pid: r.pid, name: r.name || '', reports: r.reporters, since: r.since, reportedBy: names(r.reported_by), auto: true })),
+      // Reasons, evidence and reporters' names stay private: only the count of reporters
+      suspected: sus.results.map((r) => ({ pid: r.pid, name: r.name || '', reports: r.reporters, since: r.since, auto: true })),
       linked: [...byInstall.values()].filter((g) => g.length >= 2)
     },
     200,
@@ -181,7 +181,7 @@ async function postReport(req, env) {
   ])
   if (byInstall.n >= LIMITS.perInstallHour || byIp.n >= LIMITS.perIpHour) return fail(429, 'Too many reports in the last hour. Try again later.')
   if (pending.n >= LIMITS.pendingTotal) return fail(503, 'The review queue is full right now. Try again later.')
-  const trusted = await isTrusted(env, reporterPid, install)
+  const trusted = await isTrusted(env, install)
   if (dup) return json({ id: dup.id, status: 'pending', duplicate: true, trusted })
   if (type === 'unmark' && !current && !open.n) return fail(400, "That player isn't on the global list.")
   if (type === 'mark' && current) return fail(400, 'That player is already on the global list as a cheater.')
@@ -221,7 +221,7 @@ async function postAccounts(req, env) {
   const key = (rows) => JSON.stringify(rows.filter((r) => r.public).map((r) => [r.pid, r.name || '', r.role]).sort())
   const after = list.map((a) => ({ ...a, public: pub }))
   if (key(before.results) !== key(after)) await bumpVersion(env)
-  const trusted = await isTrusted(env, null, install)
+  const trusted = await isTrusted(env, install)
   return json({ ok: true, accounts: list.length, trusted })
 }
 
@@ -237,7 +237,7 @@ async function myReports(req, url, env) {
   const reporterPid = isPid(pid || '') ? pid : null
   const ipHash = await sha256((env.IP_SALT || env.ADMIN_KEY || 'salt') + '|' + (req.headers.get('cf-connecting-ip') || ''))
   const [trusted, blocked] = await Promise.all([
-    isTrusted(env, reporterPid, install),
+    isTrusted(env, install),
     env.DB.prepare('SELECT id FROM blocks WHERE install = ? OR ip_hash = ? OR (reporter_pid IS NOT NULL AND reporter_pid = ?) LIMIT 1').bind(install, ipHash, reporterPid ?? '').first()
   ])
   return json({
@@ -255,7 +255,7 @@ async function adminReports(url, env) {
     `SELECT r.*, m.pid AS current_pid, m.note AS current_note,
        (SELECT COUNT(*) FROM reports x WHERE x.pid = r.pid AND x.type = 'mark' AND x.status = 'pending') AS open_reports,
        (SELECT COUNT(*) FROM reports x WHERE x.pid = r.pid AND x.type = 'mark' AND x.status = 'pending' AND x.trusted = 1) AS open_trusted,
-       (SELECT COUNT(*) FROM trusted t WHERE (t.reporter_pid IS NOT NULL AND t.reporter_pid = r.reporter_pid) OR (t.install IS NOT NULL AND t.install = r.install)) AS reporter_trusted,
+       (SELECT COUNT(*) FROM trusted t WHERE t.install IS NOT NULL AND t.install = r.install) AS reporter_trusted,
        (SELECT COUNT(*) FROM reports x WHERE x.pid = r.pid AND x.type = 'mark') AS mark_reports,
        (SELECT COUNT(DISTINCT x.install) FROM reports x WHERE x.pid = r.pid AND x.type = 'mark') AS reporters,
        (SELECT GROUP_CONCAT(COALESCE(l.name, l.pid) || char(2) || COALESCE(l.role, ''), char(1)) FROM account_links l WHERE l.install = r.install AND l.pid IS NOT COALESCE(r.reporter_pid, '')) AS other_accounts
@@ -363,19 +363,19 @@ async function blockReporter(id, req, env, who) {
   return json({ ok: true, rejected })
 }
 
-/** Verify whoever sent report :id: their open and future cheating reports show as Suspected right away */
+/** Verify the BA Scout install (PC) that sent report :id: its open and future cheating reports show as Suspected right away */
 async function trustReporter(id, req, env, who) {
   const b = await readBody(req)
   const r = await env.DB.prepare('SELECT * FROM reports WHERE id = ?').bind(id).first()
   if (!r) return fail(404, 'No such report.')
-  if (await isTrusted(env, r.reporter_pid, r.install)) return json({ ok: true, already: true })
+  if (await isTrusted(env, r.install)) return json({ ok: true, already: true })
   await env.DB.prepare('INSERT INTO trusted (reporter_pid, reporter_name, install, note, report_id, at) VALUES (?, ?, ?, ?, ?, ?)')
     .bind(r.reporter_pid, r.reporter_name, r.install, clip(b.note, LIMITS.note) || null, id, now())
     .run()
   const res = await env.DB.prepare(
-    "UPDATE reports SET trusted = 1 WHERE status = 'pending' AND type = 'mark' AND ((reporter_pid IS NOT NULL AND reporter_pid = ?) OR install = ?)"
+    "UPDATE reports SET trusted = 1 WHERE status = 'pending' AND type = 'mark' AND install = ?"
   )
-    .bind(r.reporter_pid ?? '', r.install)
+    .bind(r.install)
     .run()
   await bumpVersion(env)
   await audit(env, who, 'trust', r.reporter_pid, { report: id, name: r.reporter_name, open: res.meta?.changes || 0 })
@@ -399,10 +399,10 @@ async function untrust(id, env, who) {
   const t = await env.DB.prepare('SELECT * FROM trusted WHERE id = ?').bind(id).first()
   if (!t) return fail(404, 'No such verified reporter.')
   await env.DB.prepare('DELETE FROM trusted WHERE id = ?').bind(id).run()
-  // Their open reports stop counting toward Suspected (unless still verified another way)
-  if (!(await isTrusted(env, t.reporter_pid, t.install))) {
-    await env.DB.prepare("UPDATE reports SET trusted = 0 WHERE status = 'pending' AND ((reporter_pid IS NOT NULL AND reporter_pid = ?) OR install = ?)")
-      .bind(t.reporter_pid ?? '', t.install ?? '')
+  // That install's open reports stop counting toward Suspected (unless the install is still verified by another entry)
+  if (t.install && !(await isTrusted(env, t.install))) {
+    await env.DB.prepare("UPDATE reports SET trusted = 0 WHERE status = 'pending' AND install = ?")
+      .bind(t.install)
       .run()
   }
   await bumpVersion(env)

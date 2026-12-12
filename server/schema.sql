@@ -11,7 +11,7 @@ CREATE TABLE IF NOT EXISTS reports (
   reason TEXT NOT NULL,                -- short description of what happened
   replay TEXT,                        -- replay / match id
   at_time TEXT,                       -- when in the match, as the reporter wrote it (e.g. 12:40)
-  trusted INTEGER NOT NULL DEFAULT 0, -- 1 = from a verified reporter: counts toward Suspected right away
+  trusted INTEGER NOT NULL DEFAULT 0, -- 1 = from a verified install: counts toward Suspected right away
   evidence TEXT,                      -- http(s) link, or NULL when sent on Discord
   discord INTEGER NOT NULL DEFAULT 0, -- 1 = evidence comes by Discord DM
   fid TEXT,                           -- match id, when reported from a match
@@ -70,8 +70,9 @@ CREATE INDEX IF NOT EXISTS ix_blocks_install ON blocks (install);
 CREATE INDEX IF NOT EXISTS ix_blocks_pid ON blocks (reporter_pid);
 CREATE INDEX IF NOT EXISTS ix_blocks_ip ON blocks (ip_hash);
 
--- Verified reporters: their open cheating reports show the account as Suspected to everyone right
--- away. Reports from anyone else stay hidden until the admin reviews them.
+-- Verified reporters: open cheating reports from their install show the account as Suspected to
+-- everyone right away. Trust goes by install (PC) only; reporter_pid / reporter_name are kept for
+-- the admin's information and never grant trust. Reports from anyone else stay hidden until reviewed.
 CREATE TABLE IF NOT EXISTS trusted (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   reporter_pid TEXT,
