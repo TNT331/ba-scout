@@ -104,8 +104,12 @@ export class MatchSync {
     try {
       this.db.tx(() => {
         this.db.run(
-          `INSERT OR REPLACE INTO match (fid, map_id, start_time, duration_sec, winner_team, rated, end_reason, raw, fetched_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          // Upsert: a save without raw (hourly run) keeps full data stored earlier, e.g. of an unrated game (F15)
+          `INSERT INTO match (fid, map_id, start_time, duration_sec, winner_team, rated, end_reason, raw, fetched_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(fid) DO UPDATE SET map_id = excluded.map_id, start_time = excluded.start_time,
+             duration_sec = excluded.duration_sec, winner_team = excluded.winner_team, rated = excluded.rated,
+             end_reason = excluded.end_reason, raw = COALESCE(excluded.raw, match.raw), fetched_at = excluded.fetched_at`,
           [fid, mi.MapId ?? null, start, dur, winnerTeam, winnerTeam != null ? 1 : 0, mi.EndMatchReason ?? null, withRaw ? JSON.stringify(mi) : null, Date.now()]
         )
         for (const p of all) {

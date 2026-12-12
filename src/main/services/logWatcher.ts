@@ -1,6 +1,7 @@
 // GameLogs watcher
 import { closeSync, existsSync, openSync, readSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
+import { StringDecoder } from 'node:string_decoder'
 import type { WatcherState } from '@shared/ipc'
 import type { LogParser } from '@shared/log'
 
@@ -15,6 +16,8 @@ export class LogWatcher {
   private currentFile: string | null = null
   private offset = 0
   private pending = ''
+  /** Keeps the bytes of a character cut in half by a read for the next read (F10) */
+  private decoder = new StringDecoder('utf8')
   private mtime: number | null = null
   /** Just attached to a file and replaying what's already in it */
   private catchUp = false
@@ -55,10 +58,15 @@ export class LogWatcher {
   restart(): void {
     this.currentFile = null
     this.offset = 0
-    this.pending = ''
+    this.resetText()
     this.firstRead = true
     this.opts.parser.reset()
     this.start()
+  }
+
+  private resetText(): void {
+    this.pending = ''
+    this.decoder = new StringDecoder('utf8')
   }
 
   state(): WatcherState {
@@ -100,7 +108,7 @@ export class LogWatcher {
       if (this.currentFile) {
         this.currentFile = null
         this.offset = 0
-        this.pending = ''
+        this.resetText()
         this.mtime = null
         this.opts.onState(this.state())
       }
@@ -110,7 +118,7 @@ export class LogWatcher {
       // New file (game restarted): read it from the start, reset the parser
       this.currentFile = newest.full
       this.offset = 0
-      this.pending = ''
+      this.resetText()
       this.firstRead = true
       this.opts.parser.reset(true)
       this.opts.onState(this.state())
@@ -127,7 +135,7 @@ export class LogWatcher {
     if (size < this.offset) {
       // Truncated / replaced: start over
       this.offset = 0
-      this.pending = ''
+      this.resetText()
       this.firstRead = true
       this.opts.parser.reset(true)
     }
@@ -135,16 +143,19 @@ export class LogWatcher {
     const len = size - this.offset
     const buf = Buffer.allocUnsafe(len)
     let fd: number | null = null
+    let got = 0
     try {
       fd = openSync(this.currentFile, 'r')
-      readSync(fd, buf, 0, len, this.offset)
+      got = readSync(fd, buf, 0, len, this.offset)
     } catch {
       return
     } finally {
       if (fd != null) closeSync(fd)
     }
-    this.offset = size
-    const text = this.pending + buf.toString('utf8')
+    if (got <= 0) return
+    this.offset += got
+    // StringDecoder holds back a trailing partial multi-byte character until the next read
+    const text = this.pending + this.decoder.write(got === len ? buf : buf.subarray(0, got))
     const lines = text.split('\n')
     this.pending = lines.pop() || '' // last line may be half-written
     if (lines.length) {

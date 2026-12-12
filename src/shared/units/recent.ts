@@ -171,12 +171,12 @@ export interface Ranked extends Candidate {
 /** How many of their latest games count as "recent" */
 export const RECENT_GAMES = 30
 
-/** Their last 30 games (history is newest first), same map first, then newest first */
+/** Their last 30 games (history is newest first), newest first; same map is only flagged (Q15) */
 export function recentCandidates(history: Candidate[], mapId: number | null): Ranked[] {
   return history
     .slice(0, RECENT_GAMES)
     .map((h) => ({ ...h, sameMap: mapId != null && h.mapId === mapId }))
-    .sort((a, b) => Number(b.sameMap) - Number(a.sameMap) || (b.at || 0) - (a.at || 0))
+    .sort((a, b) => (b.at || 0) - (a.at || 0))
 }
 
 // adding up units

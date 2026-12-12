@@ -1,5 +1,7 @@
 // Main process
-import { app, BrowserWindow, Notification, shell } from 'electron'
+import { app, BrowserWindow, Notification, net, shell } from 'electron'
+import { spawn } from 'node:child_process'
+import { tmpdir } from 'node:os'
 import { cpSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { LogParser, type LogMatch } from '@shared/log'
@@ -28,6 +30,8 @@ import { HotkeyManager } from './hotkeys'
 import { registerIpc } from './ipc'
 import { initLog, log, logOnce, setLogInstallId, shortInstallId } from './logger'
 import { AutoLaunch, BACKGROUND_ARG } from './autoLaunch'
+import { Updater } from './update/updater'
+import { readBoot, type Boot } from './update/startup'
 
 // Own data folder
 const LEGACY_DIR = join(app.getPath('appData'), 'broken-arrow-log-assistant')
@@ -84,9 +88,13 @@ export interface Services {
   accountsChanged: () => void
   /** Live scouting (match or lobby) is running or about to start */
   scoutBusy: () => boolean
+  updater: Updater
 }
 
-if (!app.requestSingleInstanceLock()) app.quit()
+const gotLock = app.requestSingleInstanceLock()
+if (!gotLock) app.quit()
+/** Started by the update helper (--update-from / --update-failed): read the flags, write our pid right away */
+const updateBoot: Boot | null = gotLock && app.isPackaged ? readBoot(process.argv, dirname(process.execPath), app.getVersion()) : null
 
 let win: BrowserWindow | null = null
 let services: Services | null = null
@@ -123,9 +131,12 @@ function createWindow(): void {
     if (hidden) log('INFO', 'app', 'started in the background, waiting for Broken Arrow')
     else win?.show()
   })
+  // Updater: window shown + 15 s without a renderer crash = started fine
+  win.on('show', () => services?.updater.windowShown())
   // Closing the main window quits the app (the hidden overlay window would otherwise keep it alive), unless "open with Broken Arrow" is on
   win.webContents.on('render-process-gone', (_e, d) => {
     log('ERROR', 'ui', `main window renderer gone: ${d.reason} (exit ${d.exitCode})`)
+    if (d.reason !== 'clean-exit') services?.updater.rendererCrashed()
     if (d.reason !== 'clean-exit' && win && !win.isDestroyed()) setTimeout(() => win?.reload(), 500)
   })
   win.on('unresponsive', () => log('WARN', 'ui', 'main window not responding'))
@@ -649,7 +660,7 @@ function startServices(): Services {
       if (stale()) return
       const card = players.emptyCard(id, name, null)
       try {
-        await players.loadQuick(card)
+        await players.loadQuick(card, false, true)
         players.saveCard(card, null)
         if (stale()) return
         if (config.get('unitsPrefetchEnemies') !== false)
@@ -832,9 +843,51 @@ function startServices(): Services {
       overlay: overlay.state(),
       hotkeyErrors: hotkeys.failed(),
       gameColors,
-      pcId: shortInstallId(String(config.get('installId') || '')) || null
+      pcId: shortInstallId(String(config.get('installId') || '')) || null,
+      update: updater.state()
     }
   }
+
+  // App updates (GitHub releases repo): own server, never touches BATRACE's pacing
+  const env = process.env
+  const updater = new Updater({
+    current: app.getVersion(),
+    appDir: dirname(process.execPath),
+    packaged: app.isPackaged,
+    platform: process.platform,
+    tempDirs: [tmpdir(), app.getPath('temp'), env.TEMP || '', env.TMP || ''],
+    programDirs: [env.ProgramFiles || '', env['ProgramFiles(x86)'] || '', env.ProgramW6432 || ''],
+    fetch: (url, init) => net.fetch(url, init),
+    autoCheck: () => config.get('updateCheck') !== false,
+    getSkip: () => config.get('updateSkip') ?? null,
+    setSkip: (v) => {
+      config.set({ updateSkip: v })
+      send('config:changed', config.all())
+    },
+    meta: { get: (k) => db.meta(k), set: (k, v) => db.setMeta(k, v) },
+    // A live match: started loading, not ended, and the game is still writing its log
+    inMatch: () => {
+      const cur = parser.snapshot().current
+      return !!cur && !cur.endTime && !watcher.isStale()
+    },
+    scoutBusy,
+    push: (st) => send('update:state', st),
+    openExternal: (url) => void shell.openExternal(url),
+    spawnHelper: (script, cwd, extra) =>
+      new Promise<void>((ok, bad) => {
+        const cmd = env.ComSpec || join(env.SystemRoot || 'C:\\Windows', 'System32', 'cmd.exe')
+        const child = spawn(cmd, ['/d', '/c', script], { cwd, env: { ...env, ...extra }, detached: true, windowsHide: true, stdio: 'ignore' })
+        child.once('error', bad)
+        child.once('spawn', () => {
+          child.unref()
+          ok()
+        })
+      }),
+    quit: () => app.quit(),
+    log: (level, msg, data) => log(level, 'update', msg, data),
+    boot: updateBoot
+  })
+  updater.start()
 
   watcher.start()
   // Global cheater list: first check a few seconds after start, then every 15 minutes
@@ -892,7 +945,8 @@ function startServices(): Services {
     favs,
     accountsState,
     accountsChanged: () => send('app:status', null),
-    scoutBusy
+    scoutBusy,
+    updater
   }
 }
 
@@ -920,6 +974,7 @@ app.on('before-quit', () => {
   services?.hotkeys.dispose()
   services?.overlay.destroy()
   services?.sync.stop()
+  services?.updater.stop()
   services?.watcher.stop()
   services?.db.close()
 })

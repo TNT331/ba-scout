@@ -96,6 +96,8 @@ const r2 = (x: number): number => Math.round(x * 100) / 100
 
 /** A remembered level is used for this long before the name search is asked again */
 const LEVEL_FRESH_MS = 3 * 24 * 3600 * 1000
+/** Live scouting refetches history page 1 when the cached copy is older than this (Q26) */
+const LIVE_HISTORY_MS = 10 * 60 * 1000
 
 /** /api/analysis/player → profile */
 export function toInfo(stbid: string, a: AnalysisPlayer): PlayerInfo | null {
@@ -204,7 +206,9 @@ export class PlayerService {
   }
 
   /** History list (no unit data) */
-  private async history(pid: string, opts: { force?: boolean; full?: boolean; forceFirst?: boolean } = {}): Promise<MatchEntry[]> {
+  private async history(pid: string, opts: { force?: boolean; full?: boolean; forceFirst?: boolean; live?: boolean } = {}): Promise<MatchEntry[]> {
+    // Live scouting: page 1 again if our copy is older than 10 min (then the cached path below picks it up)
+    if (opts.live && !opts.force) await this.client.refreshFirstPage(pid, LIVE_HISTORY_MS)
     const cached = !opts.force && (!opts.full || this.client.hasFullHistory(pid)) ? this.client.peekRecentHistory(pid) : null
     const list = cached || (await this.client.recentHistory(pid, { full: false, ...opts }))
     if (!list.length) logOnce('nohist:' + pid, 'WARN', 'data', `no match history for ${pid}`)
@@ -260,10 +264,11 @@ export class PlayerService {
   }
 
   /** First look, 1 request: their last 20 games give ELO, K/D, win rate, the squares and the skill score */
-  async loadQuick(card: PlayerCard, force?: boolean): Promise<PlayerCard> {
+  /** `live`: live scouting (lobby / match), refetches history page 1 if it's older than 10 min (Q26) */
+  async loadQuick(card: PlayerCard, force?: boolean, live = false): Promise<PlayerCard> {
     card.basicState = 'loading'
     try {
-      const hist = await this.history(card.id, { force })
+      const hist = await this.history(card.id, { force, live })
       const info = force ? null : this.client.peek<Record<string, unknown>>('info:' + card.id, 6 * 3600 * 1000)
       const career = info ? readCareer(info) : null
       if (career) card.careerState = 'done'

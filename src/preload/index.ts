@@ -53,7 +53,6 @@ const api = {
   toggleOverlay: (force?: boolean) => invoke('overlay:toggle', force),
   setOverlayInteractive: (on?: boolean) => invoke('overlay:interactive', on),
   overlayResize: (width: number, height: number) => invoke('overlay:resize', { width, height }),
-  overlayHover: (on: boolean) => invoke('overlay:hover', on),
   overlayOpenPlayer: (id: string, name?: string) => invoke('overlay:openPlayer', { id, name }),
   overlayResetPosition: () => invoke('overlay:resetPosition'),
   overlayPreview: () => invoke('overlay:preview'),

@@ -30,6 +30,7 @@ export function registerIpc(s: Services): void {
     if (before.secondChannel !== after.secondChannel) s.send('app:status', null)
     // Global list server changed (dev): check the new one now
     if (before.globalServer !== after.globalServer || before.devMode !== after.devMode) void s.global.refresh()
+    if (before.updateCheck !== after.updateCheck) s.updater.autoChanged()
     if (before.matchSyncEnabled !== after.matchSyncEnabled) {
       if (after.matchSyncEnabled) s.sync.start()
       else s.sync.stop()
@@ -46,7 +47,11 @@ export function registerIpc(s: Services): void {
   }
 
   on('config:get', () => s.config.all())
-  on('config:set', (patch) => setConfig(patch || {}))
+  on('config:set', (patch) => {
+    // updateSkip is main's own (set after an undone update, cleared by "Try again")
+    const { updateSkip: _skip, ...rest } = (patch || {}) as Partial<Settings>
+    return setConfig(rest)
+  })
   on('config:selectDir', async () => {
     const r = await dialog.showOpenDialog({ title: 'Select the Broken Arrow game folder', properties: ['openDirectory'] })
     if (r.canceled || !r.filePaths[0]) return null
@@ -74,6 +79,13 @@ export function registerIpc(s: Services): void {
   })
 
   on('app:status', () => s.status())
+  // Updater (state is also pushed as update:state)
+  on('update:check', () => s.updater.check(true))
+  on('update:download', (o) => s.updater.download({ force: !!(o && o.force) }))
+  on('update:cancel', () => s.updater.cancel())
+  on('update:restart', () => s.updater.restart())
+  on('update:dismiss', () => s.updater.dismiss())
+  on('update:openReleases', () => s.updater.openReleases())
   on('global:linked', (pid) => s.global.linkedOf(String(pid)))
   // Favourites: cards up to 30 days old are shown; Refresh reloads the stale ones
   const FAV_SHOW_MS = 30 * 24 * 3600e3
@@ -282,7 +294,6 @@ export function registerIpc(s: Services): void {
   on('match:state', () => s.query.current())
 
   on('overlay:state', () => s.overlay.state())
-  on('overlay:hover', (v) => s.overlay.hover(!!v))
   on('overlay:toggle', (force) => s.overlay.toggle(typeof force === 'boolean' ? force : undefined))
   on('overlay:interactive', (v) => s.overlay.setInteractive(typeof v === 'boolean' ? v : undefined))
   on('overlay:resize', (size) => s.overlay.resize(Number(size?.width) || 0, Number(size?.height) || 0))

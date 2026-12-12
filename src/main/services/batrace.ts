@@ -651,14 +651,12 @@ export class BatraceClient {
     safeSpacingMs: number
     error?: string
   }> {
+    // Never faster than 600 ms per channel (2x the normal pace, agreed limit)
     const RAMP: [spacingMs: number, count: number][] = [
       [1200, 10],
       [900, 10],
       [700, 10],
-      [550, 10],
-      [450, 15],
-      [350, 20],
-      [300, Infinity]
+      [600, Infinity]
     ]
     const MAX_REQUESTS = 250
     const MAX_MS = 2 * 60_000
@@ -988,13 +986,18 @@ export class BatraceClient {
   }
 
   /** A longer stretch of match history (no unit data, but map and end time), for picking relevant games */
-  playerHistory(stbid: string, limit = 100, offset = 0, force?: boolean): Promise<{ matches?: MatchEntry[] }> {
+  playerHistory(stbid: string, limit = 100, offset = 0, force?: boolean, ttl = 3600 * 1000): Promise<{ matches?: MatchEntry[] }> {
     return this.get(
       `/api/players/matches?stbid=${encodeURIComponent(stbid)}&limit=${limit}&offset=${offset}`,
       `pmh:${stbid}:${limit}:${offset}`,
-      3600 * 1000,
+      ttl,
       force
     )
+  }
+
+  /** Live scouting (Q26): page 1 of their history again if the cached copy is older than maxAgeMs (1 request at most) */
+  async refreshFirstPage(stbid: string, maxAgeMs: number): Promise<void> {
+    await this.playerHistory(stbid, 100, 0, false, maxAgeMs)
   }
 
   /** Their recent games, newest first */

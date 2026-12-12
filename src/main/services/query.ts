@@ -172,7 +172,7 @@ export class QueryService {
     // Each helper is one step of the progress label
     const quick = (group: PlayerCard[], side: 'enemy' | 'ally' | null): Promise<boolean> => {
       stepNo++
-      return step(1, group.filter((c) => c.basicState !== 'done'), (c) => this.players.loadQuick(c, opts.refresh), false, side)
+      return step(1, group.filter((c) => c.basicState !== 'done'), (c) => this.players.loadQuick(c, opts.refresh, true), false, side)
     }
     // Openings: latest 2 full games each → nation flag and opening styles (deployment)
     const openings = (group: PlayerCard[], side: 'enemy' | 'ally' | null): Promise<boolean> => {

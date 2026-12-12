@@ -115,10 +115,13 @@ export class OverlayController {
     const z = clamp(this.liveScale ?? (Number(this.config.get('overlayScale')) || 1), 0.6, 1.8)
     const w = Math.ceil(this.size.width * z)
     const h = Math.ceil(this.size.height * z)
+    const p = this.place(w, h)
+    // Already exactly there (same size, same spot): skip, each setBounds redraws a window over the game (F12)
+    const b = win.getBounds()
+    if (b.x === p.x && b.y === p.y && b.width === w && b.height === h) return
     // Size and position in one call: two calls could round a pixel off on scaled displays
     this.programmaticMove = true
     this.quietUntil = Date.now() + 250 // 'moved' can arrive after this returns
-    const p = this.place(w, h)
     win.setBounds({ x: p.x, y: p.y, width: w, height: h })
     this.programmaticMove = false
   }
@@ -213,13 +216,6 @@ export class OverlayController {
     const wc = this.webContents()
     if (wc) wc.setZoomFactor(this.liveScale)
     this.resize(this.size.width, this.size.height)
-  }
-
-  /** In click-through mode, let one control (the close button) take the mouse while hovered */
-  hover(on: boolean): void {
-    const win = this.win
-    if (!win || win.isDestroyed() || this.interactive) return
-    win.setIgnoreMouseEvents(!on)
   }
 
   /** Show a simulated full lobby the way a real match would look (click-through, not draggable) */
