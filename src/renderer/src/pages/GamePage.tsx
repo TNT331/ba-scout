@@ -122,7 +122,8 @@ function TeamTable({
       </div>
       <table className="tbl game-tbl">
         <colgroup>
-          <col style={{ width: 40 }} />
+          <col style={{ width: 52 }} />
+          <col style={{ width: 112 }} />
           <col />
           <col style={{ width: 64 }} />
           <col style={{ width: 104 }} />
@@ -136,6 +137,7 @@ function TeamTable({
         <thead>
           <tr>
             <th className="num" title={t('Place in this game, both teams (1 = MVP)')}>#</th>
+            <th>{t('Deck')}</th>
             <th>{t('Player')}</th>
             <th className="num" title={t('0 to 10 against the others in this game')}>{t('Score')}</th>
             <th className="num" title={t('ELO after this game, and the change')}>{t('ELO')}</th>
@@ -152,17 +154,17 @@ function TeamTable({
             <tr>
               <td className="num"><PlaceTag place={p.place} award={award.get(p.id)} /></td>
               <td>
+                <span className="game-deck">
+                  {p.side ? <Flag nation={nationOf(p.side)} title={p.side} /> : <span className="flag none" />}
+                  <SpecIcons ids={p.specIds || []} names={p.specs} />
+                </span>
+              </td>
+              <td>
                 <button type="button" className="linkish" onClick={() => go({ name: 'player', id: p.id, label: p.name })}>
                   {p.name}
                 </button>
                 {p.id === meId && <span className="tag you">{t('You')}</span>}
                 {p.inactive && <span className="tag afk" title={t('Disconnected or AFK')}>AFK</span>}
-                {(p.side || p.specs.length > 0) && (
-                  <span className="game-deck">
-                    {p.side && <Flag nation={nationOf(p.side)} title={p.side} />}
-                    <SpecIcons ids={p.specIds || []} names={p.specs} />
-                  </span>
-                )}
               </td>
               <td className="num">{p.inactive ? <span className="dim">—</span> : <Score v={p.score} />}</td>
               <td className="num">
