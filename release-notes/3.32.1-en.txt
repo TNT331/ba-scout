@@ -1,9 +1,23 @@
-New logo: crystal shards, sharper on the taskbar.
-Game page redesign: "Alpha wins" / "Bravo wins" banner in the winning team's colour (your own games: green if you won, red if you lost).
-Each team shows its average ELO, total destroyed and zones; places are square tags with MVP (best on the winning team) and SVP (best on the losing team).
-Decks show as the game's own badges and flags, lined up in their own column; new "Now" column with each player's current ELO.
-Live page: after a match, a "This game" column shows each player's score, MVP and SVP.
-"You" tag on every game you played in too, on player pages and in the drop-down.
-Map names now match the game (Baltiisk Peninsula, Riga Airport, ...).
-Flags use the game's textures and are bigger.
-Fixed: after switching Steam accounts, the name and bottom-left account didn't change; a new account is now confirmed by its first game and you're asked main or smurf.
+New logo: crystal shards in team blue, enemy red and sand. Sharper on the taskbar and in the sidebar.
+
+Game page (open any game from a player's recent games):
+- Top banner shows "Alpha wins" or "Bravo wins" with each team's average ELO under its name. The winner's colour glows in from the left.
+- Colours: in your own games green means you won and red means you lost. In anyone else's game Alpha is blue and Bravo is red.
+- Each team has a Victory badge with a crown or a Broken Arrow badge with a snapped arrow, plus its average ELO, total destroyed and zones.
+- Places are square tags. MVP = best player on the winning team, SVP = best on the losing team.
+- Decks show as the game's own specialization badges and flags, lined up in their own column. Hover for the names.
+- Player names use the same player colours as the live page.
+- New "Now" column: each player's current ELO next to the ELO from that game.
+- Unit lists removed from this page to keep it clean.
+
+Live page and overlay:
+- After a match, a "This game" column shows each player's game score with MVP and SVP. BA Scout waits for BATRACE to have the game and fills it in by itself.
+- Deck badges replace the deck names in the breakdown (live page and overlay) and in the units panel.
+- Flags use the game's own textures and are bigger in the main window. Overlay flags are unchanged.
+
+Everywhere:
+- "You" tag on every game you played in too (any of your accounts), on player pages and in the drop-down.
+- Map names now match the game (Baltiisk Peninsula, Riga Airport, Chkalovsk Airbase, ...).
+
+Fixed:
+- After switching Steam accounts, the name and the account bottom left didn't change and you weren't asked about the new account. BA Scout now keeps your last account until the new one plays its first game, then asks whether it's your main, a smurf or not yours. Works with 3 or more accounts.
