@@ -106,20 +106,22 @@ CREATE INDEX IF NOT EXISTS ix_links_pid ON account_links (pid);
 CREATE TABLE IF NOT EXISTS account_link_approvals (
   install TEXT NOT NULL,
   group_hash TEXT NOT NULL,
-  status TEXT NOT NULL,               -- 'approved' | 'rejected'
+  status TEXT NOT NULL,               -- 'approved' | 'rejected' (a revoked approval becomes 'rejected')
   pids TEXT,                          -- the account ids at decision time, for the audit log
   decided_by TEXT,
   decided_at INTEGER NOT NULL,
   PRIMARY KEY (install, group_hash)
 );
 
--- Calls to /v1/accounts per install in the last hour (rate limit; older rows are deleted)
-CREATE TABLE IF NOT EXISTS account_posts (
+-- Calls to /v1/accounts in the last hour, per install and per IP hash (rate limits; older rows are deleted)
+CREATE TABLE IF NOT EXISTS account_calls (
   install TEXT NOT NULL,
+  ip_hash TEXT NOT NULL,
   at INTEGER NOT NULL
 );
-CREATE INDEX IF NOT EXISTS ix_account_posts ON account_posts (install, at);
-CREATE INDEX IF NOT EXISTS ix_account_posts_at ON account_posts (at);
+CREATE INDEX IF NOT EXISTS ix_account_calls ON account_calls (install, at);
+CREATE INDEX IF NOT EXISTS ix_account_calls_ip ON account_calls (ip_hash, at);
+CREATE INDEX IF NOT EXISTS ix_account_calls_at ON account_calls (at);
 
 -- People the owner added to the admin panel. Each signs in with a personal key (only its hash is
 -- stored). Moderators can approve and reject reports; everything else is the owner's (ADMIN_KEY).

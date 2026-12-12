@@ -109,7 +109,7 @@
 const KEY_STORE = 'bascout-admin-key'
 let KEY = sessionStorage.getItem(KEY_STORE) || localStorage.getItem(KEY_STORE) || ''
 let TAB = 'pending'
-let DATA = { pending: [], history: [], marks: [], audit: [], blocks: [], trusted: [], members: [], links: [] }
+let DATA = { pending: [], history: [], marks: [], audit: [], blocks: [], trusted: [], members: [], links: [], linksApproved: [] }
 /** Who is signed in: { name, role: 'owner' | 'mod' } */
 let ME = null
 const isOwner = () => ME && ME.role === 'owner'
@@ -187,10 +187,10 @@ function renderGate(msg) {
 async function loadAll() {
   ME = await api('/v1/admin/me')
   const [p, hist] = await Promise.all([api('/v1/admin/reports?status=pending'), api('/v1/admin/reports?status=all')])
-  DATA = { pending: p.reports, history: hist.reports.filter((r) => r.status !== 'pending'), marks: [], audit: [], blocks: [], trusted: [], members: [], links: [] }
+  DATA = { pending: p.reports, history: hist.reports.filter((r) => r.status !== 'pending'), marks: [], audit: [], blocks: [], trusted: [], members: [], links: [], linksApproved: [] }
   if (isOwner()) {
     const [m, a, bl, tr, mem, lk] = await Promise.all([api('/v1/admin/marks'), api('/v1/admin/audit'), api('/v1/admin/blocks'), api('/v1/admin/trusted'), api('/v1/admin/members'), api('/v1/admin/links')])
-    Object.assign(DATA, { marks: m.marks, audit: a.audit, blocks: bl.blocks, trusted: tr.trusted, members: mem.members, links: lk.pending })
+    Object.assign(DATA, { marks: m.marks, audit: a.audit, blocks: bl.blocks, trusted: tr.trusted, members: mem.members, links: lk.pending, linksApproved: lk.approved })
   } else if (!['pending', 'history'].includes(TAB)) TAB = 'pending'
   render()
 }
@@ -441,7 +441,7 @@ function viewHistory() {
 }
 
 // ---------- Audit ----------
-const ACTION_TEXT = { 'add-member': 'Added to the panel', 'remove-member': 'Removed from the panel', 'approve-mark': 'Approved: cheater', 'approve-unmark': 'Unmarked', reject: 'Rejected report', 'reject-all': 'Cleared Suspected (rejected all)', block: 'Blocked reporter', unblock: 'Unblocked reporter', trust: 'Verified reporter', untrust: 'Removed verified reporter', 'approve-links': 'Approved: public linked accounts', 'reject-links': 'Rejected: public linked accounts', 'add-mark': 'Added by hand', 'edit-mark': 'Edited', 'remove-mark': 'Removed' }
+const ACTION_TEXT = { 'add-member': 'Added to the panel', 'remove-member': 'Removed from the panel', 'approve-mark': 'Approved: cheater', 'approve-unmark': 'Unmarked', reject: 'Rejected report', 'reject-all': 'Cleared Suspected (rejected all)', block: 'Blocked reporter', unblock: 'Unblocked reporter', trust: 'Verified reporter', untrust: 'Removed verified reporter', 'approve-links': 'Approved: public linked accounts', 'reject-links': 'Rejected: public linked accounts', 'revoke-links': 'Revoked: public linked accounts', 'add-mark': 'Added by hand', 'edit-mark': 'Edited', 'remove-mark': 'Removed' }
 function viewAudit() {
   if (!DATA.audit.length) return h('div', { class: 'empty' }, 'Nothing yet.')
   return h('table', {},
@@ -457,7 +457,6 @@ function viewAudit() {
 // ---------- Linked accounts (owner only) ----------
 function viewLinks() {
   const intro = h('p', { class: 'small' }, 'Players who chose to show their accounts (main / smurf) to other BA Scout users. A group shows in the global list only after you approve it. If they change the accounts or roles, it comes back here. Private links never show up here.')
-  if (!DATA.links.length) return h('div', {}, intro, h('div', { class: 'empty' }, 'No public linked accounts waiting.'))
   const decideBtn = (g, action, label, cls) => {
     const b = h('button', { class: 'btn' + (cls ? ' ' + cls : '') }, label)
     b.addEventListener('click', async () => {
@@ -470,17 +469,45 @@ function viewLinks() {
     })
     return b
   }
+  /** Two clicks, like Remove member: hide an approved group again */
+  const revokeBtn = (g) => {
+    let armed = false
+    const b = h('button', { class: 'btn' }, 'Revoke')
+    b.addEventListener('click', async () => {
+      if (!armed) { armed = true; b.textContent = 'Click again to revoke'; setTimeout(() => { armed = false; b.textContent = 'Revoke' }, 4000); return }
+      b.disabled = true
+      try {
+        await api('/v1/admin/links/revoke', { method: 'POST', body: JSON.stringify({ install: g.install, hash: g.hash }) })
+        toast('Revoked: hidden again')
+        await loadAll()
+      } catch (e) { toast(e.message, true); b.disabled = false }
+    })
+    return b
+  }
+  const accountsCell = (g) => h('td', {}, g.accounts.map((a) => h('div', {},
+    h('b', {}, a.name || 'Unknown name'), ' ',
+    h('span', { class: 'tag ' + (a.role === 'main' ? 'approved' : 'pending') }, a.role === 'main' ? 'Main' : a.role === 'smurf' ? 'Smurf' : 'No role'), ' ',
+    h('span', { class: 'pid' }, a.pid), ' ', batrace(a.pid))))
+  const installCell = (g) => h('td', { class: 'pid', title: 'First 8 characters of the BA Scout install id' }, g.install.slice(0, 8))
   return h('div', {}, intro,
-    h('table', {},
-      h('thead', {}, h('tr', {}, h('th', {}, 'Accounts'), h('th', {}, 'Install'), h('th', {}, 'Sent'), h('th', {}))),
-      h('tbody', {}, DATA.links.map((g) => h('tr', {},
-        h('td', {}, g.accounts.map((a) => h('div', {},
-          h('b', {}, a.name || 'Unknown name'), ' ',
-          h('span', { class: 'tag ' + (a.role === 'main' ? 'approved' : 'pending') }, a.role === 'main' ? 'Main' : a.role === 'smurf' ? 'Smurf' : 'No role'), ' ',
-          h('span', { class: 'pid' }, a.pid), ' ', batrace(a.pid)))),
-        h('td', { class: 'pid', title: 'First 8 characters of the BA Scout install id' }, g.install.slice(0, 8)),
-        h('td', { class: 'small', title: day(g.since) }, ago(g.since)),
-        h('td', {}, decideBtn(g, 'approve', 'Approve', 'red'), ' ', decideBtn(g, 'reject', 'Reject')))))))
+    h('h3', {}, 'Waiting for you'),
+    DATA.links.length
+      ? h('table', {},
+        h('thead', {}, h('tr', {}, h('th', {}, 'Accounts'), h('th', {}, 'Install'), h('th', {}, 'Sent'), h('th', {}))),
+        h('tbody', {}, DATA.links.map((g) => h('tr', {},
+          accountsCell(g), installCell(g),
+          h('td', { class: 'small', title: day(g.since) }, ago(g.since)),
+          h('td', {}, decideBtn(g, 'approve', 'Approve', 'red'), ' ', decideBtn(g, 'reject', 'Reject'))))))
+      : h('div', { class: 'empty' }, 'No public linked accounts waiting.'),
+    h('h3', {}, 'Shown to everyone'),
+    DATA.linksApproved.length
+      ? h('table', {},
+        h('thead', {}, h('tr', {}, h('th', {}, 'Accounts'), h('th', {}, 'Install'), h('th', {}, 'Approved'), h('th', {}))),
+        h('tbody', {}, DATA.linksApproved.map((g) => h('tr', {},
+          accountsCell(g), installCell(g),
+          h('td', { class: 'small', title: day(g.approvedAt) }, ago(g.approvedAt), g.approvedBy ? ' by ' + g.approvedBy : ''),
+          h('td', {}, revokeBtn(g))))))
+      : h('div', { class: 'empty' }, 'No approved groups are shown right now.'))
 }
 
 // ---------- Members (owner only) ----------

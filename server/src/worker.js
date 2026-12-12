@@ -7,7 +7,7 @@ const adminName = (env) => clip(env.ADMIN_NAME, 64) || CONTACT
 const names = (v) => [...new Set(String(v || '').split('\u0001').map((x) => x.trim()).filter(Boolean))]
 /** Distinct installs that must report an account before it shows as Suspected (env SUSPECT_MIN_REPORTERS) */
 const minReporters = (env) => Math.max(1, Number(env.SUSPECT_MIN_REPORTERS) || 1)
-const LIMITS = { perInstallHour: 8, perIpHour: 20, accountsPerInstallHour: 20, pendingTotal: 3000, reason: 1000, describe: 300, note: 500, name: 64, url: 500, when: 100 }
+const LIMITS = { perInstallHour: 8, perIpHour: 20, accountsPerInstallHour: 20, accountsPerIpHour: 60, pendingTotal: 3000, reason: 1000, describe: 300, note: 500, name: 64, url: 500, when: 100 }
 const isReplay = (v) => /^[A-Za-z0-9_-]{3,64}$/.test(v)
 
 /** Is this reporter verified? By BA Scout install (PC) only: the player id the app sends isn't proof */
@@ -67,6 +67,9 @@ async function adminOf(req, env) {
   if (!row.last_used || now() - row.last_used > 5 * 60e3) await env.DB.prepare('UPDATE admins SET last_used = ? WHERE id = ?').bind(now(), row.id).run()
   return { id: row.id, name: row.name, role: row.role === 'owner' ? 'owner' : 'mod' }
 }
+
+/** Salted hash of the caller's IP, only for rate limits and blocks */
+const ipHashOf = (req, env) => sha256((env.IP_SALT || env.ADMIN_KEY || 'salt') + '|' + (req.headers.get('cf-connecting-ip') || ''))
 
 async function bumpVersion(env) {
   await env.DB.prepare("UPDATE meta SET v = CAST(CAST(v AS INTEGER) + 1 AS TEXT) WHERE k = 'list_version'").run()
@@ -156,7 +159,7 @@ async function postReport(req, env) {
   if (!isReplay(replay)) return fail(400, 'That replay ID looks wrong: letters and numbers only.')
   if (type === 'mark' && !when) return fail(400, 'Add when in the match it happened (for example 12:40).')
 
-  const ipHash = await sha256((env.IP_SALT || env.ADMIN_KEY || 'salt') + '|' + (req.headers.get('cf-connecting-ip') || ''))
+  const ipHash = await ipHashOf(req, env)
   const reporterPid = isPid(String(b.reporter?.pid ?? '')) ? String(b.reporter.pid) : null
   const blocked = await env.DB.prepare('SELECT id FROM blocks WHERE install = ? OR ip_hash = ? OR (reporter_pid IS NOT NULL AND reporter_pid = ?) LIMIT 1')
     .bind(install, ipHash, reporterPid ?? '')
@@ -221,8 +224,12 @@ async function postAccounts(req, env) {
   if (!/^[A-Za-z0-9-]{8,64}$/.test(install)) return fail(400, 'Missing install id.')
   const t = now()
   const hourAgo = t - 3600e3
-  const recent = await env.DB.prepare('SELECT COUNT(*) AS n FROM account_posts WHERE install = ? AND at > ?').bind(install, hourAgo).first()
-  if (recent.n >= LIMITS.accountsPerInstallHour) return fail(429, 'Too many account updates in the last hour. Try again later.')
+  const ipHash = await ipHashOf(req, env)
+  const [byInstall, byIp] = await Promise.all([
+    env.DB.prepare('SELECT COUNT(*) AS n FROM account_calls WHERE install = ? AND at > ?').bind(install, hourAgo).first(),
+    env.DB.prepare('SELECT COUNT(*) AS n FROM account_calls WHERE ip_hash = ? AND at > ?').bind(ipHash, hourAgo).first()
+  ])
+  if (byInstall.n >= LIMITS.accountsPerInstallHour || byIp.n >= LIMITS.accountsPerIpHour) return fail(429, 'Too many account updates in the last hour. Try again later.')
   const list = (Array.isArray(b.accounts) ? b.accounts : [])
     .filter((a) => isPid(String(a?.pid ?? '')))
     .slice(0, MAX_ACCOUNTS)
@@ -233,8 +240,8 @@ async function postAccounts(req, env) {
     env.DB.prepare('SELECT group_hash, status FROM account_link_approvals WHERE install = ?').bind(install).all()
   ])
   await env.DB.batch([
-    env.DB.prepare('DELETE FROM account_posts WHERE at <= ?').bind(hourAgo),
-    env.DB.prepare('INSERT INTO account_posts (install, at) VALUES (?, ?)').bind(install, t),
+    env.DB.prepare('DELETE FROM account_calls WHERE at <= ?').bind(hourAgo),
+    env.DB.prepare('INSERT INTO account_calls (install, ip_hash, at) VALUES (?, ?, ?)').bind(install, ipHash, t),
     env.DB.prepare('DELETE FROM account_links WHERE install = ?').bind(install),
     ...list.map((a) =>
       env.DB.prepare('INSERT INTO account_links (install, pid, name, role, public, updated_at) VALUES (?, ?, ?, ?, ?, ?)').bind(install, a.pid, a.name || null, a.role, pub, t)
@@ -495,18 +502,42 @@ async function adminAudit(env) {
 
 // public linked-account groups (owner only)
 
-/** Public groups the owner hasn't decided on yet, oldest first */
+/** Public groups the owner hasn't decided on yet (oldest first), and the approved ones shown now (newest first) */
 async function adminLinks(env) {
   const [links, decided] = await Promise.all([
     env.DB.prepare('SELECT install, pid, name, role, updated_at FROM account_links WHERE public = 1 ORDER BY install, role, pid').all(),
-    env.DB.prepare('SELECT install, group_hash FROM account_link_approvals').all()
+    env.DB.prepare('SELECT install, group_hash, status, decided_by, decided_at FROM account_link_approvals').all()
   ])
-  const done = new Set(decided.results.map((r) => r.install + '|' + r.group_hash))
-  const pending = (await publicGroups(links.results))
-    .filter((g) => !done.has(g.install + '|' + g.hash))
-    .map((g) => ({ install: g.install, hash: g.hash, since: Math.max(...g.accounts.map((a) => a.at || 0)), accounts: g.accounts.map(({ pid, name, role }) => ({ pid, name, role })) }))
-    .sort((a, b) => a.since - b.since)
-  return json({ pending })
+  const done = new Map(decided.results.map((r) => [r.install + '|' + r.group_hash, r]))
+  const groups = (await publicGroups(links.results)).map((g) => ({
+    install: g.install,
+    hash: g.hash,
+    since: Math.max(...g.accounts.map((a) => a.at || 0)),
+    accounts: g.accounts.map(({ pid, name, role }) => ({ pid, name, role })),
+    decision: done.get(g.install + '|' + g.hash) || null
+  }))
+  const pending = groups.filter((g) => !g.decision).map(({ decision, ...g }) => g).sort((a, b) => a.since - b.since)
+  const approved = groups
+    .filter((g) => g.decision?.status === 'approved')
+    .map(({ decision, ...g }) => ({ ...g, approvedBy: decision.decided_by || null, approvedAt: decision.decided_at }))
+    .sort((a, b) => b.approvedAt - a.approvedAt)
+  return json({ pending, approved })
+}
+
+/** Take back an approval: the group is hidden again (stays 'rejected' until the player changes it) */
+async function revokeLinks(req, env, who) {
+  const b = await readBody(req)
+  const install = clip(b.install, 64)
+  const hash = clip(b.hash, 64)
+  const r = await env.DB.prepare("SELECT pids FROM account_link_approvals WHERE install = ? AND group_hash = ? AND status = 'approved'").bind(install, hash).first()
+  if (!r) return fail(404, "That group isn't approved (any more). Refresh.")
+  await env.DB.prepare("UPDATE account_link_approvals SET status = 'rejected', decided_by = ?, decided_at = ? WHERE install = ? AND group_hash = ?").bind(who.name, now(), install, hash).run()
+  await bumpVersion(env)
+  const rows = (await env.DB.prepare('SELECT install, pid, name, role, updated_at FROM account_links WHERE install = ? AND public = 1').bind(install).all()).results
+  const [g] = await publicGroups(rows)
+  const names = g && g.hash === hash ? g.accounts.map((a) => (a.name || a.pid) + (a.role ? ' (' + a.role + ')' : '')).join(', ') : r.pids
+  await audit(env, who, 'revoke-links', null, { name: names, install: install.slice(0, 8) })
+  return json({ ok: true, status: 'rejected' })
 }
 
 /** Approve or reject one install's public group, exactly as the owner saw it (install + hash) */
@@ -610,6 +641,7 @@ export default {
         if (m === 'GET' && p === '/v1/admin/members') return await adminMembers(env)
         if (m === 'GET' && p === '/v1/admin/links') return await adminLinks(env)
         if (m === 'POST' && (mm = /^\/v1\/admin\/links\/(approve|reject)$/.exec(p))) return await decideLinks(mm[1], req, env, who)
+        if (m === 'POST' && p === '/v1/admin/links/revoke') return await revokeLinks(req, env, who)
         if (m === 'POST' && p === '/v1/admin/members') return await addMember(req, env, who)
         if (m === 'DELETE' && (mm = /^\/v1\/admin\/members\/(\d+)$/.exec(p))) return await removeMember(Number(mm[1]), env, who)
       }
