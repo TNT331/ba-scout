@@ -1,7 +1,7 @@
 // Player cards: profile (/api/analysis/player) + skill score (/api/players/matches) + "met before"
 import { computeDragon3, setKdPolicy, type DragonScore } from '@shared/dragon'
 import type { GlobalStatus, PlayerCard, PlayerInfo } from '@shared/ipc'
-import { basicStats, makeDots, readCareer, readGame, type CareerInfo } from '@shared/stats/basic'
+import { basicStats, makeDots, readCareer, readGame, type CareerInfo, type GameRow } from '@shared/stats/basic'
 import type { MatchEntry } from '@shared/types/batrace'
 import { nationOf, readMatch, unknownUnitIds } from '@shared/units/recent'
 import { log, logOnce } from '../logger'
@@ -366,6 +366,40 @@ export class PlayerService {
     }
   }
 
+  /**
+   * Profile page: all their games (up to 100) and every full game the skill score uses, so skill is
+   * exact, not estimated. `gate` waits while live scouting runs; onProgress after each game.
+   */
+  async sharpen(card: PlayerCard, opts: { gate?: () => Promise<void>; onProgress?: (done: number, total: number) => void } = {}): Promise<PlayerCard> {
+    await opts.gate?.()
+    const hist = await this.client.deepHistory(card.id)
+    const kdMin = this.kdMinMinutes()
+    const fids = hist
+      .map((e) => readGame(e, card.id, kdMin))
+      .filter((g): g is GameRow => !!g && !!g.fid && g.rated && !g.early)
+      .sort((a, b) => (b.at || 0) - (a.at || 0))
+      .slice(0, 30)
+      .map((g) => String(g.fid))
+    const have = storedRaw(this.db, fids)
+    const missing = fids.filter((f) => !have[f])
+    let done = fids.length - missing.length
+    opts.onProgress?.(done, fids.length)
+    for (const fid of missing) {
+      await opts.gate?.()
+      try {
+        await this.client.matchById(fid)
+      } catch (e) {
+        log('WARN', 'data', `full game ${fid} failed for ${card.id}`, String((e as Error)?.message || e))
+      }
+      opts.onProgress?.(++done, fids.length)
+    }
+    const info = this.client.peek<Record<string, unknown>>('info:' + card.id, 6 * 3600 * 1000)
+    this.computeBasic(card, hist, info ? readCareer(info) : null)
+    this.recomputeSkill(card, hist)
+    this.saveCard(card, null)
+    return card
+  }
+
   /** Stage 2: recent form */
   /** Re-score skill after more full games were saved (e.g. by the units lookup) */
   async rescore(card: PlayerCard): Promise<void> {
@@ -401,7 +435,7 @@ export class PlayerService {
     const r = computeDragon3({
       stbid: card.id,
       matches: hist,
-      full: storedRaw(this.db, hist.slice(0, 40).map((m) => String(m.matchId ?? ''))),
+      full: storedRaw(this.db, hist.slice(0, 100).map((m) => String(m.matchId ?? ''))),
       categoryPreferences: analysis?.categoryPreferences,
       highlightUnits: analysis?.highlightUnits
     })

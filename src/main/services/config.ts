@@ -48,7 +48,7 @@ export const DEFAULTS: Settings = {
   setupDone: false,
   launchWithGame: false,
   windowBounds: { width: 1320, height: 860 },
-  settingsVersion: 6
+  settingsVersion: 7
 }
 
 /** The plain blue / red of 3.14, before names were shifted away from the warning red */
@@ -97,8 +97,10 @@ export class Config {
       if (before < 5 && JSON.stringify(this.data.playerColors) === OLD_DEFAULT_COLORS) this.data.playerColors = structuredClone(DEFAULTS.playerColors)
       // 3.15: default names coral / light blue, so they don't look like warnings
       if (before < 6 && JSON.stringify(this.data.playerColors) === BLUE_RED_314) this.data.playerColors = structuredClone(DEFAULTS.playerColors)
-      if (before < 6) {
-        this.data.settingsVersion = 6
+      // 3.31: minimum game length back to 20 min for everyone (skill and K/D comparable across players)
+      if (before < 7) this.data.kdMinMinutes = 20
+      if (before < 7) {
+        this.data.settingsVersion = 7
         this.save()
       }
     } catch {

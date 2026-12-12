@@ -3353,3 +3353,10 @@ button.prow:hover {
   color: var(--enemy);
   font-weight: 600;
 }
+
+/* Skill still sharpening (full games downloading): dashed outline, no animation */
+.skill.sharpening {
+  outline: 1px dashed currentColor;
+  outline-offset: 2px;
+  opacity: 0.85;
+}

@@ -3,7 +3,7 @@ import { buildGame } from '@shared/stats/game'
 import { app, dialog, ipcMain, screen, shell } from 'electron'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
-import type { IpcMap, Settings, FavPlayer } from '@shared/ipc'
+import type { IpcMap, Settings, FavPlayer, PlayerCard } from '@shared/ipc'
 import { detectLogDir, resolveGameDir } from './services/config'
 import type { Services } from './index'
 import { saveDiagnostics } from './diagnostics'
@@ -224,6 +224,35 @@ export function registerIpc(s: Services): void {
     return s.players.fullCard(id, { name: known, refresh })
   })
   on('player:met', (pid) => s.tracker.met(String(pid)))
+  // One sharpen per player at a time (opening the page twice doesn't download twice)
+  const sharpening = new Map<string, Promise<PlayerCard | { error: string }>>()
+  on('player:sharpen', (pid) => {
+    const id = String(pid)
+    const running = sharpening.get(id)
+    if (running) return running
+    const run = (async (): Promise<PlayerCard | { error: string }> => {
+      try {
+        const card = s.players.cached(id, 24 * 3600e3) || (await s.players.fullCard(id))
+        const gate = async (): Promise<void> => {
+          while (s.scoutBusy()) await new Promise((r) => setTimeout(r, 1000))
+        }
+        return await s.players.sharpen(card, { gate, onProgress: (done, total) => s.send('player:sharpen', { pid: id, done, total }) })
+      } catch (e) {
+        return { error: String((e as Error)?.message || e) }
+      } finally {
+        sharpening.delete(id)
+      }
+    })()
+    sharpening.set(id, run)
+    return run
+  })
+  on('player:rescore', async (pid) => {
+    const card = s.players.cached(String(pid), 24 * 3600e3)
+    if (!card?.skill) return null
+    await s.players.rescore(card)
+    s.players.saveCard(card, null)
+    return card
+  })
   on('player:units', async ({ id, fetch, allNations }) => {
     try {
       return await s.loadUnits(String(id), !!fetch, 30, !!allNations)
