@@ -11,7 +11,7 @@
     "deploy": "wrangler deploy",
     "backup": "wrangler d1 export ba-scout-global --remote --output=backup.sql",
     "logs": "wrangler tail",
-    "db:update": "wrangler d1 execute ba-scout-global --remote --file=migrate-3.28.sql"
+    "db:update": "wrangler d1 execute ba-scout-global --remote --file=schema.sql"
   },
   "devDependencies": {
     "wrangler": "^3.90.0"

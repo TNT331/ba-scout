@@ -109,3 +109,9 @@ CREATE TABLE IF NOT EXISTS admins (
   last_used INTEGER,
   revoked_at INTEGER
 );
+
+-- Trust is per PC (install): pending reports that were public only through a verified player ID sent
+-- from another PC go back to hidden until reviewed. Safe to run on every update.
+UPDATE reports SET trusted = 0
+WHERE status = 'pending' AND trusted = 1
+  AND (install IS NULL OR install NOT IN (SELECT install FROM trusted WHERE install IS NOT NULL));
