@@ -17,7 +17,7 @@ function barBounds(d: Electron.Display): Electron.Rectangle {
   const H = d.bounds.height
   // Free middle: from 0.52 H on the left to 0.52 H from the right (same both sides, so the bar stays centred)
   const width = Math.round(Math.max(H * 0.3, Math.min(H * 0.76, W - H * 1.04)))
-  const height = Math.round(width * 0.15)
+  const height = Math.round(width * 0.14)
   return { x: Math.round(d.bounds.x + (W - width) / 2), y: d.bounds.y, width, height }
 }
 

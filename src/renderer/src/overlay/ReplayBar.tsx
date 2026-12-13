@@ -1,15 +1,20 @@
-// Replay scoreboard over the game (test). Alpha on the left, Bravo on the right, score in the middle.
-// Drawn on a 1000 x 150 box that scales to the window (the window's size follows the screen height).
-import { useEffect, useState } from 'react'
+// Replay scoreboard over the game (test). Score in the middle; Zones and Destroyed bars grow out from the centre.
+// Drawn on a 1000 x 140 box that scales to the window (the window's size follows the screen height).
+import { useEffect, useMemo, useState } from 'react'
 import type { ReplayView } from '@shared/replay/model'
-import { KILL_STEP, phaseOf, scoreAt } from '@shared/replay/model'
+import { KILL_STEP, PHASE_SEC, phaseOf, replayAt, scoreAt } from '@shared/replay/model'
 import { ZONE_STEP } from '@shared/replay/stream'
 import { setLang, t } from '../lib/i18n'
+import flagUs from '../assets/game/flag-us.png'
+import flagRu from '../assets/game/flag-ru.png'
 
 type Clock = { t: number; exact: boolean; speed: number }
 
 const BLUE = '#4c8dff'
 const RED = '#ff5a5a'
+const COLOR = [BLUE, RED]
+/** Bar length for 3 steps, each side */
+const BAR = 320
 
 const mmss = (s: number): string => {
   const v = Math.max(0, Math.floor(s))
@@ -18,26 +23,21 @@ const mmss = (s: number): string => {
   const sec = String(v % 60).padStart(2, '0')
   return h ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${String(m).padStart(2, '0')}:${sec}`
 }
+const k = (v: number): string => (v >= 1000 ? (v / 1000).toFixed(1) + 'k' : String(Math.round(v)))
 
-/** Three steps of one row; fill 0..3 (2.5 = two full, the third half). Mirrored for Bravo. */
-function Steps(props: { x: number; y: number; fill: number; worth: number; color: string; flip: boolean }): React.JSX.Element {
-  const { x, y, fill, worth, color, flip } = props
-  const w = 66
-  const gap = 4
+/** One side of a row: grows from the centre outward; ticks mark the 3 steps */
+function Half(props: { team: 0 | 1; y: number; share: number }): React.JSX.Element {
+  const { team, y, share } = props
+  const x0 = team === 0 ? 460 - BAR : 540
+  const len = BAR * Math.max(0, Math.min(1, share))
+  const fillX = team === 0 ? 460 - len : 540
   return (
     <g>
-      {[0, 1, 2].map((i) => {
-        const sx = flip ? x - (i + 1) * w - i * gap : x + i * (w + gap)
-        const f = Math.max(0, Math.min(1, fill - i))
-        return (
-          <g key={i}>
-            <rect x={sx} y={y} width={w} height={26} rx={2} fill="#0b0f15" stroke="#2c3442" strokeWidth={1} />
-            {f > 0 && <rect x={flip ? sx + w * (1 - f) : sx} y={y} width={w * f} height={26} rx={2} fill={color} opacity={f >= 1 ? 0.95 : 0.55} />}
-            <text x={sx + w / 2} y={y + 18} textAnchor="middle" fontSize={14} fontWeight={700} fill={f >= 1 ? '#fff' : '#8d97a8'}>
-              +{worth || 1}
-            </text>
-          </g>
-        )
+      <rect x={x0} y={y} width={BAR} height={10} fill="#141b26" />
+      {len > 0 && <rect x={fillX} y={y} width={len} height={10} fill={`url(#rb${team})`} />}
+      {[1, 2].map((i) => {
+        const x = team === 0 ? 460 - (BAR * i) / 3 : 540 + (BAR * i) / 3
+        return <line key={i} x1={x} y1={y} x2={x} y2={y + 10} stroke="#0e1420" strokeWidth={2} />
       })}
     </g>
   )
@@ -61,85 +61,134 @@ export default function ReplayBar(): React.JSX.Element | null {
     }
   }, [])
 
+  const now = view && clock ? Math.min(view.length, clock.c.t + ((performance.now() - clock.at) / 1000) * clock.c.speed) : 0
+  const sec = Math.floor(now)
+  // Units alive and their value, per team (worked out once a second)
+  const units = useMemo(() => {
+    const out = [
+      { alive: 0, value: 0 },
+      { alive: 0, value: 0 }
+    ]
+    if (!view) return out
+    const at = replayAt(view, sec)
+    for (const p of view.players) {
+      const a = at.get(p.id)
+      if (!a) continue
+      out[p.team].alive += a.alive
+      out[p.team].value += a.aliveValue
+    }
+    return out
+  }, [view, sec])
+  const flags = useMemo(() => {
+    const of = (team: 0 | 1): string | null => {
+      const c = view?.players.find((p) => p.team === team && p.country)?.country
+      return c === 'US' ? flagUs : c === 'RU' ? flagRu : null
+    }
+    return [of(0), of(1)]
+  }, [view])
+
   if (!view) return null
-  const now = clock ? Math.min(view.length, clock.c.t + ((performance.now() - clock.at) / 1000) * clock.c.speed) : 0
   const s = scoreAt(view, now)
   const phase = phaseOf(view, now)
   const over = now >= view.length - 1
-  const worth = s.worth || 1
-  // Zone bars: 200 per step; destruction: 1,000 more than the other team per step
-  const zoneFill = (v: number | undefined): number => (v == null ? 0 : v / ZONE_STEP)
-  const diff = s.destroyed[0] - s.destroyed[1]
-  const killFill: [number, number] = [Math.max(0, diff) / KILL_STEP, Math.max(0, -diff) / KILL_STEP]
+  // Time left in this phase (or in deployment)
+  const phaseEnd = phase == null ? view.deployment : view.deployment + (phase + 1) * PHASE_SEC
+  const phaseStart = phase == null ? 0 : phaseEnd - PHASE_SEC
+  const left = Math.max(0, Math.min(phaseEnd, view.length) - now)
+  const done = Math.max(0, Math.min(1, (now - phaseStart) / (phaseEnd - phaseStart || 1)))
   const status = over
     ? t('Final')
-    : phase == null
-      ? t('Deployment')
-      : t(`Phase ${phase + 1}`)
-  const k = (v: number): string => (v >= 1000 ? (v / 1000).toFixed(1) + 'k' : String(Math.round(v)))
+    : phase == null && now < view.deployment
+      ? `${t('Deployment')} · ${mmss(left)} ${t('left')}`
+      : `${t(`Phase ${(phase ?? 0) + 1}`)} · ${mmss(left)} ${t('left')}`
+  const diff = s.destroyed[0] - s.destroyed[1]
+  const zone = (team: 0 | 1): number => (s.zones?.[team] ?? 0) / (ZONE_STEP * 3)
+  const kill = (team: 0 | 1): number => Math.max(0, team === 0 ? diff : -diff) / (KILL_STEP * 3)
 
   const side = (team: 0 | 1): React.JSX.Element => {
     const flip = team === 1
-    const color = team === 0 ? BLUE : RED
-    const edge = flip ? 988 : 12
-    const anchor = flip ? 'end' : 'start'
-    const stepsX = flip ? 912 : 88
-    const boxX = flip ? 618 : 312
+    const c = COLOR[team]
+    const name = team === 0 ? 'ALPHA' : 'BRAVO'
+    const pend = s.pending[team]
+    const lead = team === 0 ? diff : -diff
     return (
       <g>
-        <text x={edge} y={28} textAnchor={anchor} fontSize={16} fontWeight={800} letterSpacing={1} fill={color}>
-          {team === 0 ? 'ALPHA' : 'BRAVO'}
+        {flags[team] && <image href={flags[team] as string} x={flip ? 604 : 352} y={14} width={44} height={28} />}
+        <text x={flip ? 660 : 340} y={34} textAnchor={flip ? 'start' : 'end'} fontSize={18} fontWeight={800} letterSpacing={1.5} fill={c}>
+          {name}
         </text>
-        <text x={flip ? 912 : 88} y={28} textAnchor={anchor} fontSize={12} fill="#8d97a8">
-          {t('Destroyed')} {k(s.destroyed[team])}
+        {/* Points this phase gives if it ended now (fixed width, so nothing moves) */}
+        <rect x={flip ? 872 : 40} y={62} width={88} height={30} rx={15} fill={pend ? c : 'none'} fillOpacity={pend ? 0.18 : 0} stroke={pend ? c : '#3a4352'} />
+        <text x={flip ? 916 : 84} y={83} textAnchor="middle" fontSize={17} fontWeight={800} fill={pend ? '#eef3ff' : '#5d6675'}>
+          +{pend}
         </text>
-        <text x={edge} y={60} textAnchor={anchor} fontSize={12} fontWeight={600} fill="#aab3c2">
-          {t('Zones')}
+        <text x={flip ? 860 : 140} y={81} textAnchor={flip ? 'end' : 'start'} fontSize={12} fill="#8d97a8">
+          {flip
+            ? `${units[1].alive} ${t('units')} · ${k(units[1].value)} ${t('on map')}`
+            : `${t('on map')} ${k(units[0].value)} · ${units[0].alive} ${t('units')}`}
         </text>
-        <text x={edge} y={96} textAnchor={anchor} fontSize={12} fontWeight={600} fill="#aab3c2">
-          {t('Kills')}
-        </text>
-        <Steps x={stepsX} y={42} fill={zoneFill(s.zones?.[team])} worth={worth} color={color} flip={flip} />
-        <Steps x={stepsX} y={78} fill={killFill[team]} worth={worth} color={color} flip={flip} />
-        {/* Points this phase gives so far (fixed width, so nothing moves when it changes) */}
-        <rect x={boxX} y={42} width={70} height={62} rx={3} fill="#0b0f15" stroke={color} strokeOpacity={0.5} />
-        <text x={boxX + 35} y={84} textAnchor="middle" fontSize={26} fontWeight={800} fill={s.pending[team] ? color : '#5d6675'}>
-          +{s.pending[team]}
-        </text>
+        <Half team={team} y={105} share={zone(team)} />
+        <Half team={team} y={125} share={kill(team)} />
+        <g fontSize={11} textAnchor={flip ? 'start' : 'end'}>
+          <text x={flip ? 868 : 132} y={115} fill={s.zones?.[team] ? '#cfd6e2' : '#5d6675'}>
+            {Math.round(s.zones?.[team] ?? 0)}
+          </text>
+          <text x={flip ? 868 : 132} y={135} fill={lead > 0 ? '#cfd6e2' : '#5d6675'}>
+            {lead > 0 ? '+' + k(lead) : '—'}
+          </text>
+        </g>
       </g>
     )
   }
 
   return (
-    <svg className="rb" viewBox="0 0 1000 150" preserveAspectRatio="xMidYMin meet" width="100%" height="100%">
+    <svg className="rb" viewBox="0 0 1000 140" preserveAspectRatio="xMidYMin meet" width="100%" height="100%">
       <defs>
-        <linearGradient id="rbEdge" x1="0" x2="1">
+        <linearGradient id="rbBg" x1="0" x2="1">
+          <stop offset="0" stopColor="#0e1420" stopOpacity={0.2} />
+          <stop offset="0.35" stopColor="#0e1420" stopOpacity={0.93} />
+          <stop offset="0.65" stopColor="#0e1420" stopOpacity={0.93} />
+          <stop offset="1" stopColor="#0e1420" stopOpacity={0.2} />
+        </linearGradient>
+        <linearGradient id="rb0" x1="1" x2="0">
           <stop offset="0" stopColor={BLUE} />
-          <stop offset="0.5" stopColor="#2c3442" />
-          <stop offset="1" stopColor={RED} />
+          <stop offset="1" stopColor="#9cc0ff" />
+        </linearGradient>
+        <linearGradient id="rb1" x1="0" x2="1">
+          <stop offset="0" stopColor={RED} />
+          <stop offset="1" stopColor="#ffa3a3" />
         </linearGradient>
       </defs>
-      <path d="M0 0 H1000 V134 Q1000 146 988 146 H12 Q0 146 0 134 Z" fill="#121821" fillOpacity={0.94} />
-      <rect x={0} y={143} width={1000} height={3} fill="url(#rbEdge)" />
-      {side(0)}
-      {side(1)}
-      {/* Middle: phase and clock, score */}
-      <rect x={392} y={0} width={216} height={124} fill="#0b0f15" />
-      <text x={500} y={26} textAnchor="middle" fontSize={14} fontWeight={600} fill="#cfd6e2">
-        {status} · {mmss(now)}
-        {clock && !clock.c.exact ? ' ~' : ''}
-      </text>
-      <text x={470} y={92} textAnchor="end" fontSize={52} fontWeight={800} fill={BLUE}>
+      <rect width={1000} height={140} fill="url(#rbBg)" />
+      {/* Middle: score, then replay clock and phase time left */}
+      <path d="M410 0 H590 L572 62 H428 Z" fill="#070a10" />
+      <text x={470} y={50} textAnchor="end" fontSize={46} fontWeight={800} fill={BLUE}>
         {s.score[0]}
       </text>
-      <text x={500} y={88} textAnchor="middle" fontSize={40} fontWeight={800} fill="#cfd6e2">
+      <text x={500} y={46} textAnchor="middle" fontSize={30} fill="#5d6675">
         :
       </text>
-      <text x={530} y={92} textAnchor="start" fontSize={52} fontWeight={800} fill={RED}>
+      <text x={530} y={50} textAnchor="start" fontSize={46} fontWeight={800} fill={RED}>
         {s.score[1]}
       </text>
-      <text x={500} y={116} textAnchor="middle" fontSize={11} fill="#6d7686">
-        BA Scout · {t('replay test')}
+      {side(0)}
+      {side(1)}
+      <text x={500} y={81} textAnchor="middle" fontSize={13} fill="#cfd6e2">
+        <tspan fontWeight={800} fill="#fff">
+          {mmss(now)}
+          {clock && !clock.c.exact ? '~' : ''}
+        </tspan>
+        <tspan fill="#5d6675"> | </tspan>
+        {status}
+      </text>
+      <rect x={430} y={89} width={140} height={3} fill="#232b38" />
+      <rect x={430} y={89} width={140 * done} height={3} fill="#cfd6e2" />
+      <g fontSize={11} fill="#8d97a8" textAnchor="middle">
+        <text x={500} y={114}>{t('ZONES')}</text>
+        <text x={500} y={134}>{t('DESTROYED')}</text>
+      </g>
+      <text x={500} y={101} textAnchor="middle" fontSize={9} fill="#5d6675">
+        +{s.worth || 1} {t('per step')}
       </text>
     </svg>
   )
