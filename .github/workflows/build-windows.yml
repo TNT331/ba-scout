@@ -1,12 +1,15 @@
 # Builds the portable app on GitHub. Run by hand (Actions > Build Windows): zip as a download.
-# Pushing release-notes/<version>-level.txt to main also publishes that version to TNT331/ba-scout-releases
-# (needs secret RELEASES_TOKEN). An already released version is skipped.
+# Pushing release-notes/<version>-level.txt to main also publishes that version:
+#   major / minor -> a release on TNT331/ba-scout-releases (needs secret RELEASES_TOKEN; users get it as an update)
+#   nightly       -> a pre-release on this repo (TNT331/ba-scout), for testing; never offered as an update
 name: Build Windows
 on:
   workflow_dispatch:
   push:
     branches: [main]
     paths: ['release-notes/*-level.txt']
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: windows-latest
@@ -29,24 +32,41 @@ jobs:
         with:
           name: BA-Scout-Portable
           path: dist/*.zip
-      # Release: notes + level come from release-notes/<version>-en.txt, -ja.txt, -level.txt (major|minor; test = artifact only)
+      # Release: notes + level come from release-notes/<version>-en.txt, -ja.txt, -level.txt (major|minor = release; nightly = pre-release on this repo)
       - name: Publish to ba-scout-releases
         if: github.event_name == 'push'
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          OWN_TOKEN: ${{ github.token }}
         run: |
           $ErrorActionPreference = 'Stop'
           $repo = 'TNT331/ba-scout-releases'
           $ver = (Get-Content package.json -Raw | ConvertFrom-Json).version
           $tag = "v$ver"
-          if (-not $env:GH_TOKEN) { throw 'Secret RELEASES_TOKEN is missing (Settings > Secrets and variables > Actions)' }
           if (-not (Test-Path "release-notes/$ver-level.txt")) { Write-Host "No release-notes/$ver-level.txt: nothing to publish"; exit 0 }
           $levelLines = (Get-Content "release-notes/$ver-level.txt") | Where-Object { $_ -and -not $_.StartsWith('#') } | ForEach-Object { $_.Trim() }
           $level = $levelLines | Select-Object -First 1
           $replace = $levelLines -contains 'replace'
-          # 'test': a build for the owner only. The zip stays on this run's page (Artifacts); nothing is published
-          if ($level -eq 'test') { Write-Host "Test build ${ver}: download it from this run's Artifacts. Not published."; exit 0 }
+          # 'nightly' (or 'test'): a pre-release on this repo for testing. Never on ba-scout-releases, never an update
+          if ($level -in @('nightly', 'test')) {
+            $env:GH_TOKEN = $env:OWN_TOKEN
+            $own = '${{ github.repository }}'
+            $ntag = "nightly-$ver"
+            $nzip = "dist/BA-Scout-Portable-$ver.zip"
+            if (-not (Test-Path $nzip)) { throw "Build output $nzip is missing" }
+            $nnotes = "release-notes/$ver-nightly.md"
+            $body = @("Nightly build $ver for testing. Not an official release and not offered as an update.", '', "Commit: ${{ github.sha }}")
+            if (Test-Path "release-notes/$ver-en.txt") { $body += @('', (Get-Content "release-notes/$ver-en.txt" -Raw -Encoding utf8).Trim()) }
+            $body -join "`n" | Set-Content $nnotes -Encoding utf8
+            gh release view $ntag --repo $own *> $null
+            if ($LASTEXITCODE -eq 0) { gh release delete $ntag --repo $own --yes --cleanup-tag; if ($LASTEXITCODE) { throw "Could not remove the old $ntag" } }
+            gh release create $ntag $nzip --repo $own --target '${{ github.sha }}' --title "BA Scout $ver (nightly)" --notes-file $nnotes --prerelease
+            if ($LASTEXITCODE) { throw 'Nightly upload failed' }
+            Write-Host "Nightly $ver published on $own"
+            exit 0
+          }
+          if (-not $env:GH_TOKEN) { throw 'Secret RELEASES_TOKEN is missing (Settings > Secrets and variables > Actions)' }
           if ($level -notin @('major', 'minor')) { throw "release-notes/$ver-level.txt must say major or minor" }
           $zip = "dist/BA-Scout-Portable-$ver.zip"
           # Release page notes: English, then Japanese
