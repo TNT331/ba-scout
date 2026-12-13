@@ -6,6 +6,7 @@ import { Keys, Light } from './components/ui'
 import LiveMatch from './pages/LiveMatch'
 import Search from './pages/Search'
 import PlayerPage from './pages/PlayerPage'
+import ReplayPage from './pages/ReplayPage'
 import GamePage from './pages/GamePage'
 import Settings from './pages/Settings'
 import Favourites from './pages/Favourites'
@@ -18,7 +19,8 @@ const NAV: { page: Page['name']; label: string; keys: string }[] = [
   { page: 'live', label: 'Live match', keys: 'Ctrl+1' },
   { page: 'search', label: 'Find a player', keys: 'Ctrl+2' },
   { page: 'favs', label: 'Favourites', keys: 'Ctrl+3' },
-  { page: 'settings', label: 'Settings', keys: 'Ctrl+4' }
+  { page: 'settings', label: 'Settings', keys: 'Ctrl+4' },
+  { page: 'replays', label: 'Replays', keys: '' }
 ]
 
 export default function App(): React.JSX.Element {
@@ -104,6 +106,7 @@ export default function App(): React.JSX.Element {
         {page.name === 'settings' && <Settings />}
         {page.name === 'player' && <PlayerPage key={page.id} id={page.id} label={page.label} />}
         {page.name === 'game' && <GamePage key={page.fid} fid={page.fid} />}
+        {page.name === 'replays' && <ReplayPage key={page.fid || 'list'} fid={page.fid} />}
       </main>
       <Toasts />
       <Setup />

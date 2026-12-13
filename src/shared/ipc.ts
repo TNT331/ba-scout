@@ -740,6 +740,11 @@ export interface IpcMap {
   'game:get': [{ fid: string }, GameView | { error: string }]
   /** A player's ELO now: saved card first, else page 1 of their history (1 request at the normal pace) */
   'game:eloNow': [string, number | null]
+  /** Replays the game downloaded (its Replays folder), newest first */
+  'replays:list': [void, import('./replay/model').ReplayFile[]]
+  /** One downloaded replay, read from its summary */
+  'replay:get': [string, import('./replay/model').ReplayView | { error: string }]
+  'replays:openFolder': [void, void]
   /** Which of these games one of your accounts played in (from games you scouted and saved full games; no requests) */
   'games:withMe': [string[], string[]]
   'overlay:toggle': [boolean | void, OverlayState]

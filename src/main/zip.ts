@@ -91,7 +91,12 @@ export function zipCreate(files: { name: string; data: Buffer | string }[]): Buf
   return Buffer.concat([...chunks, centralBuf, eocd])
 }
 
-export function zipExtract(buf: Buffer): ZipEntry[] {
+/** Only the named entries (skips the rest without inflating them) */
+export function zipRead(buf: Buffer, want: string[]): Map<string, Buffer> {
+  return new Map(zipExtract(buf, new Set(want)).map((e) => [e.name, e.data]))
+}
+
+export function zipExtract(buf: Buffer, only?: Set<string>): ZipEntry[] {
   let eocdIdx = -1
   const from = Math.max(0, buf.length - 65557)
   for (let i = buf.length - 22; i >= from; i--) {
@@ -116,6 +121,10 @@ export function zipExtract(buf: Buffer): ZipEntry[] {
     const localOff = buf.readUInt32LE(pos + 42)
     const name = buf.toString('utf8', pos + 46, pos + 46 + nameLen)
 
+    if (only && !only.has(name)) {
+      pos += 46 + nameLen + extraLen + commentLen
+      continue
+    }
     const lNameLen = buf.readUInt16LE(localOff + 26)
     const lExtraLen = buf.readUInt16LE(localOff + 28)
     const dataStart = localOff + 30 + lNameLen + lExtraLen
