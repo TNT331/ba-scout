@@ -1,2 +1,2 @@
-# BA Scout 3.33.0 nightly: replay bar Option A + Reload shows just-finished games (from the match list when BATRACE analysis lags). Pre-release on TNT331/ba-scout, not an update.
+# BA Scout 3.33.0 nightly: replays are detected (no scouting overlay, bar shows by itself), Reload shows just-finished games, replay bar Option A. Pre-release on TNT331/ba-scout, not an update.
 nightly

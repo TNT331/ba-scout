@@ -27,6 +27,7 @@ import { randomUUID } from 'node:crypto'
 import { MatchSync } from './services/matchSync'
 import { OverlayController } from './overlay'
 import { ReplayBar } from './replayBar'
+import { readReplay, replayOfMatch } from './services/replays'
 import { HotkeyManager } from './hotkeys'
 import { registerIpc } from './ipc'
 import { initLog, log, logOnce, setLogInstallId, shortInstallId } from './logger'
@@ -520,6 +521,30 @@ function startServices(): Services {
   /** When the live match started loading (null: launched mid-match, so the auto-hide counts from the pop) */
   let matchLoadedAt: number | null = null
 
+  const replayBar = new ReplayBar(() => String(config.get('overlayDisplayId') || '') || null)
+  /** The game is showing a downloaded replay (its id), not a live match: no scouting, no overlay pop, not recorded */
+  let replayFid: string | null = null
+  /** Checks the match the log shows now; on a replay, turns scouting off for it and shows the replay bar */
+  const checkReplay = (): boolean => {
+    const cur = parser.snapshot().current
+    const fid = cur ? replayOfMatch(cur.fid, cur.players.map((p) => p.id)) : null
+    if (!fid) return false
+    if (replayFid !== fid) {
+      replayFid = fid
+      autoPop = false
+      if (queryTimer) clearTimeout(queryTimer)
+      queryTimer = null
+      if (overlay.state().visible) overlay.hide()
+      log('INFO', 'replay', 'the game is showing a replay, not scouting it', { fid })
+      try {
+        replayBar.start(readReplay(fid))
+      } catch (e) {
+        log('WARN', 'replay', 'replay bar: ' + (e as Error).message, { fid })
+      }
+    }
+    return true
+  }
+
   const parser = new LogParser((type, data) => {
     send('session:state', session())
     if (type === 'localName' || type === 'roster') noteAccount()
@@ -535,7 +560,11 @@ function startServices(): Services {
     }
     if (type === 'matchEnd') {
       const m = data as LogMatch
-      if (!watcher.isHistorical()) {
+      if (replayFid && !watcher.isHistorical()) {
+        // Watching a replay ended: nothing to record
+        replayFid = null
+        replayBar.stop()
+      } else if (!watcher.isHistorical()) {
         sync.recordFromLog(m)
         // Your new rating, once BATRACE has the game
         setTimeout(() => void refreshMe(true), 60_000)
@@ -557,11 +586,15 @@ function startServices(): Services {
     }
     if (watcher.isHistorical()) return
     if (type === 'matchStart') {
+      // A new match or replay: find out again which
+      if (replayFid) replayBar.stop()
+      replayFid = null
       autoPop = true
       matchLoadedAt = Date.now()
       // Fresh global list for the new match (skipped if checked in the last 2 minutes)
       void global.refresh(2 * 60 * 1000)
     }
+    if ((type === 'roster' || type === 'fid') && checkReplay()) return
     if (type === 'matchStart' || type === 'roster') {
       lobbyGen++ // a match is loading: stop warming up the lobby
       scheduleQuery()
@@ -579,7 +612,7 @@ function startServices(): Services {
     },
     // Launched mid-match: scout now that history has been replayed
     onCatchUpDone: () => {
-      if (!watcher.isStale() && parser.snapshot().current?.players.length) {
+      if (!watcher.isStale() && parser.snapshot().current?.players.length && !checkReplay()) {
         autoPop = true
         matchLoadedAt = null
         scheduleQuery()
@@ -619,6 +652,7 @@ function startServices(): Services {
     if (queryTimer) clearTimeout(queryTimer)
     queryTimer = setTimeout(() => {
       queryTimer = null
+      if (checkReplay()) return
       queryRoster()
     }, 2000)
   }
@@ -955,7 +989,7 @@ function startServices(): Services {
     sync,
     loadUnits,
     overlay,
-    replayBar: new ReplayBar(() => String(config.get('overlayDisplayId') || '') || null),
+    replayBar,
     hotkeys,
     send,
     session,

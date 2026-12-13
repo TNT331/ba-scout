@@ -58,3 +58,40 @@ export function readReplay(fid: string): ReplayView {
   cache.set(f.file, { at: f.savedAt, view })
   return view
 }
+
+/** Player ids in each replay file (players.json only), kept per file */
+const idsCache = new Map<string, { at: number; ids: Set<string> }>()
+
+function replayIds(f: ReplayFile): Set<string> {
+  const hit = idsCache.get(f.file)
+  if (hit && hit.at === f.savedAt) return hit.ids
+  let ids = new Set<string>()
+  try {
+    const b = zipRead(readFileSync(join(replaysDir(), f.file)), ['players.json']).get('players.json')
+    const j = b ? (JSON.parse(b.toString('utf8').replace(/^﻿/, '')) as { players?: { id?: unknown }[] }) : null
+    ids = new Set((j?.players || []).map((p) => String(p.id ?? '')).filter(Boolean))
+  } catch {
+    /* unreadable: not a match */
+  }
+  idsCache.set(f.file, { at: f.savedAt, ids })
+  return ids
+}
+
+/**
+ * Is the game showing one of the downloaded replays rather than a live match?
+ * A live match can't have a replay file yet, so: its match id has a file in the Replays folder,
+ * or (no id yet) the players match one of the newest replays. Answers that replay's id, or null.
+ */
+export function replayOfMatch(fid: string | null, playerIds: string[]): string | null {
+  const files = listReplays()
+  if (!files.length) return null
+  if (fid && files.some((f) => f.fid === String(fid))) return String(fid)
+  const want = playerIds.map(String).filter(Boolean)
+  if (want.length < 4) return null
+  for (const f of files.slice(0, 8)) {
+    const ids = replayIds(f)
+    const same = want.filter((id) => ids.has(id)).length
+    if (same >= Math.max(4, Math.ceil(want.length * 0.8))) return f.fid
+  }
+  return null
+}
