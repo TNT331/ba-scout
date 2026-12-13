@@ -1,6 +1,6 @@
 // Player cards: profile (/api/analysis/player) + skill score (/api/players/matches) + "met before"
 import { computeDragon3, setKdPolicy, type DragonScore } from '@shared/dragon'
-import type { GlobalStatus, PlayerCard, PlayerInfo } from '@shared/ipc'
+import type { GlobalStatus, PlayerCard, PlayerInfo, RecentMatch } from '@shared/ipc'
 import { basicStats, makeDots, readCareer, readGame, type CareerInfo } from '@shared/stats/basic'
 import type { MatchEntry } from '@shared/types/batrace'
 import { nationOf, readMatch, unknownUnitIds } from '@shared/units/recent'
@@ -153,6 +153,43 @@ export function toInfo(stbid: string, a: AnalysisPlayer): PlayerInfo | null {
         endTime: p.endTime
       }))
   }
+}
+
+/**
+ * BATRACE's player analysis can lag behind their match list by a while after a game ends.
+ * Games in the match list that are newer than the analysis' newest go on top, so a game you
+ * just finished shows after Reload. Rated games only (the analysis lists only those).
+ */
+export function withNewGames(recent: RecentMatch[], hist: MatchEntry[], pid: string): RecentMatch[] {
+  const have = new Set(recent.map((m) => String(m.matchId)))
+  const newest = Math.max(0, ...recent.map((m) => (m.endTime < 1e12 ? m.endTime : m.endTime / 1000)))
+  const extra: RecentMatch[] = []
+  for (const e of hist) {
+    const fid = String(e.matchId ?? '')
+    if (!fid || have.has(fid)) continue
+    const p = Object.values(e.data?.Data || {}).find((x) => String(x.Id) === pid)
+    const end = Number(e.data?.EndTime) || 0
+    if (!p || end <= newest) continue
+    const before = Number(p.OldRating)
+    const after = Number(p.NewRating)
+    if (!Number.isFinite(before) || !Number.isFinite(after) || (before === 0 && after === 0)) continue
+    const D = Number(p.DestructionScore) || 0
+    const L = Number(p.LossesScore) || 0
+    extra.push({
+      matchId: e.matchId ?? fid,
+      win: after > before,
+      eloAfter: after,
+      eloDelta: Math.round(after - before),
+      kd: L > 0 ? Math.round((D / L) * 100) / 100 : null,
+      destruction: D,
+      losses: L,
+      objectives: Number(p.ObjectivesCaptured) || 0,
+      endTime: end
+    })
+  }
+  if (!extra.length) return recent
+  extra.sort((x, y) => y.endTime - x.endTime)
+  return [...extra, ...recent].slice(0, 20)
 }
 
 /** Keys that might hold a profile picture (for the diagnostics log) */
@@ -405,6 +442,15 @@ export class PlayerService {
 
   /** Skill score + coloured squares from history (+ full games on disk) */
   recomputeSkill(card: PlayerCard, hist: MatchEntry[], analysis?: AnalysisPlayer | null): void {
+    if (card.info) {
+      const merged = withNewGames(card.info.recentMatches, hist, card.id)
+      if (merged !== card.info.recentMatches) {
+        card.info.recentMatches = merged
+        // Their rating after the newest game is their rating now
+        if (merged[0]?.eloAfter != null) card.info.elo = merged[0].eloAfter
+        log('INFO', 'data', `${card.id}: newer games than BATRACE's analysis added from the match list`)
+      }
+    }
     analysis ??= this.client.peek<AnalysisPlayer>('analysis:' + card.id, 24 * 3600 * 1000)
     const kdMin = this.kdMinMinutes()
     setKdPolicy({ minMinutes: kdMin })
