@@ -26,6 +26,7 @@ import { GLOBAL_SERVER_URL } from '@shared/globalServer'
 import { randomUUID } from 'node:crypto'
 import { MatchSync } from './services/matchSync'
 import { OverlayController } from './overlay'
+import { ReplayBar } from './replayBar'
 import { HotkeyManager } from './hotkeys'
 import { registerIpc } from './ipc'
 import { initLog, log, logOnce, setLogInstallId, shortInstallId } from './logger'
@@ -70,6 +71,8 @@ export interface Services {
   /** Recent units for a player; uses the live match's map if they're in it */
   loadUnits: (pid: string, fetch: boolean, budget?: number, allNations?: boolean) => Promise<RecentUnits>
   overlay: OverlayController
+  /** Scoreboard over the game while watching a replay (test) */
+  replayBar: ReplayBar
   hotkeys: HotkeyManager
   send: <K extends keyof EventMap>(channel: K, payload: EventMap[K]) => void
   session: () => SessionState
@@ -952,6 +955,7 @@ function startServices(): Services {
     sync,
     loadUnits,
     overlay,
+    replayBar: new ReplayBar(() => String(config.get('overlayDisplayId') || '') || null),
     hotkeys,
     send,
     session,
@@ -993,6 +997,7 @@ app.on('before-quit', () => {
   quitting = true
   services?.autoLaunch.dispose()
   services?.hotkeys.dispose()
+  services?.replayBar.stop()
   services?.overlay.destroy()
   services?.sync.stop()
   services?.updater.stop()

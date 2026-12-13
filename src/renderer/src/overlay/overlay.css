@@ -756,3 +756,7 @@ body.overlay-body .spin {
   width: 15px;
   height: 15px;
 }
+
+/* Replay scoreboard window (test) */
+svg.rb { display: block; font-family: inherit; }
+svg.rb text { font-variant-numeric: tabular-nums; }

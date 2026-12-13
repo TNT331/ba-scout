@@ -745,6 +745,9 @@ export interface IpcMap {
   /** One downloaded replay, read from its summary */
   'replay:get': [string, import('./replay/model').ReplayView | { error: string }]
   'replays:openFolder': [void, void]
+  /** Scoreboard over the game while you watch this replay (fid), or off (null); answers the fid now shown */
+  'replayBar:set': [string | null, string | null]
+  'replayBar:get': [void, string | null]
   /** Which of these games one of your accounts played in (from games you scouted and saved full games; no requests) */
   'games:withMe': [string[], string[]]
   'overlay:toggle': [boolean | void, OverlayState]
@@ -809,6 +812,10 @@ export interface IpcMap {
 
 /** push events: main → UI */
 export interface EventMap {
+  /** Replay scoreboard window: the replay to show */
+  'replayBar:view': import('./replay/model').ReplayView
+  /** Replay scoreboard window: where the replay is (read from the screen) */
+  'replayBar:clock': { t: number; exact: boolean; speed: number }
   'session:state': SessionState
   'query:state': QueryState
   'query:card': PlayerCard

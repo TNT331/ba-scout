@@ -190,6 +190,16 @@ export function registerIpc(s: Services): void {
       return { error: (e as Error).message }
     }
   })
+  on('replayBar:set', (fid) => {
+    if (!fid) {
+      s.replayBar.stop()
+      return null
+    }
+    const view = readReplay(String(fid))
+    s.replayBar.start(view)
+    return view.fid
+  })
+  on('replayBar:get', () => s.replayBar.running())
   on('replays:openFolder', () => {
     void shell.openPath(replaysDir())
   })

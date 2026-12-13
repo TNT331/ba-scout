@@ -1,6 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import Overlay from './Overlay'
+import ReplayBar from './ReplayBar'
 import ErrorBoundary from '../components/ErrorBoundary'
 import '../styles.css'
 import './overlay.css'
@@ -12,7 +13,7 @@ window.addEventListener('unhandledrejection', (e) => void window.BA?.logError?.(
 createRoot(document.getElementById('root') as HTMLElement).render(
   <StrictMode>
     <ErrorBoundary where="overlay" compact>
-      <Overlay />
+      {new URLSearchParams(location.search).has('replay') ? <ReplayBar /> : <Overlay />}
     </ErrorBoundary>
   </StrictMode>
 )

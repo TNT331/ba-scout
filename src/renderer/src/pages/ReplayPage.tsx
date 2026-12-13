@@ -64,6 +64,8 @@ function ReplayView({ fid }: { fid: string }): React.JSX.Element {
   const [r, setR] = useState<ReplayView | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [time, setTime] = useState(0)
+  const [onGame, setOnGame] = useState<string | null>(null)
+  useEffect(() => void window.BA.getReplayBar().then(setOnGame), [])
   useEffect(() => {
     void window.BA.replay(fid).then((x) => {
       if ('error' in x) setError(x.error)
@@ -132,6 +134,13 @@ function ReplayView({ fid }: { fid: string }): React.JSX.Element {
       <header className="page-head">
         <div className="title-row">
           <Button kind="quiet" onClick={goBack} keys="Esc">{t('Back')}</Button>
+          <Button
+            kind={onGame === r.fid ? 'quiet' : 'primary'}
+            title={t('Shows this scoreboard at the top of the screen while you watch this replay in the game. It follows the replay clock at the top left; keep it visible.')}
+            onClick={() => void window.BA.setReplayBar(onGame === r.fid ? null : r.fid).then(setOnGame)}
+          >
+            {onGame === r.fid ? t('Hide from game') : t('Show on game')}
+          </Button>
         </div>
       </header>
       <section className="panel rp-head">

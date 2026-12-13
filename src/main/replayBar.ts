@@ -1,0 +1,164 @@
+// Replay scoreboard over the game (test): a bar at the top middle of the screen while you watch a replay.
+// It finds where the replay is by reading the replay's clock (top left of the screen) once a second:
+// a picture of the screen only, never the game's memory or network.
+import { BrowserWindow, desktopCapturer, screen } from 'electron'
+import { join } from 'node:path'
+import type { ReplayView } from '@shared/replay/model'
+import { log } from './logger'
+import { findMarker, readClock, readGlyphs } from './replayClock'
+
+/**
+ * Where the bar goes. In a replay the game keeps the top left (clock and buttons, to about half the screen
+ * height from the left edge) and the top right (icons, about a fifth of the height from the right edge);
+ * the middle is free. Sizes follow the screen height, like the game's own.
+ */
+function barBounds(d: Electron.Display): Electron.Rectangle {
+  const W = d.bounds.width
+  const H = d.bounds.height
+  // Free middle: from 0.52 H on the left to 0.52 H from the right (same both sides, so the bar stays centred)
+  const width = Math.round(Math.max(H * 0.3, Math.min(H * 0.76, W - H * 1.04)))
+  const height = Math.round(width * 0.15)
+  return { x: Math.round(d.bounds.x + (W - width) / 2), y: d.bounds.y, width, height }
+}
+
+export interface ReplayClock {
+  /** Seconds on the replay clock */
+  t: number
+  /** true: read from the screen this second; false: counted on from the last reading */
+  exact: boolean
+  /** Speed seen between the last readings (1 = normal) */
+  speed: number
+}
+
+export class ReplayBar {
+  private win: BrowserWindow | null = null
+  private view: ReplayView | null = null
+  private timer: NodeJS.Timeout | null = null
+  private busy = false
+  private last: { t: number; at: number } | null = null
+  private speed = 1
+  private ref: { t: number; at: number } | null = null
+
+  constructor(private displayId: () => string | null) {}
+
+  running(): string | null {
+    return this.view && this.win && !this.win.isDestroyed() ? this.view.fid : null
+  }
+
+  start(view: ReplayView): void {
+    this.view = view
+    this.last = null
+    this.ref = null
+    this.speed = 1
+    const { x, y, width: w, height: h } = barBounds(this.display())
+    if (!this.win || this.win.isDestroyed()) {
+      const win = new BrowserWindow({
+        x, y, width: w, height: h,
+        show: false,
+        frame: false,
+        transparent: true,
+        resizable: false,
+        movable: false,
+        minimizable: false,
+        maximizable: false,
+        fullscreenable: false,
+        skipTaskbar: true,
+        hasShadow: false,
+        focusable: false,
+        alwaysOnTop: true,
+        backgroundColor: '#00000000',
+        title: 'BA Scout Replay',
+        webPreferences: { preload: join(__dirname, '../preload/index.js'), sandbox: false, contextIsolation: true }
+      })
+      win.setAlwaysOnTop(true, 'screen-saver')
+      win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
+      win.setIgnoreMouseEvents(true)
+      win.webContents.on('did-finish-load', () => {
+        if (this.view) win.webContents.send('replayBar:view', this.view)
+      })
+      if (process.env.ELECTRON_RENDERER_URL) void win.loadURL(process.env.ELECTRON_RENDERER_URL + '/overlay.html?replay=1')
+      else void win.loadFile(join(__dirname, '../renderer/overlay.html'), { query: { replay: '1' } })
+      win.once('ready-to-show', () => win.showInactive())
+      win.on('closed', () => this.stop())
+      this.win = win
+    } else {
+      this.win.setBounds({ x, y, width: w, height: h })
+      this.win.webContents.send('replayBar:view', view)
+      this.win.showInactive()
+    }
+    if (!this.timer) this.timer = setInterval(() => void this.tick(), 1000)
+    log('INFO', 'replay', `replay bar on for ${view.fid}`, { w, h })
+  }
+
+  stop(): void {
+    if (this.timer) clearInterval(this.timer)
+    this.timer = null
+    const win = this.win
+    this.win = null
+    this.view = null
+    if (win && !win.isDestroyed()) win.destroy()
+  }
+
+  private display(): Electron.Display {
+    const id = this.displayId()
+    return screen.getAllDisplays().find((d) => String(d.id) === id) || screen.getPrimaryDisplay()
+  }
+
+  private async tick(): Promise<void> {
+    const win = this.win
+    const view = this.view
+    if (!win || win.isDestroyed() || !view || this.busy) return
+    this.busy = true
+    try {
+      const d = this.display()
+      // Full size: the clock's digits are small
+      const size = { width: Math.round(d.bounds.width * d.scaleFactor), height: Math.round(d.bounds.height * d.scaleFactor) }
+      const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: size })
+      const src = sources.find((s) => s.display_id === String(d.id)) || sources[0]
+      const now = Date.now()
+      // Where it should be now, from the last reading
+      const guess = this.last ? Math.min(view.length, this.last.t + ((now - this.last.at) / 1000) * this.speed) : null
+      let t: number | null = null
+      let exact = false
+      if (src) {
+        const img = src.thumbnail
+        const bgra = img.toBitmap()
+        const sz = img.getSize()
+        const spot = findMarker(bgra, sz)
+        if (spot) {
+          const read = readClock(readGlyphs(bgra, sz, spot), guess ?? spot.share * view.length)
+          if (read != null && read <= view.length + 5) {
+            t = read
+            exact = true
+          } else t = spot.share * view.length
+        }
+      }
+      let clock: ReplayClock
+      if (t != null) {
+        if (exact) {
+          // Speed over a few seconds (the clock shows whole seconds); a skip starts a new measure
+          const ref = this.ref
+          const s = ref ? (t - ref.t) / Math.max(0.001, (now - ref.at) / 1000) : NaN
+          if (!ref || s < -0.2 || s > 16) this.ref = { t, at: now }
+          else if (now - ref.at >= 3000) {
+            this.speed = s < 0.15 ? 0 : Math.round(s * 4) / 4
+            if (now - ref.at > 12000) this.ref = { t, at: now }
+          }
+          this.last = { t, at: now }
+        }
+        clock = { t: exact ? t : guess ?? t, exact, speed: this.speed }
+      } else if (guess != null) {
+        // Clock hidden: count on from the last reading
+        clock = { t: guess, exact: false, speed: this.speed }
+      } else {
+        clock = { t: 0, exact: false, speed: 0 }
+      }
+      if (!win.isDestroyed()) win.webContents.send('replayBar:clock', clock)
+    } catch (e) {
+      log('WARN', 'replay', 'screen read failed: ' + (e as Error).message)
+    } finally {
+      this.busy = false
+    }
+  }
+}
+
