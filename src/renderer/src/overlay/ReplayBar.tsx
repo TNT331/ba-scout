@@ -1,6 +1,6 @@
 // Replay scoreboard over the game (test). Score in the middle; Zones and Destroyed bars grow out from the centre.
 // Drawn on a 1000 x 140 box that scales to the window (the window's size follows the screen height).
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ReplayView } from '@shared/replay/model'
 import { KILL_STEP, PHASE_SEC, phaseOf, replayAt, scoreAt } from '@shared/replay/model'
 import { ZONE_STEP } from '@shared/replay/stream'
@@ -25,18 +25,63 @@ const mmss = (s: number): string => {
 }
 const k = (v: number): string => (v >= 1000 ? (v / 1000).toFixed(1) + 'k' : String(Math.round(v)))
 
-/** One side of a row: grows from the centre outward; ticks mark the 3 steps */
-function Half(props: { team: 0 | 1; y: number; share: number }): React.JSX.Element {
-  const { team, y, share } = props
-  const x0 = team === 0 ? 460 - BAR : 540
-  const len = BAR * Math.max(0, Math.min(1, share))
-  const fillX = team === 0 ? 460 - len : 540
+/**
+ * One side of a row: grows from the centre outward; ticks mark the 3 steps.
+ * The fill glides between readings; with fx, filling shows stripes running outward and a bright edge,
+ * emptying leaves a fading trail of what was lost.
+ */
+function Half(props: { team: 0 | 1; y: number; share: number; fx?: boolean }): React.JSX.Element {
+  const { team, y, fx } = props
+  const share = Math.max(0, Math.min(1, props.share))
+  const prev = useRef(share)
+  const [trend, setTrend] = useState<-1 | 0 | 1>(0)
+  const [trail, setTrail] = useState<{ from: number; key: number } | null>(null)
+  useEffect(() => {
+    const was = prev.current
+    prev.current = share
+    if (share > was + 0.002) setTrend(1)
+    else if (share < was - 0.002) {
+      setTrend(-1)
+      // A big drop is a phase reset or a skip: no trail for that
+      if (was - share < 0.5) setTrail({ from: was, key: Date.now() })
+    } else setTrend(0)
+  }, [share])
+  useEffect(() => {
+    if (!trail) return
+    const id = setTimeout(() => setTrail(null), 1200)
+    return () => clearTimeout(id)
+  }, [trail])
+  const left = team === 0
+  const x0 = left ? 460 - BAR : 540
+  const origin = `${left ? 460 : 540}px ${y}px`
+  const grow = { transform: `scaleX(${share})`, transformOrigin: origin }
+  const edgeX = left ? 460 - BAR * share : 540 + BAR * share
+  const id = `rbc${team}${y}`
   return (
     <g>
       <rect x={x0} y={y} width={BAR} height={10} fill="#141b26" />
-      {len > 0 && <rect x={fillX} y={y} width={len} height={10} fill={`url(#rb${team})`} />}
+      {fx && trail && (
+        <rect key={trail.key} className="rb-trail" x={left ? 460 - BAR * trail.from : 540} y={y} width={BAR * trail.from} height={10} fill="#ffffff" />
+      )}
+      <clipPath id={id}>
+        <rect className="rb-grow" x={x0} y={y} width={BAR} height={10} style={grow} />
+      </clipPath>
+      <g clipPath={`url(#${id})`}>
+        <rect x={x0} y={y} width={BAR} height={10} fill={`url(#rb${team})`} />
+        {fx && trend === 1 && <rect x={x0} y={y} width={BAR} height={10} fill={`url(#rbStripe${team})`} opacity={0.45} />}
+      </g>
+      {fx && share > 0 && trend !== 0 && (
+        <rect
+          className={trend === 1 ? 'rb-edge up' : 'rb-edge down'}
+          x={edgeX - 1.5}
+          y={y - 2}
+          width={3}
+          height={14}
+          fill={trend === 1 ? '#ffffff' : '#ff8a8a'}
+        />
+      )}
       {[1, 2].map((i) => {
-        const x = team === 0 ? 460 - (BAR * i) / 3 : 540 + (BAR * i) / 3
+        const x = left ? 460 - (BAR * i) / 3 : 540 + (BAR * i) / 3
         return <line key={i} x1={x} y1={y} x2={x} y2={y + 10} stroke="#0e1420" strokeWidth={2} />
       })}
     </g>
@@ -127,7 +172,7 @@ export default function ReplayBar(): React.JSX.Element | null {
             ? `${units[1].alive} ${t('units')} · ${k(units[1].value)} ${t('on map')}`
             : `${t('on map')} ${k(units[0].value)} · ${units[0].alive} ${t('units')}`}
         </text>
-        <Half team={team} y={105} share={zone(team)} />
+        <Half team={team} y={105} share={zone(team)} fx />
         <Half team={team} y={125} share={kill(team)} />
         <g fontSize={11} textAnchor={flip ? 'start' : 'end'}>
           <text x={flip ? 868 : 132} y={115} fill={s.zones?.[team] ? '#cfd6e2' : '#5d6675'}>
@@ -158,6 +203,13 @@ export default function ReplayBar(): React.JSX.Element | null {
           <stop offset="0" stopColor={RED} />
           <stop offset="1" stopColor="#ffa3a3" />
         </linearGradient>
+        {/* Stripes that run outward while a zone bar fills */}
+        {[0, 1].map((tm) => (
+          <pattern key={tm} id={`rbStripe${tm}`} width={12} height={10} patternUnits="userSpaceOnUse" patternTransform="skewX(-30)">
+            <rect width={5} height={10} fill="#ffffff" />
+            <animateTransform attributeName="patternTransform" type="translate" from="0 0" to={tm === 0 ? '-12 0' : '12 0'} dur="0.6s" repeatCount="indefinite" additive="sum" />
+          </pattern>
+        ))}
       </defs>
       <rect width={1000} height={140} fill="url(#rbBg)" />
       {/* Middle: score, then replay clock and phase time left */}
