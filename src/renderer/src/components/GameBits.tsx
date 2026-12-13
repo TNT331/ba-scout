@@ -42,6 +42,29 @@ export function DeckSpecs({ specs, fallback }: { specs: { id: number; name: stri
   return <SpecIcons ids={specs.map((x) => x.id)} names={specs.map((x) => x.name)} />
 }
 
+/** The game's FightID with a copy button, to paste into the game's Match History search */
+export function FightId({ id, compact }: { id: string | number; compact?: boolean }): React.JSX.Element {
+  const [done, setDone] = useState(false)
+  const copy = (e: React.MouseEvent): void => {
+    e.stopPropagation()
+    void navigator.clipboard.writeText(String(id)).then(() => {
+      setDone(true)
+      setTimeout(() => setDone(false), 1500)
+    })
+  }
+  return (
+    <button
+      type="button"
+      className={'fight-id' + (compact ? ' compact' : '') + (done ? ' done' : '')}
+      onClick={copy}
+      onKeyDown={(e) => e.stopPropagation()}
+      title={t("Copy the FightID. In the game, open Match History and search it to watch the replay.")}
+    >
+      {!compact && <span className="dim">FightID</span>} {String(id)} <b>{done ? t('Copied') : t('Copy')}</b>
+    </button>
+  )
+}
+
 export type Award = 'MVP' | 'SVP'
 
 /** MVP: best game score on the winning team. SVP: best on the losing team. Unrated: the two teams' best, higher one is MVP */

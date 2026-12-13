@@ -9,7 +9,7 @@ import { TIERS, ago, derive, fmtElo, fmtKd, fmtPct, metSummary } from '../lib/fo
 import { t, tf } from '../lib/i18n'
 import { GlobalTag, MarkBox, MarkTag, useGlobal, useMark } from '../components/Marks'
 import { FavStar } from './Favourites'
-import { useGamesWithMe } from '../components/GameBits'
+import { FightId, useGamesWithMe } from '../components/GameBits'
 import { ABNORMAL_MIN_GAMES, kdCls, wrCls } from '@shared/stats/basic'
 
 export default function PlayerPage({ id, label }: { id: string; label?: string }): React.JSX.Element {
@@ -227,6 +227,7 @@ export default function PlayerPage({ id, label }: { id: string; label?: string }
                       <td>
                         <span className={'res ' + (m.win ? 'w' : 'l')}>{t(m.win ? 'Win' : 'Loss')}</span>
                         {withMe.has(String(m.matchId)) && <span className="tag you" title={t('You played in this game')}>{t('You')}</span>}
+                        {m.matchId != null && <FightId id={m.matchId} compact />}
                       </td>
                       <td className="num">{fmtElo(m.eloAfter)}</td>
                       <td className={'num ' + (m.eloDelta == null ? '' : m.eloDelta >= 0 ? 'good' : 'bad')}>

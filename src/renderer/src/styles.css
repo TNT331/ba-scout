@@ -3593,3 +3593,39 @@ button.prow:hover {
 .ru-mix .spec-icons {
   vertical-align: middle;
 }
+
+/* FightID with a copy button (paste into the game's Match History search) */
+.fight-id {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text);
+  font-family: var(--f-num);
+  font-size: 12px;
+  cursor: pointer;
+}
+.fight-id b {
+  color: var(--ally);
+  font-weight: 600;
+}
+.fight-id:hover {
+  border-color: var(--ally);
+}
+.fight-id.done b {
+  color: var(--good);
+}
+.fight-id.compact {
+  margin: 0 0 0 8px;
+  padding: 0 6px;
+  font-size: 11px;
+  opacity: 0.55;
+}
+tr:hover .fight-id.compact,
+.fight-id.compact:focus-visible {
+  opacity: 1;
+}

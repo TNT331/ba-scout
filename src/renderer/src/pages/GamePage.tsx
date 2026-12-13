@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import type { GamePlayer, GameView } from '@shared/ipc'
 import { Button } from '../components/ui'
 import { Flag } from '../components/PlayerBits'
-import { PlaceTag, Score, SpecIcons, awards, type Award } from '../components/GameBits'
+import { FightId, PlaceTag, Score, SpecIcons, awards, type Award } from '../components/GameBits'
 import { useStore } from '../store'
 import { t, tf } from '../lib/i18n'
 import { ago, fmtElo } from '../lib/format'
@@ -58,6 +58,7 @@ export default function GamePage({ fid }: { fid: string }): React.JSX.Element {
             <p className="sub">
               {tf('{m} min', { m: game.minutes })}, {ago(game.endTime < 1e12 ? game.endTime * 1000 : game.endTime)}
             </p>
+            <FightId id={game.fid} />
           </div>
           <div className="game-vs">
             {[0, 1].map((i) => (
