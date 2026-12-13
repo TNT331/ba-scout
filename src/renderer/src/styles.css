@@ -3655,3 +3655,24 @@ tr:hover .fight-id.compact,
 .rp-bar-track { display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: var(--raised); margin-top: 4px; }
 .rp-bar-track i.a { background: #3c82d6; }
 .rp-bar-track i.b { background: #c93a40; }
+
+/* Replays: scoreboard like the game's, both teams' zone and destruction bars */
+.rp-scoreboard { display: grid; grid-template-columns: minmax(0, 1fr) 150px minmax(0, 1fr); gap: 16px; align-items: center; margin: 10px 0 14px; }
+.rp-sb-team { display: grid; grid-template-columns: 64px minmax(0, 1fr) 40px; grid-template-rows: auto auto; gap: 4px 10px; align-items: center; }
+.rp-sb-team.b { order: 3; }
+.rp-sb-name { grid-row: span 2; font-family: var(--f-head); font-weight: 600; font-size: 15px; }
+.rp-sb-team.a .rp-sb-name { color: #4f9cf0; }
+.rp-sb-team.b .rp-sb-name { color: #e5484d; }
+.rp-sb-pending { grid-row: 1 / span 2; grid-column: 3; font-family: var(--f-num); font-size: 18px; font-weight: 700; text-align: right; }
+.rp-sb-score { order: 2; display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 8px; }
+.rp-sb-score b { font-family: var(--f-num); font-size: 30px; font-variant-numeric: tabular-nums; min-width: 34px; text-align: center; }
+.rp-sb-score b.a { color: #4f9cf0; } .rp-sb-score b.b { color: #e5484d; }
+.rp-sb-score small { width: 100%; text-align: center; color: var(--dim); font-size: 11.5px; }
+.rp-track { display: flex; align-items: center; gap: 4px; grid-column: 2; }
+.rp-track-lbl { width: 76px; font-size: 11.5px; color: var(--dim); }
+.rp-step { position: relative; flex: 1; height: 14px; border-radius: 3px; background: var(--raised); overflow: hidden; }
+.rp-step i { position: absolute; inset: 0 auto 0 0; }
+.rp-sb-team.a .rp-step i { background: rgba(60, 130, 214, 0.75); }
+.rp-sb-team.b .rp-step i { background: rgba(201, 58, 64, 0.75); }
+.rp-step.done { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.35); }
+.rp-step em { position: relative; display: block; text-align: center; font-size: 10.5px; font-style: normal; line-height: 14px; color: var(--text); }

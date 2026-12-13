@@ -2,7 +2,8 @@
 // Version 1: plain tables to check the numbers; the observer-style overlay comes later.
 import { useEffect, useMemo, useState } from 'react'
 import type { ReplayFile, ReplayView } from '@shared/replay/model'
-import { PHASE_SEC, phaseOf, replayAt } from '@shared/replay/model'
+import { KILL_STEP, PHASE_SEC, phaseOf, replayAt, scoreAt } from '@shared/replay/model'
+import { ZONE_STEP } from '@shared/replay/stream'
 import { useStore } from '../store'
 import { Button } from '../components/ui'
 import { Flag } from '../components/PlayerBits'
@@ -73,6 +74,7 @@ function ReplayView({ fid }: { fid: string }): React.JSX.Element {
     })
   }, [fid])
   const at = useMemo(() => (r ? replayAt(r, time) : null), [r, time])
+  const sc = useMemo(() => (r ? scoreAt(r, time) : null), [r, time])
   // Deploy and loss marks along the slider, one per 30 seconds
   const strip = useMemo(() => {
     if (!r) return null
@@ -96,7 +98,7 @@ function ReplayView({ fid }: { fid: string }): React.JSX.Element {
         <p className="warn-text">{error}</p>
       </div>
     )
-  if (!r || !at || !strip) return <div className="page"><p className="dim">{t('Reading the replay…')}</p></div>
+  if (!r || !at || !strip || !sc) return <div className="page"><p className="dim">{t('Reading the replay…')}</p></div>
 
   const ph = phaseOf(r, time)
   const sum = (tm: 0 | 1, k: 'alive' | 'aliveValue' | 'lost' | 'kills' | 'deployed'): number =>
@@ -164,6 +166,26 @@ function ReplayView({ fid }: { fid: string }): React.JSX.Element {
             </div>
           ))}
         </div>
+        <div className="rp-scoreboard">
+          {[0, 1].map((tm) => {
+            const zone = sc.zones ? sc.zones[tm] : null
+            const lead = tm === 0 ? sc.destroyed[0] - sc.destroyed[1] : sc.destroyed[1] - sc.destroyed[0]
+            return (
+              <div key={tm} className={'rp-sb-team ' + (tm ? 'b' : 'a')}>
+                <div className="rp-sb-name">{TEAM[tm]}</div>
+                <Track label={t('Zones')} value={zone} step={ZONE_STEP} worth={sc.worth} title={t('Zone bar from the recording: each 200 is one step')} />
+                <Track label={t('Destruction')} value={Math.max(0, lead)} step={KILL_STEP} worth={sc.worth} title={tf('Destroyed this phase: {a} vs {b}. Each 1,000 more than the other team is one step.', { a: sc.destroyed[tm].toLocaleString(), b: sc.destroyed[1 - tm].toLocaleString() })} />
+                <div className="rp-sb-pending" title={t('Points this team gets if the phase ended now')}>{sc.phase == null ? '' : '+' + sc.pending[tm]}</div>
+              </div>
+            )
+          })}
+          <div className="rp-sb-score">
+            <b className="a">{sc.score[0]}</b>
+            <span>:</span>
+            <b className="b">{sc.score[1]}</b>
+            <small>{sc.phase == null ? t('Deployment') : tf('{phase}, each step +{n}', { phase: t(PHASES[sc.phase]), n: sc.worth })}</small>
+          </div>
+        </div>
         <div className="rp-bars">
           {bar('Units alive', 'alive')}
           {bar('Value on map', 'aliveValue')}
@@ -222,8 +244,28 @@ function ReplayView({ fid }: { fid: string }): React.JSX.Element {
         </section>
       ))}
       <p className="dim small">
-        {t('Test version. From the replay file the game downloaded. Phase 1 starts after the 1-minute deployment. Refunded units (planes back home, units sold) are not counted as alive.')}
+        {t('Test version. From the replay file the game downloaded. Phase 1 starts after the 1-minute deployment. Zone bars come from the recording; destruction bars count the value each team destroyed this phase (1,000 more than the other team = one step). Refunded units (planes back home, units sold) are not counted as alive.')}
       </p>
+    </div>
+  )
+}
+
+/** One scoring bar: three steps; filled up to the current value */
+function Track({ label, value, step, worth, title }: { label: string; value: number | null; step: number; worth: number; title: string }): React.JSX.Element {
+  const steps = value == null ? 0 : Math.min(3, Math.floor(value / step))
+  return (
+    <div className="rp-track" title={title}>
+      <span className="rp-track-lbl">{label}</span>
+      {[0, 1, 2].map((i) => {
+        const fill = value == null ? 0 : Math.max(0, Math.min(1, (value - i * step) / step))
+        return (
+          <span key={i} className={'rp-step' + (i < steps ? ' done' : '')}>
+            <i style={{ width: fill * 100 + '%' }} />
+            <em>+{worth || 1}</em>
+          </span>
+        )
+      })}
+      {value == null && <span className="dim small">{t('not in this replay')}</span>}
     </div>
   )
 }

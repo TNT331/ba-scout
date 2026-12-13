@@ -3,6 +3,7 @@
 import { specName } from '../units/recent'
 import type { UnitGroup } from '../ipc'
 import { unitGroup, unitNameOf } from '../units/threats'
+import { ZONE_STEP, type Scoreboard } from './stream'
 
 /** One downloaded replay file in the folder */
 export interface ReplayFile {
@@ -68,6 +69,8 @@ export interface ReplayView {
   players: ReplayPlayer[]
   units: ReplayUnit[]
   deaths: ReplayDeath[]
+  /** From the recording: zone bars and phase-end scores; null if the recording couldn't be read */
+  scoreboard: Scoreboard | null
 }
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -156,7 +159,8 @@ export function buildReplay(meta: any, playersFile: any, model: any, mapName: (r
     victoryLevel: model?.VictoryLevel ?? null,
     players,
     units,
-    deaths
+    deaths,
+    scoreboard: null
   }
 }
 
@@ -207,4 +211,66 @@ export function phaseOf(r: ReplayView, t: number): 0 | 1 | 2 | null {
   const m = t - r.deployment
   if (m < 0) return null
   return m < PHASE_SEC ? 0 : m < 2 * PHASE_SEC ? 1 : 2
+}
+
+/** Destruction: 1000 more destroyed value than the other team this phase = one step of the kill bar (user-confirmed) */
+export const KILL_STEP = 1000
+
+export interface ScoreAt {
+  phase: 0 | 1 | 2 | null
+  /** Points per step in this phase: 1, 2 or 3 */
+  worth: number
+  /** Total score so far (from the last phase end) */
+  score: [number, number]
+  /** Zone bars right now (0..600 each), from the recording; null if not available */
+  zones: [number, number] | null
+  zoneSteps: [number, number]
+  /** Value each team destroyed so far in this phase (cost of the enemy units they killed, loadouts included) */
+  destroyed: [number, number]
+  killSteps: [number, number]
+  /** Points each team would get if the phase ended now */
+  pending: [number, number]
+}
+
+export function scoreAt(r: ReplayView, t: number): ScoreAt {
+  const phase = phaseOf(r, t)
+  const worth = phase == null ? 0 : phase + 1
+  const sb = r.scoreboard
+  let score: [number, number] = [0, 0]
+  for (const [pt, a, b] of sb?.phaseScores || []) if (pt <= t) score = [a, b]
+  let zones: [number, number] | null = null
+  if (sb?.zones.length) {
+    zones = [0, 0]
+    // Only this phase's samples: the bars reset at each phase end (the first sample after it can still be the old value)
+    const from = phase == null ? 0 : r.deployment + phase * PHASE_SEC + 1.5
+    for (const [zt, a, b] of sb.zones) {
+      if (zt > t) break
+      if (zt >= from) zones = [a, b]
+    }
+  }
+  const destroyed: [number, number] = [0, 0]
+  if (phase != null) {
+    const from = r.deployment + phase * PHASE_SEC
+    const owner = new Map<number, string>()
+    const cost = new Map<number, number>()
+    for (const u of r.units) {
+      owner.set(u.net, u.owner)
+      cost.set(u.net, u.cost)
+    }
+    const team = new Map(r.players.map((p) => [p.id, p.team]))
+    for (const d of r.deaths) {
+      if (d.t < from) continue
+      if (d.t > t) break
+      const kt = d.killer != null ? team.get(owner.get(d.killer) || '') : undefined
+      const vt = team.get(owner.get(d.victim) || '')
+      if (kt == null || vt == null || kt === vt) continue
+      destroyed[kt] += cost.get(d.victim) || 0
+    }
+  }
+  const steps = (v: number, step: number): number => Math.max(0, Math.min(3, Math.floor(v / step)))
+  const zoneSteps: [number, number] = zones ? [steps(zones[0], ZONE_STEP), steps(zones[1], ZONE_STEP)] : [0, 0]
+  const diff = destroyed[0] - destroyed[1]
+  const killSteps: [number, number] = [steps(diff, KILL_STEP), steps(-diff, KILL_STEP)]
+  const pending: [number, number] = [(zoneSteps[0] + killSteps[0]) * worth, (zoneSteps[1] + killSteps[1]) * worth]
+  return { phase, worth, score, zones, zoneSteps, destroyed, killSteps, pending }
 }
