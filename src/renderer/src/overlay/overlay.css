@@ -769,3 +769,8 @@ svg.rb .rb-trail { animation: rb-fade 1.2s ease-out forwards; }
 @keyframes rb-pulse { from { opacity: 0.35; } to { opacity: 1; } }
 @keyframes rb-fade { from { opacity: 0.55; } to { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { svg.rb .rb-edge.up, svg.rb .rb-grow, svg.rb .rb-edge { animation: none; transition: none; } }
+svg.rb .rb-run.L { animation: rb-run-l 0.5s linear infinite; }
+svg.rb .rb-run.R { animation: rb-run-r 0.5s linear infinite; }
+@keyframes rb-run-l { from { transform: translateX(0); } to { transform: translateX(-10px); } }
+@keyframes rb-run-r { from { transform: translateX(0); } to { transform: translateX(10px); } }
+@media (prefers-reduced-motion: reduce) { svg.rb .rb-run.L, svg.rb .rb-run.R { animation: none; } }

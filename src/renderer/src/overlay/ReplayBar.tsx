@@ -27,8 +27,8 @@ const k = (v: number): string => (v >= 1000 ? (v / 1000).toFixed(1) + 'k' : Stri
 
 /**
  * One side of a row: grows from the centre outward; ticks mark the 3 steps.
- * The fill glides between readings; with fx, filling shows stripes running outward and a bright edge,
- * emptying leaves a fading trail of what was lost.
+ * The fill glides between readings; with fx, arrows run the way it moves (< or >), with a bright edge;
+ * emptying also leaves a fading trail of what was lost.
  */
 function Half(props: { team: 0 | 1; y: number; share: number; fx?: boolean }): React.JSX.Element {
   const { team, y, fx } = props
@@ -39,8 +39,8 @@ function Half(props: { team: 0 | 1; y: number; share: number; fx?: boolean }): R
   useEffect(() => {
     const was = prev.current
     prev.current = share
-    if (share > was + 0.002) setTrend(1)
-    else if (share < was - 0.002) {
+    if (share > was + 0.0005) setTrend(1)
+    else if (share < was - 0.0005) {
       setTrend(-1)
       // A big drop is a phase reset or a skip: no trail for that
       if (was - share < 0.5) setTrail({ from: was, key: Date.now() })
@@ -68,7 +68,10 @@ function Half(props: { team: 0 | 1; y: number; share: number; fx?: boolean }): R
       </clipPath>
       <g clipPath={`url(#${id})`}>
         <rect x={x0} y={y} width={BAR} height={10} fill={`url(#rb${team})`} />
-        {fx && trend === 1 && <rect x={x0} y={y} width={BAR} height={10} fill={`url(#rbStripe${team})`} opacity={0.45} />}
+        {fx && trend !== 0 && (
+          // Arrows run the way the bar moves: Alpha grows to the left, Bravo to the right; emptying runs back to the centre
+          <Arrows x0={x0} y={y} dir={(trend === 1) === left ? 'L' : 'R'} />
+        )}
       </g>
       {fx && share > 0 && trend !== 0 && (
         <rect
@@ -84,6 +87,27 @@ function Half(props: { team: 0 | 1; y: number; share: number; fx?: boolean }): R
         const x = left ? 460 - (BAR * i) / 3 : 540 + (BAR * i) / 3
         return <line key={i} x1={x} y1={y} x2={x} y2={y + 10} stroke="#0e1420" strokeWidth={2} />
       })}
+    </g>
+  )
+}
+
+/** A row of < or > across a bar, sliding the way they point */
+function Arrows({ x0, y, dir }: { x0: number; y: number; dir: 'L' | 'R' }): React.JSX.Element {
+  const d = dir === 'L' ? 'l-3.5 3.5 l3.5 3.5' : 'l3.5 3.5 l-3.5 3.5'
+  const n = BAR / 10 + 2
+  return (
+    <g className={'rb-run ' + dir} opacity={0.55}>
+      {Array.from({ length: n }, (_, i) => (
+        <path
+          key={i}
+          d={`M${x0 - 10 + i * 10 + (dir === 'L' ? 6.5 : 3.5)} ${y + 1.5} ${d}`}
+          fill="none"
+          stroke="#ffffff"
+          strokeWidth={2}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      ))}
     </g>
   )
 }
@@ -203,13 +227,6 @@ export default function ReplayBar(): React.JSX.Element | null {
           <stop offset="0" stopColor={RED} />
           <stop offset="1" stopColor="#ffa3a3" />
         </linearGradient>
-        {/* Stripes that run outward while a zone bar fills */}
-        {[0, 1].map((tm) => (
-          <pattern key={tm} id={`rbStripe${tm}`} width={12} height={10} patternUnits="userSpaceOnUse" patternTransform="skewX(-30)">
-            <rect width={5} height={10} fill="#ffffff" />
-            <animateTransform attributeName="patternTransform" type="translate" from="0 0" to={tm === 0 ? '-12 0' : '12 0'} dur="0.6s" repeatCount="indefinite" additive="sum" />
-          </pattern>
-        ))}
       </defs>
       <rect width={1000} height={140} fill="url(#rbBg)" />
       {/* Middle: score, then replay clock and phase time left */}

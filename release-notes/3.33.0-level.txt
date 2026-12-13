@@ -1,2 +1,2 @@
-# BA Scout 3.33.0 nightly: replay reader + scoreboard + in-game replay bar (Option A, animated zone bars). Pre-release on TNT331/ba-scout, not an update.
+# BA Scout 3.33.0 nightly: replay bar Option A, zone bars with < > arrows while filling/emptying. Pre-release on TNT331/ba-scout, not an update.
 nightly
