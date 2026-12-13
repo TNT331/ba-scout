@@ -42,7 +42,7 @@ export function DeckSpecs({ specs, fallback }: { specs: { id: number; name: stri
   return <SpecIcons ids={specs.map((x) => x.id)} names={specs.map((x) => x.name)} />
 }
 
-/** The game's FightID with a copy button, to paste into the game's Match History search */
+/** The game's replay ID (the game calls it FightID) with a copy button, to paste into the game's Match History search */
 export function FightId({ id, compact }: { id: string | number; compact?: boolean }): React.JSX.Element {
   const [done, setDone] = useState(false)
   const copy = (e: React.MouseEvent): void => {
@@ -58,9 +58,9 @@ export function FightId({ id, compact }: { id: string | number; compact?: boolea
       className={'fight-id' + (compact ? ' compact' : '') + (done ? ' done' : '')}
       onClick={copy}
       onKeyDown={(e) => e.stopPropagation()}
-      title={t("Copy the FightID. In the game, open Match History and search it to watch the replay.")}
+      title={t("Copy the replay ID. In the game, open Match History and search it to watch the replay.")}
     >
-      {!compact && <span className="dim">FightID</span>} {String(id)} <b>{done ? t('Copied') : t('Copy')}</b>
+      {!compact && <span className="dim">{t('Replay ID')}</span>} {String(id)} <b>{done ? t('Copied') : t('Copy')}</b>
     </button>
   )
 }
