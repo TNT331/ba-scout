@@ -46,7 +46,7 @@ jobs:
           $level = $levelLines | Select-Object -First 1
           $replace = $levelLines -contains 'replace'
           # 'test': a build for the owner only. The zip stays on this run's page (Artifacts); nothing is published
-          if ($level -eq 'test') { Write-Host "Test build $ver: download it from this run's Artifacts. Not published."; exit 0 }
+          if ($level -eq 'test') { Write-Host "Test build ${ver}: download it from this run's Artifacts. Not published."; exit 0 }
           if ($level -notin @('major', 'minor')) { throw "release-notes/$ver-level.txt must say major or minor" }
           $zip = "dist/BA-Scout-Portable-$ver.zip"
           # Release page notes: English, then Japanese

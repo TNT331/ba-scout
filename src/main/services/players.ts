@@ -92,7 +92,7 @@ export function mapName(id?: number): string {
 /** The game's own map name; a name we can't match is logged once so it can be added */
 export function shownMap(raw: string): string {
   const name = gameMapName(raw)
-  if (!isGameMap(name)) logOnce('map:' + raw, 'Map name not in the game list: ' + raw)
+  if (!isGameMap(name)) logOnce('map:' + raw, 'INFO', 'maps', 'Map name not in the game list: ' + raw)
   return name
 }
 
