@@ -1,3 +1,5 @@
+Replays: the replay clock is now read on bright backgrounds too (it fell back to guessing and drifted, e.g. kept counting while paused)
+Replays: the Destroyed bar leaves a fading shadow when it drops
 Replays: a game that ended before all 3 phases (46 min) shows "<team> surrendered" when the slider or replay reaches the end
 Fix: the replay bar was drawn tiny inside its window; it now fills its full width
 Fix: in-app updates to nightly builds failed with "The download was damaged" (the install check expected the full nightly number inside the app)

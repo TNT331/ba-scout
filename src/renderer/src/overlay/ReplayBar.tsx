@@ -30,8 +30,10 @@ const k = (v: number): string => (v >= 1000 ? (v / 1000).toFixed(1) + 'k' : Stri
  * The fill glides between readings; with fx, arrows run the way it moves (< or >), with a bright edge;
  * emptying also leaves a fading trail of what was lost.
  */
-function Half(props: { team: 0 | 1; y: number; share: number; fx?: boolean }): React.JSX.Element {
+function Half(props: { team: 0 | 1; y: number; share: number; fx?: boolean; trail?: boolean }): React.JSX.Element {
   const { team, y, fx } = props
+  // The fading trail of what was lost: zone bars (with fx) and the Destroyed bar
+  const fade = fx || props.trail
   const share = Math.max(0, Math.min(1, props.share))
   const prev = useRef(share)
   const [trend, setTrend] = useState<-1 | 0 | 1>(0)
@@ -60,7 +62,7 @@ function Half(props: { team: 0 | 1; y: number; share: number; fx?: boolean }): R
   return (
     <g>
       <rect x={x0} y={y} width={BAR} height={10} fill="#141b26" />
-      {fx && trail && (
+      {fade && trail && (
         <rect key={trail.key} className="rb-trail" x={left ? 460 - BAR * trail.from : 540} y={y} width={BAR * trail.from} height={10} fill="#ffffff" />
       )}
       <clipPath id={id}>
@@ -200,7 +202,7 @@ export default function ReplayBar(): React.JSX.Element | null {
             : `${t('on map')} ${k(units[0].value)} · ${units[0].alive} ${t('units')}`}
         </text>
         <Half team={team} y={105} share={zone(team)} fx />
-        <Half team={team} y={125} share={kill(team)} />
+        <Half team={team} y={125} share={kill(team)} trail />
         <g fontSize={11} textAnchor={flip ? 'start' : 'end'}>
           <text x={flip ? 868 : 132} y={115} fill={s.zones?.[team] ? '#cfd6e2' : '#5d6675'}>
             {Math.round(s.zones?.[team] ?? 0)}

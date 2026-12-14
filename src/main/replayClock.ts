@@ -136,9 +136,21 @@ export function readGlyphs(bgra: Buffer, size: { width: number; height: number }
   const y0 = Math.max(0, Math.round(spot.y - h * 0.016))
   const y1 = Math.min(h - 1, Math.round(spot.y + h * 0.016))
   if (x1 - x0 < 8) return []
+  // Bright digits on whatever is behind the clock (dark UI, or a bright sky through it): the cut-off sits halfway
+  // between the background (median) and the digits (the brightest few percent)
+  const lums: number[] = []
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    const [r, g, b] = px(x, y)
+    lums.push((r + g + b) / 3)
+  }
+  lums.sort((a, b) => a - b)
+  const bg = lums[lums.length >> 1]
+  const top = lums[Math.floor(lums.length * 0.97)]
+  if (top - bg < 40) return []
+  const cut = (bg + top) / 2
   const on = (x: number, y: number): boolean => {
     const [r, g, b] = px(x, y)
-    return (r + g + b) / 3 > 140
+    return (r + g + b) / 3 > cut
   }
   // Split into characters by empty columns
   const runs: [number, number][] = []
