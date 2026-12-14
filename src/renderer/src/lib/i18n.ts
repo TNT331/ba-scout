@@ -824,6 +824,7 @@ const JA: Record<string, string> = {
   'Official': '正式版',
   'Nightly (test builds)': 'ナイトリー（テスト版）',
   'Nightly also offers the test builds Claude uploads, as normal updates. Back on Official, you get the next official release.': 'ナイトリーではテスト版も通常の更新として届きます。正式版に戻すと、次の正式リリースが届きます。',
+  '{team} surrendered': '{team} が降伏',
   'Victory': '勝利',
   'Defeat': '敗北',
   'Team': 'チーム',

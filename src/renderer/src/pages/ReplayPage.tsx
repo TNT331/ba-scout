@@ -2,7 +2,7 @@
 // Version 1: plain tables to check the numbers; the observer-style overlay comes later.
 import { useEffect, useMemo, useState } from 'react'
 import type { ReplayFile, ReplayView } from '@shared/replay/model'
-import { KILL_STEP, PHASE_SEC, phaseOf, replayAt, scoreAt } from '@shared/replay/model'
+import { KILL_STEP, PHASE_SEC, phaseOf, replayAt, scoreAt, surrenderedTeam } from '@shared/replay/model'
 import { ZONE_STEP } from '@shared/replay/stream'
 import { useStore } from '../store'
 import { Button } from '../components/ui'
@@ -103,6 +103,7 @@ function ReplayView({ fid }: { fid: string }): React.JSX.Element {
   if (!r || !at || !strip || !sc) return <div className="page"><p className="dim">{t('Reading the replay…')}</p></div>
 
   const ph = phaseOf(r, time)
+  const gaveUp = surrenderedTeam(r)
   const sum = (tm: 0 | 1, k: 'alive' | 'aliveValue' | 'lost' | 'kills' | 'deployed'): number =>
     r.players.filter((p) => p.team === tm).reduce((s, p) => s + (at.get(p.id)?.[k] || 0), 0)
   const bar = (label: string, k: 'alive' | 'aliveValue' | 'lost' | 'kills'): React.JSX.Element => {
@@ -155,13 +156,17 @@ function ReplayView({ fid }: { fid: string }): React.JSX.Element {
           <b>{r.score[0]} : {r.score[1]}</b>
           <span className="b">{TEAM[1]}</span>
         </div>
-        <div className="dim">{r.winner == null ? t('Unrated') : tf('{team} wins', { team: TEAM[r.winner] })}</div>
+        <div className="dim">
+          {r.winner == null ? t('Unrated') : tf('{team} wins', { team: TEAM[r.winner] })}
+          {gaveUp != null && ' · ' + tf('{team} surrendered', { team: TEAM[gaveUp] })}
+        </div>
       </section>
 
       <section className="panel">
         <div className="rp-time">
           <b>{clock(time)}</b>
           <span className="dim">{ph == null ? t('Deployment') : t(PHASES[ph])}</span>
+          {gaveUp != null && time >= r.length - 1 && <span className="tag over">{tf('{team} surrendered', { team: TEAM[gaveUp] })}</span>}
           <input type="range" min={0} max={r.length} step={1} value={time} onChange={(e) => setTime(Number(e.target.value))} aria-label={t('Replay time')} />
           <span className="dim">{clock(r.length)}</span>
         </div>

@@ -2,9 +2,9 @@
 // Drawn on a 1000 x 140 box that scales to the window (the window's size follows the screen height).
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ReplayView } from '@shared/replay/model'
-import { KILL_STEP, PHASE_SEC, phaseOf, replayAt, scoreAt } from '@shared/replay/model'
+import { KILL_STEP, PHASE_SEC, phaseOf, replayAt, scoreAt, surrenderedTeam } from '@shared/replay/model'
 import { ZONE_STEP } from '@shared/replay/stream'
-import { setLang, t } from '../lib/i18n'
+import { setLang, t, tf } from '../lib/i18n'
 import flagUs from '../assets/game/flag-us.png'
 import flagRu from '../assets/game/flag-ru.png'
 
@@ -165,8 +165,11 @@ export default function ReplayBar(): React.JSX.Element | null {
   const phaseStart = phase == null ? 0 : phaseEnd - PHASE_SEC
   const left = Math.max(0, Math.min(phaseEnd, view.length) - now)
   const done = Math.max(0, Math.min(1, (now - phaseStart) / (phaseEnd - phaseStart || 1)))
+  const gaveUp = surrenderedTeam(view)
   const status = over
-    ? t('Final')
+    ? gaveUp != null
+      ? tf('{team} surrendered', { team: gaveUp === 0 ? 'Alpha' : 'Bravo' })
+      : t('Final')
     : phase == null && now < view.deployment
       ? `${t('Deployment')} · ${mmss(left)} ${t('left')}`
       : `${t(`Phase ${(phase ?? 0) + 1}`)} · ${mmss(left)} ${t('left')}`

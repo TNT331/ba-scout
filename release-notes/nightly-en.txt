@@ -1,3 +1,4 @@
+Replays: a game that ended before all 3 phases (46 min) shows "<team> surrendered" when the slider or replay reaches the end
 Fix: the replay bar was drawn tiny inside its window; it now fills its full width
 Fix: in-app updates to nightly builds failed with "The download was damaged" (the install check expected the full nightly number inside the app)
 Overlays only show while Broken Arrow is the window in front (Preview and move mode still show anytime)

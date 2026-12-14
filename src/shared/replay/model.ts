@@ -274,3 +274,13 @@ export function scoreAt(r: ReplayView, t: number): ScoreAt {
   const pending: [number, number] = [(zoneSteps[0] + killSteps[0]) * worth, (zoneSteps[1] + killSteps[1]) * worth]
   return { phase, worth, score, zones, zoneSteps, destroyed, killSteps, pending }
 }
+
+/**
+ * The team that surrendered, or null. Your rule: a game that ends before all three phases are played
+ * (deployment + 3 x 15 min = 46 min) ended by surrender; the losing team is the one that gave up.
+ */
+export function surrenderedTeam(r: ReplayView): 0 | 1 | null {
+  if (r.winner == null) return null
+  const full = r.deployment + 3 * PHASE_SEC
+  return r.length < full - 5 ? ((1 - r.winner) as 0 | 1) : null
+}
