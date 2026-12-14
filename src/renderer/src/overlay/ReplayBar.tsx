@@ -219,10 +219,10 @@ export default function ReplayBar(): React.JSX.Element | null {
     <svg className="rb" viewBox="0 0 1000 140" preserveAspectRatio="xMidYMin meet" width="100%" height="100%">
       <defs>
         <linearGradient id="rbBg" x1="0" x2="1">
-          <stop offset="0" stopColor="#0e1420" stopOpacity={0.2} />
-          <stop offset="0.35" stopColor="#0e1420" stopOpacity={0.93} />
-          <stop offset="0.65" stopColor="#0e1420" stopOpacity={0.93} />
-          <stop offset="1" stopColor="#0e1420" stopOpacity={0.2} />
+          {/* Nearly solid all the way across: it covers the game's own top bar underneath */}
+          <stop offset="0" stopColor="#0b1018" stopOpacity={0.97} />
+          <stop offset="0.5" stopColor="#0e1420" stopOpacity={0.98} />
+          <stop offset="1" stopColor="#0b1018" stopOpacity={0.97} />
         </linearGradient>
         <linearGradient id="rb0" x1="1" x2="0">
           <stop offset="0" stopColor={BLUE} />

@@ -1,2 +1,2 @@
-# BA Scout 3.33.0 nightly: replay clock on bright backgrounds, Destroyed bar trail, surrender marker. Pre-release on TNT331/ba-scout.
+# BA Scout 3.33.0 nightly: solid replay top bar. Pre-release on TNT331/ba-scout.
 nightly

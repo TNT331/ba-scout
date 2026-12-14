@@ -1,3 +1,4 @@
+Replays: the top bar is now nearly solid, so the game's own top bar no longer shows through
 Replays: the replay clock is now read on bright backgrounds too (it fell back to guessing and drifted, e.g. kept counting while paused)
 Replays: the Destroyed bar leaves a fading shadow when it drops
 Replays: a game that ended before all 3 phases (46 min) shows "<team> surrendered" when the slider or replay reaches the end
