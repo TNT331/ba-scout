@@ -1,2 +1,2 @@
-# BA Scout 3.33.0 nightly: overlays only while the game is in front, replay fixes (no self-only overlay, F7 = replay bar, bar stays until clock gone, more log). Pre-release on TNT331/ba-scout.
+# BA Scout 3.33.0 nightly: nightly in-app update fix (full version inside the app) + overlays only while game in front + replay fixes. Pre-release on TNT331/ba-scout.
 nightly

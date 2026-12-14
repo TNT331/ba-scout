@@ -1,3 +1,4 @@
+Fix: in-app updates to nightly builds failed with "The download was damaged" (the install check expected the full nightly number inside the app)
 Overlays only show while Broken Arrow is the window in front (Preview and move mode still show anytime)
 Replays: the scouting overlay no longer pops with only you while a replay loads; BA Scout never scouts just yourself
 Replays: F7 shows and hides the replay bar instead of the scouting overlay

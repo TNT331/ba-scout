@@ -35,6 +35,12 @@ jobs:
             if ($level -in @('nightly', 'test')) { "BA_BUILD=${{ github.run_number }}" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8 }
           }
       - run: npm run build:app
+      # Nightly: the app's own package.json carries the full nightly version (3.33.0.14), so the portable folder, the zip
+      # name and the updater's "is this the version we expected" check all agree
+      - name: Nightly version in the app
+        if: env.BA_BUILD != ''
+        shell: pwsh
+        run: node -e "const f='package.json';const fs=require('fs');const j=JSON.parse(fs.readFileSync(f,'utf8'));j.version=j.version.split('.').slice(0,3).join('.')+'.'+process.env.BA_BUILD;fs.writeFileSync(f,JSON.stringify(j,null,2)+'\n');console.log('nightly version',j.version)"
       - run: scripts\make-portable.cmd
         shell: cmd
       - uses: actions/upload-artifact@v4
@@ -52,6 +58,8 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $repo = 'TNT331/ba-scout-releases'
           $ver = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          # A nightly build changed package.json to the 4-number version: the release files are named by the base version
+          if ($env:BA_BUILD) { $ver = ($ver.Split('.')[0..2] -join '.') }
           $tag = "v$ver"
           if (-not (Test-Path "release-notes/$ver-level.txt")) { Write-Host "No release-notes/$ver-level.txt: nothing to publish"; exit 0 }
           $levelLines = (Get-Content "release-notes/$ver-level.txt") | Where-Object { $_ -and -not $_.StartsWith('#') } | ForEach-Object { $_.Trim() }
@@ -63,10 +71,8 @@ jobs:
             $env:GH_TOKEN = $env:OWN_TOKEN
             $own = '${{ github.repository }}'
             $nver = "$ver.${{ github.run_number }}"
-            $built = "dist/BA-Scout-Portable-$ver.zip"
-            if (-not (Test-Path $built)) { throw "Build output $built is missing" }
             $nzip = "dist/BA-Scout-Portable-$nver.zip"
-            Move-Item $built $nzip -Force
+            if (-not (Test-Path $nzip)) { throw "Build output $nzip is missing" }
             $readLines = { param($f) if (Test-Path $f) { (Get-Content $f -Encoding utf8) | ForEach-Object { ($_ -replace '^\s*[-*]\s+', '').Trim() } | Where-Object { $_ } } else { @() } }
             $en = @(& $readLines 'release-notes/nightly-en.txt')
             $ja = @(& $readLines 'release-notes/nightly-ja.txt')

@@ -6,5 +6,7 @@ declare const __BA_BUILD__: string | undefined
 
 const build = typeof __BA_BUILD__ === 'string' && /^\d{1,6}$/.test(__BA_BUILD__) ? __BA_BUILD__ : ''
 
-export const APP_VERSION = app.getVersion() + (build ? '.' + build : '')
-export const IS_NIGHTLY = !!build
+const base = app.getVersion()
+// Nightly builds carry the 4-number version in package.json; older nightlies only had the build number baked in
+export const APP_VERSION = base.split('.').length > 3 || !build ? base : base + '.' + build
+export const IS_NIGHTLY = APP_VERSION.split('.').length > 3

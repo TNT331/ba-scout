@@ -245,7 +245,9 @@ export async function checkUnpacked(dir: string, version: string): Promise<strin
   }
   try {
     const pkg = JSON.parse(await readFile(join(dir, 'resources', 'app', 'package.json'), 'utf8')) as { version?: string }
-    if (pkg.version !== version) return `package.json says ${pkg.version}, expected ${version}`
+    // A nightly (3.33.0.14) may carry only its base version (3.33.0) in package.json; the zip's fingerprint was checked already
+    const base = version.split('.').slice(0, 3).join('.')
+    if (pkg.version !== version && !(version.split('.').length > 3 && pkg.version === base)) return `package.json says ${pkg.version}, expected ${version}`
   } catch {
     return 'resources\\app\\package.json missing'
   }
