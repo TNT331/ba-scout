@@ -10,10 +10,14 @@ import './overlay.css'
 window.addEventListener('error', (e) => void window.BA?.logError?.(`${e.message} at ${e.filename}:${e.lineno}`))
 window.addEventListener('unhandledrejection', (e) => void window.BA?.logError?.('unhandled: ' + String((e.reason as Error)?.stack || e.reason)))
 
+// The replay bar fills its whole window (the scouting overlay sizes its window to its content instead)
+const replay = new URLSearchParams(location.search).has('replay')
+if (replay) document.body.classList.add('replay-body')
+
 createRoot(document.getElementById('root') as HTMLElement).render(
   <StrictMode>
     <ErrorBoundary where="overlay" compact>
-      {new URLSearchParams(location.search).has('replay') ? <ReplayBar /> : <Overlay />}
+      {replay ? <ReplayBar /> : <Overlay />}
     </ErrorBoundary>
   </StrictMode>
 )
