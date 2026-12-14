@@ -4,6 +4,7 @@ import type { MatchInfo, PlayerData } from '../types/batrace'
 import { detectInactive, teamOf } from '../dragon/score'
 import { factionName, readMatch, specName } from '../units/recent'
 import { isPlane, unitCost, unitGroup, unitNameOf } from '../units/threats'
+import { buildDeep } from './breakdown'
 
 const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0)
 const r1 = (x: number): number => Math.round(x * 10) / 10
@@ -70,6 +71,7 @@ function pressureOf(p: PlayerData, spent: number): number {
 export function buildGame(fid: string, mi: MatchInfo, mapName: (id?: number) => string): GameView {
   const inactive = detectInactive(mi)
   const pressureById = new Map<string, number>()
+  const deep = buildDeep(mi, teamOf)
   const players: GamePlayer[] = Object.values(mi.Data || {})
     .filter((p) => teamOf(p) === 0 || teamOf(p) === 1)
     .map((p) => {
@@ -109,7 +111,8 @@ export function buildGame(fid: string, mi: MatchInfo, mapName: (id?: number) => 
         inactive: inactive.has(id),
         score: null,
         place: null,
-        units
+        units,
+        deep: deep.get(id)
       }
     })
 

@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import type { GamePlayer, GameView } from '@shared/ipc'
 import { Button } from '../components/ui'
 import { Flag } from '../components/PlayerBits'
+import { GameDeep } from '../components/GameDeep'
 import { FightId, PlaceTag, Score, SpecIcons, awards, type Award } from '../components/GameBits'
 import { useStore } from '../store'
 import { t, tf } from '../lib/i18n'
@@ -153,6 +154,15 @@ function TeamTable({
   const status = useStore((s) => s.status)
   const colors = palette(config, status)
   const meId = useStore((s) => s.status?.me?.id)
+  // Players whose breakdown is open
+  const [open, setOpen] = useState<Set<string>>(new Set())
+  const toggle = (id: string): void =>
+    setOpen((o) => {
+      const n = new Set(o)
+      if (n.has(id)) n.delete(id)
+      else n.add(id)
+      return n
+    })
   return (
     <section className={'panel game-team' + (tone ? ' tone-' + tone : '')}>
       <div className="game-team-head">
@@ -195,8 +205,12 @@ function TeamTable({
           </tr>
         </thead>
         {team.map((p) => (
-          <tbody key={p.id} className={(isMine(p, meId) ? 'me' : '') + (p.inactive ? ' afk' : '') || undefined}>
-            <tr>
+          <tbody key={p.id} className={(isMine(p, meId) ? 'me' : '') + (p.inactive ? ' afk' : '') + (open.has(p.id) ? ' open' : '') || undefined}>
+            <tr
+              className={p.deep ? 'gd-toggle' : undefined}
+              onClick={p.deep ? () => toggle(p.id) : undefined}
+              title={p.deep ? t(open.has(p.id) ? 'Click to close' : 'Click for units, logistics and more') : undefined}
+            >
               <td className="num"><PlaceTag place={p.place} award={award.get(p.id)} /></td>
               <td>
                 <span className="game-deck">
@@ -205,7 +219,16 @@ function TeamTable({
                 </span>
               </td>
               <td>
-                <button type="button" className="linkish" style={{ color: readable(nameColor(p, colors)) }} onClick={() => go({ name: 'player', id: p.id, label: p.name })}>
+                {p.deep && <span className="gd-chev">{open.has(p.id) ? '▾' : '▸'}</span>}
+                <button
+                  type="button"
+                  className="linkish"
+                  style={{ color: readable(nameColor(p, colors)) }}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    go({ name: 'player', id: p.id, label: p.name })
+                  }}
+                >
                   {p.name}
                 </button>
                 {isMine(p, meId) && <span className="tag you">{t('You')}</span>}
@@ -231,6 +254,13 @@ function TeamTable({
               </td>
               <td className="num">{p.zones}</td>
             </tr>
+            {p.deep && open.has(p.id) && (
+              <tr className="gd-row">
+                <td colSpan={11}>
+                  <GameDeep d={p.deep} id={p.id} name={p.name} />
+                </td>
+              </tr>
+            )}
           </tbody>
         ))}
       </table>

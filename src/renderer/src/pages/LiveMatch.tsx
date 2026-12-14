@@ -53,6 +53,16 @@ export default function LiveMatch(): React.JSX.Element {
           </p>
         </div>
         <div className="head-actions">
+          {over && query.fid && (
+            <Button
+              kind={post ? 'primary' : undefined}
+              disabled={!post}
+              title={post ? t('The same game page as in match history: scores, units, logistics') : t('Waiting for BATRACE to have this game (checks every minute)')}
+              onClick={() => useStore.getState().go({ name: 'game', fid: String(query.fid) })}
+            >
+              {t('Game breakdown')}
+            </Button>
+          )}
           <Button onClick={() => void window.BA.toggleOverlay()} keys={config?.hotkeys.overlayToggle} disabled={!config?.overlayEnabled}>
             {t(overlay?.visible ? 'Hide overlay' : 'Show overlay')}
           </Button>

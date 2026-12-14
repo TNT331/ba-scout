@@ -1,2 +1,2 @@
-# BA Scout 3.33.0 nightly: replays are detected (no scouting overlay, bar shows by itself), Reload shows just-finished games, replay bar Option A. Pre-release on TNT331/ba-scout, not an update.
+# BA Scout 3.33.0 nightly: game breakdown per player (units used per type, categories, logistics share), Game breakdown button after a match, replay bar, replay detection. Pre-release on TNT331/ba-scout, not an update.
 nightly

@@ -65,6 +65,8 @@ export interface GamePlayer {
   /** 1 to 10 by game score across both teams (1 = MVP); null when AFK */
   place: number | null
   units: { id: number; name: string; count: number; group: string }[]
+  /** Detailed breakdown: units per type, categories, supply (older saved games may lack it) */
+  deep?: import('./stats/breakdown').PlayerDeep
 }
 
 /** A finished game, both teams */
