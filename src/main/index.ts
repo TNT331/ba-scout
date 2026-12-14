@@ -1,4 +1,5 @@
 // Main process
+import { APP_VERSION } from './appVersion'
 import { app, BrowserWindow, Notification, net, shell } from 'electron'
 import { spawn } from 'node:child_process'
 import { tmpdir } from 'node:os'
@@ -98,7 +99,7 @@ export interface Services {
 const gotLock = app.requestSingleInstanceLock()
 if (!gotLock) app.quit()
 /** Started by the update helper (--update-from / --update-failed): read the flags, write our pid right away */
-const updateBoot: Boot | null = gotLock && app.isPackaged ? readBoot(process.argv, dirname(process.execPath), app.getVersion()) : null
+const updateBoot: Boot | null = gotLock && app.isPackaged ? readBoot(process.argv, dirname(process.execPath), APP_VERSION) : null
 
 let win: BrowserWindow | null = null
 let services: Services | null = null
@@ -206,7 +207,7 @@ function legacyPaths(): { gameDir?: string; logDir?: string } {
 function startServices(): Services {
   const dataDir = app.getPath('userData')
   initLog(dataDir)
-  log('INFO', 'app', `BA Scout ${app.getVersion()} starting`, { platform: process.platform, electron: process.versions.electron })
+  log('INFO', 'app', `BA Scout ${APP_VERSION} starting`, { platform: process.platform, electron: process.versions.electron })
   const config = new Config(dataDir)
   log('INFO', 'app', 'settings', { logDir: config.get('logDir'), kdMinMinutes: config.get('kdMinMinutes'), recentGames: 30 })
   if (!config.get('logDir')) {
@@ -240,7 +241,7 @@ function startServices(): Services {
   const global = new GlobalList(db, {
     server: () => String((config.get('devMode') && config.get('globalServer')) || GLOBAL_SERVER_URL || ''),
     installId: () => String(config.get('installId') || ''),
-    appVersion: app.getVersion(),
+    appVersion: APP_VERSION,
     reporter: () => {
       const name = parser.snapshot().localName
       return { pid: localPid(name), name }
@@ -878,7 +879,7 @@ function startServices(): Services {
     const w = watcher.state()
     const logDir = String(config.get('logDir') || '')
     return {
-      version: app.getVersion(),
+      version: APP_VERSION,
       dev: !app.isPackaged,
       logDir,
       logFound: !!logDir && existsSync(logDir),
@@ -898,7 +899,7 @@ function startServices(): Services {
   // App updates (GitHub releases repo): own server, never touches BATRACE's pacing
   const env = process.env
   const updater = new Updater({
-    current: app.getVersion(),
+    current: APP_VERSION,
     appDir: dirname(process.execPath),
     packaged: app.isPackaged,
     platform: process.platform,
@@ -907,6 +908,7 @@ function startServices(): Services {
     fetch: (url, init) => net.fetch(url, init),
     autoCheck: () => config.get('updateCheck') !== false,
     getSkip: () => config.get('updateSkip') ?? null,
+    getChannel: () => (config.get('devMode') && config.get('updateChannel') === 'nightly' ? 'nightly' : 'official'),
     setSkip: (v) => {
       config.set({ updateSkip: v })
       send('config:changed', config.all())

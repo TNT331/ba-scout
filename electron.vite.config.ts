@@ -7,6 +7,8 @@ const shared = resolve(__dirname, 'src/shared')
 export default defineConfig({
   main: {
     plugins: [externalizeDepsPlugin()],
+    // Nightly test builds: the build number GitHub gives (appVersion.ts)
+    define: { __BA_BUILD__: JSON.stringify(process.env.BA_BUILD || '') },
     resolve: { alias: { '@shared': shared } }
   },
   preload: {

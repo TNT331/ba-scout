@@ -7,7 +7,7 @@ import { once } from 'node:events'
 import { join, resolve, sep } from 'node:path'
 import { accessSync, constants as fsConst, unlinkSync, writeFileSync } from 'node:fs'
 import type { UpdateError, UpdateNote, UpdateState } from '@shared/ipc'
-import { MANIFEST_URL, RELEASES_PAGE, belowMin, compareVersions, levelFor, notesFor, parseManifest, zipUrl, type Manifest } from './version'
+import { MANIFEST_URL, NIGHTLY_MANIFEST_URL, RELEASES_PAGE, belowMin, compareVersions, levelFor, notesFor, notesOf, parseManifest, zipUrl, type Manifest, type UpdateSource } from './version'
 import { ZipError, checkUnpacked, unzipApp } from './unzip'
 import { checkIncoming, itemsToMoveOut, swapScript } from './swapScript'
 import { cleanup, helperLog, readyUsable, updateDir, verifiedUsable, writeOk, type Boot, type ReadyInfo, type VerifiedInfo } from './startup'
@@ -40,6 +40,8 @@ export interface UpdaterDeps {
   /** Settings.updateCheck */
   autoCheck: () => boolean
   getSkip: () => string | null
+  /** Settings.updateChannel: nightly also checks the nightly test builds (dev mode) */
+  getChannel: () => 'official' | 'nightly'
   setSkip: (v: string | null) => void
   meta: { get: (k: string) => string | null; set: (k: string, v: string) => void }
   inMatch: () => boolean
@@ -126,6 +128,8 @@ export class Updater {
       checkedAt: null,
       inMatch: false,
       queued: false,
+      channel: d.getChannel(),
+      currentNotes: null,
       last: null
     }
     const boot = d.boot
@@ -265,10 +269,11 @@ export class Updater {
     const before = this.s.phase
     if (before !== 'ready') this.set({ phase: 'checking', error: manual ? null : this.s.error })
     try {
-      const m = await this.fetchManifest()
+      const m = await this.fetchNewest()
       this.m = m
       this.s.checkedAt = Date.now()
       const cur = this.d.current
+      this.s.currentNotes = notesOf(m, cur) ?? this.currentNotesFrom ?? null
       if (compareVersions(m.version, cur) <= 0) {
         this.set({ phase: before === 'ready' ? 'ready' : 'none', latest: m.version, level: null, notes: [], size: null, error: null })
         if (before !== 'ready') this.ready = null
@@ -307,10 +312,33 @@ export class Updater {
     return this.state()
   }
 
-  private async fetchManifest(): Promise<Manifest> {
+  /** Notes of the running version seen in the other channel's update.json (nightly channel) */
+  private currentNotesFrom: ReturnType<typeof notesOf> = null
+
+  /**
+   * Official channel: the official release. Nightly channel: whichever is newer, the official release or the
+   * latest nightly build (one failing is fine while the other answers).
+   */
+  private async fetchNewest(): Promise<Manifest> {
+    const channel = this.d.getChannel()
+    this.s.channel = channel
+    if (channel !== 'nightly') return { ...(await this.fetchManifest(MANIFEST_URL)), source: 'official' }
+    const [off, nig] = await Promise.allSettled([this.fetchManifest(MANIFEST_URL), this.fetchManifest(NIGHTLY_MANIFEST_URL)])
+    const got: Manifest[] = []
+    if (off.status === 'fulfilled') got.push({ ...off.value, source: 'official' as UpdateSource })
+    if (nig.status === 'fulfilled') got.push({ ...nig.value, source: 'nightly' as UpdateSource })
+    if (!got.length) throw off.status === 'rejected' ? off.reason : new UpdErr('server', 'no update info')
+    if (nig.status === 'rejected') this.d.log('WARN', 'nightly update check failed', String((nig.reason as Error)?.message || nig.reason))
+    got.sort((a, b) => compareVersions(b.version, a.version))
+    const cur = this.d.current
+    this.currentNotesFrom = got.map((m) => notesOf(m, cur)).find((n) => n) ?? null
+    return got[0]
+  }
+
+  private async fetchManifest(url: string): Promise<Manifest> {
     let res: Response
     try {
-      res = await this.d.fetch(MANIFEST_URL, { signal: AbortSignal.timeout(CHECK_TIMEOUT_MS) })
+      res = await this.d.fetch(url, { signal: AbortSignal.timeout(CHECK_TIMEOUT_MS) })
     } catch (e) {
       throw new UpdErr('offline', String((e as Error)?.message || e))
     }
@@ -396,7 +424,7 @@ export class Updater {
         } else this.d.log('INFO', `update ${m.version}: reusing the verified download`)
       }
       if (!reuse) {
-        const got = await this.fetchZip(zipUrl(m.version, m.zip.name), part, m.zip.size, ac)
+        const got = await this.fetchZip(zipUrl(m.version, m.zip.name, m.source), part, m.zip.size, ac)
         this.set({ phase: 'verifying', progress: { got: got.size, total: m.zip.size } })
         if (got.size !== m.zip.size || got.sha !== m.zip.sha256) {
           await rm(part, { force: true })

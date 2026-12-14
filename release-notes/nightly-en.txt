@@ -1,0 +1,3 @@
+Nightly update channel: in dev mode, Settings > Update channel > Nightly gets test builds as normal in-app updates
+Version always shown at the bottom left; hover it for what is new, the channel and Check for updates (moved from Settings)
+Also in this build: game breakdown per player, Game breakdown button after a match, Reload shows a game you just finished, no scouting overlay on replays, replay scoreboard bar

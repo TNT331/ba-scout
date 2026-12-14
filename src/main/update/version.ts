@@ -4,6 +4,11 @@ import type { UpdateLevel, UpdateNote } from '@shared/ipc'
 export const RELEASES_REPO = 'TNT331/ba-scout-releases'
 export const RELEASES_PAGE = `https://github.com/${RELEASES_REPO}/releases`
 export const MANIFEST_URL = `https://github.com/${RELEASES_REPO}/releases/latest/download/update.json`
+/** Nightly test builds: a pre-release under one fixed tag on the code project, replaced on every build (dev mode only) */
+export const NIGHTLY_REPO = 'TNT331/ba-scout'
+export const NIGHTLY_TAG = 'nightly'
+export const NIGHTLY_MANIFEST_URL = `https://github.com/${NIGHTLY_REPO}/releases/download/${NIGHTLY_TAG}/update.json`
+export type UpdateSource = 'official' | 'nightly'
 /** The zip's file name, as the release step writes it */
 export const ZIP_NAME_RE = /^BA-Scout-Portable-[0-9.]+\.zip$/
 
@@ -13,23 +18,38 @@ export function isVersion(v: unknown): v is string {
   return typeof v === 'string' && VERSION_RE.test(v)
 }
 
-/** Number by number: 3.10.0 > 3.9.0; missing parts count as 0 (3.1 == 3.1.0). Invalid versions sort lowest. */
+/**
+ * Number by number: 3.10.0 > 3.9.0; missing parts count as 0 (3.1 == 3.1.0). Invalid versions sort lowest.
+ * A 4th number is a nightly test build of the version before it: 3.33.0.14 comes before 3.33.0 itself
+ * (and after 3.32.x), and nightlies of one version count up: 3.33.0.14 < 3.33.0.15.
+ */
 export function compareVersions(a: string, b: string): number {
   const okA = isVersion(a)
   const okB = isVersion(b)
   if (!okA || !okB) return okA === okB ? 0 : okA ? 1 : -1
   const pa = a.split('.').map(Number)
   const pb = b.split('.').map(Number)
-  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+  for (let i = 0; i < 3; i++) {
     const d = (pa[i] || 0) - (pb[i] || 0)
     if (d) return d < 0 ? -1 : 1
   }
-  return 0
+  const na = pa.length > 3 ? pa[3] : null
+  const nb = pb.length > 3 ? pb[3] : null
+  if (na === nb) return 0
+  if (na == null) return 1
+  if (nb == null) return -1
+  return na < nb ? -1 : 1
+}
+
+/** A nightly test build (4 numbers) */
+export function isNightly(v: string): boolean {
+  return isVersion(v) && v.split('.').length > 3
 }
 
 /** The release's download link, always built here (never a link from update.json) */
-export function zipUrl(version: string, name: string): string {
+export function zipUrl(version: string, name: string, source: UpdateSource = 'official'): string {
   if (!isVersion(version) || !ZIP_NAME_RE.test(name)) throw new Error('bad zip name')
+  if (source === 'nightly') return `https://github.com/${NIGHTLY_REPO}/releases/download/${NIGHTLY_TAG}/${name}`
   return `https://github.com/${RELEASES_REPO}/releases/download/v${version}/${name}`
 }
 
@@ -44,6 +64,15 @@ export interface Manifest {
   history: { version: string; level: UpdateLevel; date: number | null; notes: string[]; notesJa: string[] | null }[]
   /** sha256 null = missing or not 64 hex (refused at download: noHash) */
   zip: { name: string; size: number; sha256: string | null }
+  /** Where it came from (set by the updater, not read from the file) */
+  source?: UpdateSource
+}
+
+/** This version's own notes, from the latest release or its history (null: not listed) */
+export function notesOf(m: Manifest, v: string): UpdateNote | null {
+  const all = [{ version: m.version, level: m.level, date: m.date, notes: m.notes, notesJa: m.notesJa }, ...m.history]
+  const e = all.find((x) => compareVersions(x.version, v) === 0)
+  return e ? { version: e.version, level: e.level, date: e.date, text: e.notes, ...(e.notesJa ? { ja: e.notesJa } : {}) } : null
 }
 
 const MAX_LINES = 200

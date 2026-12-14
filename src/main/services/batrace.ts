@@ -1,4 +1,5 @@
 // BATRACE API client
+import { APP_VERSION } from '../appVersion'
 import { app, net } from 'electron'
 import type { Db } from './db'
 import type { CategoryPreference, HighlightUnit, MatchEntry, MatchInfo } from '@shared/types/batrace'
@@ -13,7 +14,7 @@ const BASE = process.env.BA_BATRACE_BASE || 'https://bot.batrace.top'
 export { CLIENT_ID, CLIENT_ID_2 }
 
 const CLIENT_HEADERS = (clientId: string): Record<string, string> => ({
-  'User-Agent': `BAScout/${app.getVersion()}`,
+  'User-Agent': `BAScout/${APP_VERSION}`,
   'X-Client': clientId
 })
 /** What a request is, in words (rate limit test output) */

@@ -26,6 +26,7 @@ export const DEFAULTS: Settings = {
   overlayAutoHideSec: 180,
   updateCheck: true,
   updateSkip: null,
+  updateChannel: 'official',
   overlayCorner: 'top-right',
   overlayPos: null,
   overlayScale: 1,

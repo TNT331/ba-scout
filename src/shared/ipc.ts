@@ -559,6 +559,10 @@ export interface UpdateState {
   inMatch: boolean
   /** Download waiting for the match to end */
   queued: boolean
+  /** Where updates come from */
+  channel: 'official' | 'nightly'
+  /** What's new in the version you're running (null: not listed in the release info) */
+  currentNotes: UpdateNote | null
   /** Shown once after a restart */
   last: { kind: 'updated' | 'rolledBack'; from: string; to: string; reason?: string; notes?: UpdateNote[] } | null
 }
@@ -648,6 +652,8 @@ export interface Settings {
   updateCheck: boolean
   /** A version not to offer again (it was rolled back) */
   updateSkip: string | null
+  /** Where updates come from: official releases, or nightly test builds too (dev mode) */
+  updateChannel: 'official' | 'nightly'
   gameDir: string
   logDir: string
   pollMs: number

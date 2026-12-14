@@ -25,6 +25,15 @@ jobs:
         continue-on-error: true
       - run: scripts\ensure-electron.cmd
         shell: cmd
+      # Nightly test builds get their own number (3.33.0 build 14 reports 3.33.0.14), so the app can offer each one as an update
+      - name: Nightly build number
+        shell: pwsh
+        run: |
+          $ver = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          if (Test-Path "release-notes/$ver-level.txt") {
+            $level = (Get-Content "release-notes/$ver-level.txt") | Where-Object { $_ -and -not $_.StartsWith('#') } | ForEach-Object { $_.Trim() } | Select-Object -First 1
+            if ($level -in @('nightly', 'test')) { "BA_BUILD=${{ github.run_number }}" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8 }
+          }
       - run: npm run build:app
       - run: scripts\make-portable.cmd
         shell: cmd
@@ -48,22 +57,40 @@ jobs:
           $levelLines = (Get-Content "release-notes/$ver-level.txt") | Where-Object { $_ -and -not $_.StartsWith('#') } | ForEach-Object { $_.Trim() }
           $level = $levelLines | Select-Object -First 1
           $replace = $levelLines -contains 'replace'
-          # 'nightly' (or 'test'): a pre-release on this repo for testing. Never on ba-scout-releases, never an update
+          # 'nightly' (or 'test'): a pre-release on this repo for testing, under the fixed tag 'nightly' (replaced every build).
+          # Never on ba-scout-releases. Offered as an update only to apps on the Nightly channel (dev mode), via its update.json
           if ($level -in @('nightly', 'test')) {
             $env:GH_TOKEN = $env:OWN_TOKEN
             $own = '${{ github.repository }}'
-            $ntag = "nightly-$ver"
-            $nzip = "dist/BA-Scout-Portable-$ver.zip"
-            if (-not (Test-Path $nzip)) { throw "Build output $nzip is missing" }
-            $nnotes = "release-notes/$ver-nightly.md"
-            $body = @("Nightly build $ver for testing. Not an official release and not offered as an update.", '', "Commit: ${{ github.sha }}")
-            if (Test-Path "release-notes/$ver-en.txt") { $body += @('', (Get-Content "release-notes/$ver-en.txt" -Raw -Encoding utf8).Trim()) }
+            $nver = "$ver.${{ github.run_number }}"
+            $built = "dist/BA-Scout-Portable-$ver.zip"
+            if (-not (Test-Path $built)) { throw "Build output $built is missing" }
+            $nzip = "dist/BA-Scout-Portable-$nver.zip"
+            Move-Item $built $nzip -Force
+            $readLines = { param($f) if (Test-Path $f) { (Get-Content $f -Encoding utf8) | ForEach-Object { ($_ -replace '^\s*[-*]\s+', '').Trim() } | Where-Object { $_ } } else { @() } }
+            $en = @(& $readLines 'release-notes/nightly-en.txt')
+            $ja = @(& $readLines 'release-notes/nightly-ja.txt')
+            if (-not $en.Count) { $en = @("Nightly test build $nver") }
+            $manifest = [ordered]@{
+              format = 1
+              version = $nver
+              level = 'minor'
+              date = (Get-Date).ToUniversalTime().ToString('o')
+              notes = $en
+              notesJa = $(if ($ja.Count) { $ja } else { $null })
+              history = @()
+              zip = [ordered]@{ name = (Split-Path $nzip -Leaf); size = (Get-Item $nzip).Length; sha256 = (Get-FileHash $nzip -Algorithm SHA256).Hash.ToLower() }
+            }
+            $manifest | ConvertTo-Json -Depth 5 | Set-Content dist/update.json -Encoding utf8
+            $nnotes = "dist/nightly-page.md"
+            $body = @("Nightly test build $nver. Not an official release. Apps in dev mode on the Nightly update channel get it as an update.", '', "Commit: ${{ github.sha }}", '', '### English') + ($en | ForEach-Object { "- $_" })
+            if ($ja.Count) { $body += @('', '### 日本語') + ($ja | ForEach-Object { "- $_" }) }
             $body -join "`n" | Set-Content $nnotes -Encoding utf8
-            gh release view $ntag --repo $own *> $null
-            if ($LASTEXITCODE -eq 0) { gh release delete $ntag --repo $own --yes --cleanup-tag; if ($LASTEXITCODE) { throw "Could not remove the old $ntag" } }
-            gh release create $ntag $nzip --repo $own --target '${{ github.sha }}' --title "BA Scout $ver (nightly)" --notes-file $nnotes --prerelease
+            gh release view nightly --repo $own *> $null
+            if ($LASTEXITCODE -eq 0) { gh release delete nightly --repo $own --yes --cleanup-tag; if ($LASTEXITCODE) { throw 'Could not remove the old nightly release' } }
+            gh release create nightly $nzip dist/update.json --repo $own --target '${{ github.sha }}' --title "BA Scout $nver (nightly)" --notes-file $nnotes --prerelease
             if ($LASTEXITCODE) { throw 'Nightly upload failed' }
-            Write-Host "Nightly $ver published on $own"
+            Write-Host "Nightly $nver published on $own (tag nightly)"
             exit 0
           }
           if (-not $env:GH_TOKEN) { throw 'Secret RELEASES_TOKEN is missing (Settings > Secrets and variables > Actions)' }

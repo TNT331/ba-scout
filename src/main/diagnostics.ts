@@ -1,4 +1,5 @@
 // Diagnostics report
+import { APP_VERSION } from './appVersion'
 import { app } from 'electron'
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -61,7 +62,7 @@ export function saveDiagnostics(s: Services): { file: string } | { error: string
       name: 'summary.json',
       data: JSON.stringify(
         {
-          app: app.getVersion(),
+          app: APP_VERSION,
           electron: process.versions.electron,
           savedAt: new Date().toISOString(),
           status: s.status(),

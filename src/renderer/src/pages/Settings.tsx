@@ -268,6 +268,28 @@ export default function Settings(): React.JSX.Element {
               {status.api.gamesPerMin != null && ' ' + tf('Full games: about {n} a minute.', { n: status.api.gamesPerMin })}
             </p>
           )}
+          {/* Dev mode only: nightly test builds as updates */}
+          {config.devMode && (
+            <div className="field">
+              <label>{t('Update channel')}</label>
+              <div className="seg">
+                {(['official', 'nightly'] as const).map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    className={'seg-btn' + ((config.updateChannel || 'official') === c ? ' on' : '')}
+                    onClick={async () => {
+                      setConfig(await window.BA.setConfig({ updateChannel: c }))
+                      useStore.getState().setUpdate(await window.BA.updateCheck())
+                    }}
+                  >
+                    {c === 'official' ? t('Official') : t('Nightly (test builds)')}
+                  </button>
+                ))}
+              </div>
+              <small className="dim">{t('Nightly also offers the test builds Claude uploads, as normal updates. Back on Official, you get the next official release.')}</small>
+            </div>
+          )}
           {/* Dev mode only (hidden: tap the version at the bottom 7 times): measure BATRACE's real limit */}
           {config.devMode && (
             <div className="field">

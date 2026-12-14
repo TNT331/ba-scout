@@ -1,2 +1,2 @@
-# BA Scout 3.33.0 nightly: game breakdown per player (units used per type, categories, logistics share), Game breakdown button after a match, replay bar, replay detection. Pre-release on TNT331/ba-scout, not an update.
+# BA Scout 3.33.0 nightly: numbered nightly builds with update.json under tag "nightly" (dev mode Nightly channel), version line bottom left. Pre-release on TNT331/ba-scout.
 nightly

@@ -6,16 +6,24 @@ import { Button, Check } from './ui'
 import { getLang, t, tf } from '../lib/i18n'
 import { ago } from '../lib/format'
 
-/** -1 / 0 / 1, "3.29.0" style */
+/** -1 / 0 / 1, "3.29.0" style; a 4th number is a nightly build that comes before its version (3.33.0.14 < 3.33.0) */
 function cmpVer(a: string, b: string): number {
   const x = a.split('.').map((n) => parseInt(n, 10) || 0)
   const y = b.split('.').map((n) => parseInt(n, 10) || 0)
-  for (let i = 0; i < Math.max(x.length, y.length); i++) {
+  for (let i = 0; i < 3; i++) {
     const d = (x[i] || 0) - (y[i] || 0)
     if (d) return d > 0 ? 1 : -1
   }
-  return 0
+  const nx = x.length > 3 ? x[3] : null
+  const ny = y.length > 3 ? y[3] : null
+  if (nx === ny) return 0
+  if (nx == null) return 1
+  if (ny == null) return -1
+  return nx > ny ? 1 : -1
 }
+
+/** A nightly test build (4 numbers) */
+export const isNightlyVer = (v: string): boolean => v.split('.').length > 3
 
 const mb = (bytes: number | null | undefined): string => (bytes == null ? '?' : bytes >= 100e6 ? String(Math.round(bytes / 1e6)) : (bytes / 1e6).toFixed(1))
 
@@ -154,6 +162,83 @@ export function UpdateLine(): React.JSX.Element | null {
         <span className="upd-line-bar" aria-hidden>
           <span style={{ width: pct + '%' }} />
         </span>
+      )}
+    </div>
+  )
+}
+
+// ---------- bottom-left version (always): hover for what's new, the channel and "Check for updates"
+
+export function VersionLine(): React.JSX.Element | null {
+  const u = useStore((s) => s.update)
+  const status = useStore((s) => s.status)
+  const [open, setOpen] = useState(false)
+  const [checking, setChecking] = useState(false)
+  const [checkErr, setCheckErr] = useState<UpdateError | null>(null)
+  const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const current = u?.current || status?.version || ''
+  if (!current) return null
+  const nightly = isNightlyVer(current)
+  const busy = checking || u?.phase === 'checking'
+  const n = u?.currentNotes
+  const lines = n ? noteLines(n) : []
+  const show = (): void => {
+    if (closeTimer.current) clearTimeout(closeTimer.current)
+    setOpen(true)
+  }
+  // A short delay, so the mouse can move from the version onto the menu
+  const hide = (): void => {
+    if (closeTimer.current) clearTimeout(closeTimer.current)
+    closeTimer.current = setTimeout(() => setOpen(false), 250)
+  }
+  const check = async (): Promise<void> => {
+    setChecking(true)
+    setCheckErr(null)
+    try {
+      const r = await window.BA.updateCheck()
+      useStore.getState().setUpdate(r)
+      setCheckErr(r.phase === 'error' && r.error ? r.error : null)
+    } catch (e) {
+      setCheckErr({ code: 'other', during: 'check', detail: e instanceof Error ? e.message : String(e) })
+    } finally {
+      setChecking(false)
+    }
+  }
+  let state: string
+  if (busy) state = t('Checking…')
+  else if (checkErr) state = tf("Couldn't check: {reason}", { reason: errorText(checkErr) })
+  else if (u && hasNew(u)) state = tf('{v} available', { v: u.latest || '' })
+  else if (u?.checkedAt) state = t('Up to date') + ' · ' + tf('checked {ago}', { ago: ago(u.checkedAt) })
+  else state = t('Not checked yet')
+  return (
+    <div className="ver-line" onMouseEnter={show} onMouseLeave={hide} onFocus={show} onBlur={hide}>
+      <button type="button" className="ver-line-btn" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        {t('Version')} <b>{current}</b>
+        {nightly && <span className="ver-tag">nightly</span>}
+      </button>
+      {open && (
+        <div className="ver-pop" role="dialog" aria-label={t("What's new")}>
+          <h4>{tf("What's new in {v}", { v: current })}</h4>
+          <div className="ver-sub">
+            {nightly ? t('Nightly test build') : t('Release')}
+            {n?.date ? ' · ' + noteDate(n.date) : ''}
+          </div>
+          {lines.length ? (
+            <ul>
+              {lines.slice(0, 12).map((l, i) => (
+                <li key={i}>{clean(l)}</li>
+              ))}
+            </ul>
+          ) : (
+            <p className="dim">{t('No notes for this version yet. They show after the next update check.')}</p>
+          )}
+          <div className="ver-row">
+            <span className="dim">
+              {u?.channel === 'nightly' ? t('Channel: Nightly (dev mode)') : t('Channel: Official')} · {state}
+            </span>
+            <Button disabled={busy || !u} onClick={() => void check()}>{busy ? t('Checking…') : t('Check for updates')}</Button>
+          </div>
+        </div>
       )}
     </div>
   )
@@ -419,20 +504,6 @@ export function UpdateSettings(): React.JSX.Element | null {
   const busy = checking || u?.phase === 'checking'
   const skip = config.updateSkip && current && cmpVer(config.updateSkip, current) > 0 ? config.updateSkip : null
 
-  const check = async (): Promise<void> => {
-    setChecking(true)
-    setCheckErr(null)
-    try {
-      const r = await window.BA.updateCheck()
-      useStore.getState().setUpdate(r)
-      setCheckErr(r.phase === 'error' && r.error ? r.error : null)
-    } catch (e) {
-      setCheckErr({ code: 'other', during: 'check', detail: e instanceof Error ? e.message : String(e) })
-    } finally {
-      setChecking(false)
-    }
-  }
-
   let line: React.JSX.Element
   if (busy) line = <span>{t('Checking…')}</span>
   else if (checkErr) line = <span className="warn-text">{tf("Couldn't check: {reason}", { reason: errorText(checkErr) })}</span>
@@ -451,7 +522,7 @@ export function UpdateSettings(): React.JSX.Element | null {
         {u && hasNew(u) && view && !busy && !checkErr ? (
           <Button kind="primary" onClick={() => setOpen(true)}>{t("What's new")}</Button>
         ) : (
-          <Button disabled={busy || !u} onClick={() => void check()}>{busy ? t('Checking…') : t('Check for updates')}</Button>
+          <small className="dim">{t('Check for updates: hover the version at the bottom left.')}</small>
         )}
       </div>
       {skip && view !== 'downloading' && view !== 'ready' && (

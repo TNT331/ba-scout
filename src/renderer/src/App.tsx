@@ -12,7 +12,7 @@ import Settings from './pages/Settings'
 import Favourites from './pages/Favourites'
 import Setup from './components/Setup'
 import { AccountsDialog, SideMe } from './components/Accounts'
-import { UpdateLine, UpdatePanel } from './components/Update'
+import { UpdateLine, UpdatePanel, VersionLine } from './components/Update'
 import { setLang, t, tf } from './lib/i18n'
 
 const NAV: { page: Page['name']; label: string; keys: string }[] = [
@@ -200,6 +200,7 @@ function Sidebar(): React.JSX.Element {
         <UpdateLine />
         <SideMe />
         <LanguagePicker />
+        <VersionLine />
       </div>
     </aside>
   )
