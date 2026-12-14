@@ -19,6 +19,8 @@ export class OverlayController {
   private visible = false
   private interactive = false
   private preview = false
+  /** Broken Arrow in front (null: unknown, so the overlay behaves as before) */
+  private inFront: boolean | null = null
   private size = { width: 900, height: 300 }
   /** Ignore 'moved' events until then (they come from our own moves) */
   private quietUntil = 0
@@ -150,14 +152,39 @@ export class OverlayController {
     return { x: Math.round(x), y: Math.round(y) }
   }
 
+  /**
+   * The overlay only shows while Broken Arrow is in front. It stays "on" (F7, auto-hide timer unchanged) but its window
+   * is put away while another program is in front. Preview and move mode (F8) always show.
+   */
+  setGameInFront(v: boolean | null): void {
+    this.inFront = v
+    this.applyFront()
+  }
+
+  private applyFront(): void {
+    const win = this.win
+    if (!win || win.isDestroyed() || !this.visible) return
+    const away = this.inFront === false && !this.preview && !this.interactive
+    if (away && win.isVisible()) win.hide()
+    else if (!away && !win.isVisible()) {
+      win.showInactive()
+      win.setAlwaysOnTop(true, 'screen-saver')
+    }
+  }
+
   /** `autoHide`: hide `overlayAutoHideSec` after `since` (match loading; now if unknown), but stay up at least 30 s */
   show(opts: { autoHide?: boolean; since?: number | null } = {}): void {
     if (!this.config.get('overlayEnabled') && !this.preview) return
     const win = this.ensure()
     this.resize(this.size.width, this.size.height)
-    win.showInactive() // never steal focus from the game
-    win.setAlwaysOnTop(true, 'screen-saver')
     this.visible = true
+    if (this.inFront === false && !this.preview && !this.interactive) {
+      // Shown, but the game is in the back: the window waits until it's in front
+      if (win.isVisible()) win.hide()
+    } else {
+      win.showInactive() // never steal focus from the game
+      win.setAlwaysOnTop(true, 'screen-saver')
+    }
     this.clearHide()
     const sec = Number(this.config.get('overlayAutoHideSec')) || 0
     if (opts.autoHide && sec > 0) {
@@ -206,6 +233,7 @@ export class OverlayController {
       setTimeout(() => this.resize(this.size.width, this.size.height), 80)
     }
     if (this.interactive) this.clearHide()
+    this.applyFront()
     if (emit) this.emit()
     return this.state()
   }

@@ -28,6 +28,7 @@ import { randomUUID } from 'node:crypto'
 import { MatchSync } from './services/matchSync'
 import { OverlayController } from './overlay'
 import { ReplayBar } from './replayBar'
+import { FocusWatch } from './focusWatch'
 import { readReplay, replayOfMatch } from './services/replays'
 import { HotkeyManager } from './hotkeys'
 import { registerIpc } from './ipc'
@@ -75,6 +76,8 @@ export interface Services {
   overlay: OverlayController
   /** Scoreboard over the game while watching a replay (test) */
   replayBar: ReplayBar
+  /** Which program is in front */
+  focus: FocusWatch
   hotkeys: HotkeyManager
   send: <K extends keyof EventMap>(channel: K, payload: EventMap[K]) => void
   session: () => SessionState
@@ -523,6 +526,12 @@ function startServices(): Services {
   let matchLoadedAt: number | null = null
 
   const replayBar = new ReplayBar(() => String(config.get('overlayDisplayId') || '') || null)
+  // Overlays only show while Broken Arrow is in front (Windows tells which program is; nothing is read from the game)
+  const focus = new FocusWatch()
+  focus.onChange((v) => {
+    overlay.setGameInFront(v)
+    replayBar.setGameInFront(v)
+  })
   /** The game is showing a downloaded replay (its id), not a live match: no scouting, no overlay pop, not recorded */
   let replayFid: string | null = null
   /** Checks the match the log shows now; on a replay, turns scouting off for it and shows the replay bar */
@@ -562,9 +571,10 @@ function startServices(): Services {
     if (type === 'matchEnd') {
       const m = data as LogMatch
       if (replayFid && !watcher.isHistorical()) {
-        // Watching a replay ended: nothing to record
+        // The game says the replay ended: nothing to record. The bar closes once the replay's clock has been gone
+        // from the screen for a while (leaving the replay), not right away
         replayFid = null
-        replayBar.stop()
+        replayBar.endWhenClockGone()
       } else if (!watcher.isHistorical()) {
         sync.recordFromLog(m)
         // Your new rating, once BATRACE has the game
@@ -588,7 +598,7 @@ function startServices(): Services {
     if (watcher.isHistorical()) return
     if (type === 'matchStart') {
       // A new match or replay: find out again which
-      if (replayFid) replayBar.stop()
+      if (replayFid || replayBar.running()) replayBar.stop()
       replayFid = null
       autoPop = true
       matchLoadedAt = Date.now()
@@ -757,6 +767,12 @@ function startServices(): Services {
       if (me && !roster.some((p) => p.id === me)) roster.push({ id: me, name, team: null })
     }
     if (!roster.length) return
+    // Only you so far (the player list isn't in the log yet, or a replay is loading): nothing worth scouting or showing
+    const mine = new Set(localIds())
+    if (roster.every((p) => mine.has(p.id) || (!!name && p.name === name))) {
+      log('INFO', 'scout', 'only you in the player list so far: waiting for the others')
+      return
+    }
     alertMarked(roster)
     lobbyUsage = client.usage()
     void query.run(roster, { fid: cur?.fid ?? null, map: cur?.map || '', localName: snap.localName, ...opts })
@@ -811,7 +827,8 @@ function startServices(): Services {
       if (!overlay.state().visible) overlay.show()
       send('overlay:breakdownPage', null)
     },
-    overlayToggle: () => overlay.toggle(),
+    // During a replay F7 shows / hides the replay bar; the scouting overlay stays off
+    overlayToggle: () => (replayBar.running() ? replayBar.toggleHidden() : overlay.toggle()),
     overlayInteract: () => overlay.setInteractive(),
     showWindow: () => showMain(),
     refresh: () => queryRoster({ refresh: true })
@@ -992,6 +1009,7 @@ function startServices(): Services {
     loadUnits,
     overlay,
     replayBar,
+    focus,
     hotkeys,
     send,
     session,
@@ -1033,6 +1051,7 @@ app.on('before-quit', () => {
   quitting = true
   services?.autoLaunch.dispose()
   services?.hotkeys.dispose()
+  services?.focus.stop()
   services?.replayBar.stop()
   services?.overlay.destroy()
   services?.sync.stop()

@@ -1,3 +1,5 @@
-Nightly update channel: in dev mode, Settings > Update channel > Nightly gets test builds as normal in-app updates
-Version always shown at the bottom left; hover it for what is new, the channel and Check for updates (moved from Settings)
-Also in this build: game breakdown per player, Game breakdown button after a match, Reload shows a game you just finished, no scouting overlay on replays, replay scoreboard bar
+Overlays only show while Broken Arrow is the window in front (Preview and move mode still show anytime)
+Replays: the scouting overlay no longer pops with only you while a replay loads; BA Scout never scouts just yourself
+Replays: F7 shows and hides the replay bar instead of the scouting overlay
+Replays: the bar no longer closes as soon as the game log says the replay ended; it closes once the replay clock has been gone from the screen for 30 s
+Replays: more detail in the log (bar window ready, clock found, hidden or shown and why, closed)

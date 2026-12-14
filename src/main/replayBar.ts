@@ -38,6 +38,14 @@ export class ReplayBar {
   private last: { t: number; at: number } | null = null
   private speed = 1
   private ref: { t: number; at: number } | null = null
+  /** Hidden with F7 */
+  private userHidden = false
+  /** Broken Arrow in front (null: unknown, so shown) */
+  private inFront: boolean | null = null
+  /** The game said the replay ended: close once its clock has been gone from the screen this long */
+  private endAfterGone = 0
+  private clockSeenAt = 0
+  private firstRead = false
 
   constructor(private displayId: () => string | null) {}
 
@@ -45,11 +53,47 @@ export class ReplayBar {
     return this.view && this.win && !this.win.isDestroyed() ? this.view.fid : null
   }
 
+  /** F7 during a replay */
+  toggleHidden(): void {
+    this.userHidden = !this.userHidden
+    log('INFO', 'replay', this.userHidden ? 'replay bar hidden (F7)' : 'replay bar shown (F7)')
+    this.applyVisible()
+  }
+
+  /** Broken Arrow came to the front or went to the back */
+  setGameInFront(v: boolean | null): void {
+    this.inFront = v
+    if (this.win && !this.win.isDestroyed()) log('INFO', 'replay', v === false ? 'replay bar hidden: game not in front' : 'replay bar back: game in front')
+    this.applyVisible()
+  }
+
+  /** The game log says the replay ended: keep the bar until its clock is gone from the screen for 30 s */
+  endWhenClockGone(): void {
+    if (!this.win) return
+    this.endAfterGone = 30_000
+    if (!this.clockSeenAt) this.clockSeenAt = Date.now()
+    log('INFO', 'replay', 'game log says the replay ended; closing the bar once its clock is gone from the screen')
+  }
+
+  private applyVisible(): void {
+    const win = this.win
+    if (!win || win.isDestroyed()) return
+    const show = !this.userHidden && this.inFront !== false
+    if (show && !win.isVisible()) {
+      win.showInactive()
+      win.setAlwaysOnTop(true, 'screen-saver')
+    } else if (!show && win.isVisible()) win.hide()
+  }
+
   start(view: ReplayView): void {
     this.view = view
     this.last = null
     this.ref = null
     this.speed = 1
+    this.userHidden = false
+    this.endAfterGone = 0
+    this.clockSeenAt = 0
+    this.firstRead = false
     const { x, y, width: w, height: h } = barBounds(this.display())
     if (!this.win || this.win.isDestroyed()) {
       const win = new BrowserWindow({
@@ -78,19 +122,27 @@ export class ReplayBar {
       })
       if (process.env.ELECTRON_RENDERER_URL) void win.loadURL(process.env.ELECTRON_RENDERER_URL + '/overlay.html?replay=1')
       else void win.loadFile(join(__dirname, '../renderer/overlay.html'), { query: { replay: '1' } })
-      win.once('ready-to-show', () => win.showInactive())
+      win.once('ready-to-show', () => {
+        log('INFO', 'replay', 'replay bar window ready', { x, y, w, h, gameInFront: this.inFront })
+        this.applyVisible()
+      })
+      win.webContents.on('render-process-gone', (_e, d) => log('WARN', 'replay', 'replay bar page crashed', d))
+      win.webContents.on('console-message', (_e, level, message) => {
+        if (level >= 3) log('WARN', 'replay', 'replay bar page error', message)
+      })
       win.on('closed', () => this.stop())
       this.win = win
     } else {
       this.win.setBounds({ x, y, width: w, height: h })
       this.win.webContents.send('replayBar:view', view)
-      this.win.showInactive()
+      this.applyVisible()
     }
     if (!this.timer) this.timer = setInterval(() => void this.tick(), 1000)
     log('INFO', 'replay', `replay bar on for ${view.fid}`, { w, h })
   }
 
   stop(): void {
+    if (this.win && !this.win.isDestroyed()) log('INFO', 'replay', 'replay bar off')
     if (this.timer) clearInterval(this.timer)
     this.timer = null
     const win = this.win
@@ -113,14 +165,15 @@ export class ReplayBar {
       const d = this.display()
       // Full size: the clock's digits are small
       const size = { width: Math.round(d.bounds.width * d.scaleFactor), height: Math.round(d.bounds.height * d.scaleFactor) }
-      const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: size })
+      const sources = this.inFront === false ? [] : await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: size })
       const src = sources.find((s) => s.display_id === String(d.id)) || sources[0]
       const now = Date.now()
       // Where it should be now, from the last reading
       const guess = this.last ? Math.min(view.length, this.last.t + ((now - this.last.at) / 1000) * this.speed) : null
       let t: number | null = null
       let exact = false
-      if (src) {
+      // Game in the back: its clock isn't on the screen, so don't look (counts on from the last reading)
+      if (src && this.inFront !== false) {
         const img = src.thumbnail
         const bgra = img.toBitmap()
         const sz = img.getSize()
@@ -132,6 +185,19 @@ export class ReplayBar {
             exact = true
           } else t = spot.share * view.length
         }
+      }
+      if (t != null) {
+        this.clockSeenAt = now
+        if (!this.firstRead) {
+          this.firstRead = true
+          log('INFO', 'replay', `replay clock found on screen: ${Math.round(t)} s${exact ? '' : ' (from the progress bar)'}`)
+        }
+      }
+      if (this.endAfterGone && this.inFront !== false && now - this.clockSeenAt > this.endAfterGone) {
+        log('INFO', 'replay', 'replay clock gone from the screen: closing the replay bar')
+        this.busy = false
+        this.stop()
+        return
       }
       let clock: ReplayClock
       if (t != null) {
