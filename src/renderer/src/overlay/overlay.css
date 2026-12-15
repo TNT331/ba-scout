@@ -783,6 +783,7 @@ svg.rb text { font-variant-numeric: tabular-nums; }
 /* Bars glide between the once-a-second readings */
 svg.rb .rb-grow { transition: transform 1s linear; }
 svg.rb .rb-edge { transition: x 1s linear; }
+svg.rb .rb-tug { transition: x 1s linear, width 1s linear; }
 svg.rb .rb-edge.up { animation: rb-pulse 0.6s ease-in-out infinite alternate; }
 svg.rb .rb-edge.down { opacity: 0.8; }
 svg.rb .rb-trail { animation: rb-fade 1.2s ease-out forwards; }

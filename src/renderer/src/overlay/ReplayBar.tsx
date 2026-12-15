@@ -26,6 +26,35 @@ const mmss = (s: number): string => {
 const k = (v: number): string => (v >= 1000 ? (v / 1000).toFixed(1) + 'k' : String(Math.round(v)))
 
 /**
+ * Contested bar: Alpha's share fills from the left in blue, Bravo's from the right in red; they meet where the
+ * split is. A tick marks the middle (even). Numbers at both ends.
+ */
+function Tug({ x, w, label, a, b, fmt }: { x: number; w: number; label: string; a: number; b: number; fmt: (v: number) => string }): React.JSX.Element {
+  const share = a + b > 0 ? a / (a + b) : 0.5
+  const bx = x + 40
+  const bw = w - 80
+  const split = bx + bw * share
+  return (
+    <g>
+      <text x={x + w / 2} y={70} textAnchor="middle" fontSize={9} letterSpacing={1} fill="#8d97a8">
+        {label}
+      </text>
+      <text x={x + 34} y={85.5} textAnchor="end" fontSize={13} fontWeight={700} fill={a >= b ? '#cfe0ff' : '#8fa6c8'}>
+        {fmt(a)}
+      </text>
+      <text x={x + w - 34} y={85.5} textAnchor="start" fontSize={13} fontWeight={700} fill={b >= a ? '#ffd6d6' : '#c89a9a'}>
+        {fmt(b)}
+      </text>
+      <rect x={bx} y={79} width={bw} height={4} rx={1} fill="#1a212c" />
+      <rect className="rb-tug" x={bx} y={79} width={Math.max(0, split - bx)} height={4} fill={BLUE} />
+      <rect className="rb-tug" x={split} y={79} width={Math.max(0, bx + bw - split)} height={4} fill={RED} />
+      <line x1={bx + bw / 2} x2={bx + bw / 2} y1={76} y2={86} stroke="#5d6675" strokeWidth={1} />
+      <rect className="rb-tug" x={split - 1} y={76} width={2} height={10} fill="#fff" />
+    </g>
+  )
+}
+
+/**
  * One side of a row: grows from the centre outward; ticks mark the 3 steps.
  * The fill glides between readings; with fx, arrows run the way it moves (< or >), with a bright edge;
  * emptying also leaves a fading trail of what was lost.
@@ -197,11 +226,7 @@ export default function ReplayBar(): React.JSX.Element | null {
         <text x={flip ? 916 : 84} y={83} textAnchor="middle" fontSize={17} fontWeight={800} fill={pend ? '#eef3ff' : '#5d6675'}>
           +{pend}
         </text>
-        <text x={flip ? 860 : 140} y={81} textAnchor={flip ? 'end' : 'start'} fontSize={12} fill="#8d97a8">
-          {flip
-            ? `${units[1].alive} ${t('units')} · ${k(units[1].value)} ${t('on map')}`
-            : `${t('on map')} ${k(units[0].value)} · ${units[0].alive} ${t('units')}`}
-        </text>
+
         <Half team={team} y={105} share={zone(team)} fx />
         <Half team={team} y={125} share={kill(team)} trail />
         <g fontSize={11} textAnchor={flip ? 'start' : 'end'}>
@@ -261,6 +286,9 @@ export default function ReplayBar(): React.JSX.Element | null {
       </text>
       {side(0)}
       {side(1)}
+      {/* Contested bars where the "on map" text was: units on the left, value on the right */}
+      <Tug x={130} w={260} label={t('UNITS ON MAP')} a={units[0].alive} b={units[1].alive} fmt={String} />
+      <Tug x={610} w={260} label={t('VALUE ON MAP')} a={units[0].value} b={units[1].value} fmt={k} />
       <text x={500} y={81} textAnchor="middle" fontSize={13} fill="#cfd6e2">
         <tspan fontWeight={800} fill="#fff">
           {mmss(now)}

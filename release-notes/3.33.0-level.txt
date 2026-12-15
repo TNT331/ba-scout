@@ -1,2 +1,2 @@
-# BA Scout 3.33.0 nightly: plain blue / red player colours by default. Pre-release on TNT331/ba-scout.
+# BA Scout 3.33.0 nightly: contested units / value bars in the replay bar. Pre-release on TNT331/ba-scout.
 nightly

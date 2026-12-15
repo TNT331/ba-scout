@@ -869,6 +869,8 @@ const JA: Record<string, string> = {
   'left': '残り',
   'units': 'ユニット',
   Overview: '概要',
+  'UNITS ON MAP': 'マップ上のユニット',
+  'VALUE ON MAP': 'マップ上の価値',
   "Using the colours from your game's settings.": 'ゲームの設定の色を使用しています。',
   "Your game's colours were found. BA Scout uses plain blue and red unless you choose them.": 'ゲームの色が見つかりました。選ばない限り BA Scout は通常の青と赤を使います。',
   "Use my game's colours": 'ゲームの色を使う',
