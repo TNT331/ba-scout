@@ -7,6 +7,8 @@ export type HotkeyAction = keyof Hotkeys
 export class HotkeyManager {
   private errors: string[] = []
   private suspended = false
+  /** Keys this manager registered (other parts of the app, like the replay panels, register their own) */
+  private mine: string[] = []
 
   constructor(
     private keys: () => Hotkeys,
@@ -15,7 +17,7 @@ export class HotkeyManager {
 
   /** Re-register everything from settings */
   apply(): string[] {
-    globalShortcut.unregisterAll()
+    this.release()
     this.errors = []
     if (this.suspended) return this.errors
     const keys = this.keys()
@@ -27,6 +29,7 @@ export class HotkeyManager {
       let ok = false
       try {
         ok = globalShortcut.register(acc, () => this.actions[action]())
+        if (ok) this.mine.push(acc)
       } catch {
         ok = false
       }
@@ -43,6 +46,17 @@ export class HotkeyManager {
 
   failed(): string[] {
     return [...this.errors]
+  }
+
+  private release(): void {
+    for (const acc of this.mine) {
+      try {
+        globalShortcut.unregister(acc)
+      } catch {
+        /* already gone */
+      }
+    }
+    this.mine = []
   }
 
   dispose(): void {

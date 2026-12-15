@@ -824,6 +824,8 @@ export interface EventMap {
   'replayBar:view': import('./replay/model').ReplayView
   /** Replay scoreboard window: where the replay is (read from the screen) */
   'replayBar:clock': { t: number; exact: boolean; speed: number }
+  /** Replay left panel to show (0 = hidden; 2 Overview, 3 Units, 4 Lost, 5 Kills) */
+  'replayBar:panel': number
   'session:state': SessionState
   'query:state': QueryState
   'query:card': PlayerCard

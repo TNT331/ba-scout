@@ -4,6 +4,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ReplayView } from '@shared/replay/model'
 import { iconRatio, unitIconOf } from '@shared/replay/unitIcons'
+import { playerColors } from './replayColors'
 
 interface Clock {
   t: number
@@ -29,12 +30,6 @@ const FADE_MS = 1_500
 const MAX_ROWS = 10
 /** More replay seconds than this between two looks = a jump (skip forward or back) */
 const JUMP_SEC = 12
-
-// Team shades by player order (placeholders until the game's own player colours are known)
-const PALETTE: [string[], string[]] = [
-  ['#5aa9ff', '#7fd0ff', '#4f7dff', '#9bb8ff', '#56d6e0'],
-  ['#ff5b4f', '#ff8f45', '#ff5c8a', '#e86a52', '#ffb347']
-]
 
 /** Name in a fixed-width box: shrink to fit, then wrap to two lines */
 function Name({ text, color, align }: { text: string; color: string; align: 'left' | 'right' }): React.JSX.Element {
@@ -103,9 +98,7 @@ export default function KillFeed(): React.JSX.Element | null {
 
   // Who owns which unit, and each player's colour
   const lookup = useMemo(() => {
-    const color = new Map<string, string>()
-    const order = [0, 0]
-    for (const p of view?.players || []) color.set(p.id, PALETTE[p.team][order[p.team]++ % 5])
+    const color = playerColors(view)
     const name = new Map((view?.players || []).map((p) => [p.id, p.name]))
     const units = new Map((view?.units || []).map((u) => [u.net, u]))
     const side = (net: number | null): Side | null => {

@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import Overlay from './Overlay'
 import ReplayBar from './ReplayBar'
 import KillFeed from './KillFeed'
+import SidePanel from './SidePanel'
 import ErrorBoundary from '../components/ErrorBoundary'
 import '../styles.css'
 import './overlay.css'
@@ -15,12 +16,13 @@ window.addEventListener('unhandledrejection', (e) => void window.BA?.logError?.(
 const query = new URLSearchParams(location.search)
 const replay = query.has('replay')
 const killFeed = query.has('killfeed')
-if (replay || killFeed) document.body.classList.add('replay-body')
+const panels = query.has('panels')
+if (replay || killFeed || panels) document.body.classList.add('replay-body')
 
 createRoot(document.getElementById('root') as HTMLElement).render(
   <StrictMode>
     <ErrorBoundary where="overlay" compact>
-      {killFeed ? <KillFeed /> : replay ? <ReplayBar /> : <Overlay />}
+      {panels ? <SidePanel /> : killFeed ? <KillFeed /> : replay ? <ReplayBar /> : <Overlay />}
     </ErrorBoundary>
   </StrictMode>
 )

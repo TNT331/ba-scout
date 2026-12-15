@@ -1,0 +1,213 @@
+// Replay panels on the left (like StarCraft 2's top-left panel): hidden until a number key is pressed.
+// 1 hides, 2 Overview, 3 Units, 4 Lost, 5 Kills. Lists go from most to least.
+// Worked out from the replay file at the second the replay clock shows.
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { ReplayView } from '@shared/replay/model'
+import { iconRatio, unitIconOf } from '@shared/replay/unitIcons'
+import { setLang, t } from '../lib/i18n'
+import { playerColors } from './replayColors'
+
+type Clock = { t: number; exact: boolean; speed: number }
+export type PanelId = 0 | 2 | 3 | 4 | 5
+
+export const PANELS: { key: PanelId; name: string }[] = [
+  { key: 2, name: 'Overview' },
+  { key: 3, name: 'Units' },
+  { key: 4, name: 'Lost' },
+  { key: 5, name: 'Kills' }
+]
+
+const k = (v: number): string => (v >= 1000 ? (v / 1000).toFixed(1) + 'k' : String(Math.round(v)))
+
+interface Stack {
+  key: string
+  icon: string | null
+  name: string
+  n: number
+}
+interface Row {
+  id: string
+  name: string
+  team: 0 | 1
+  alive: number
+  value: number
+  kills: number
+  lost: number
+  /** Units on the map / lost / killed, grouped by icon, most first */
+  units: Stack[]
+  lostUnits: Stack[]
+  killed: Stack[]
+}
+
+function stacks(list: { unitId: number; options: number[]; cost: number; name: string }[]): Stack[] {
+  const m = new Map<string, Stack>()
+  for (const u of list) {
+    const icon = unitIconOf(u.unitId, u.options, u.cost)
+    const key = icon || u.name
+    const s = m.get(key)
+    if (s) s.n++
+    else m.set(key, { key, icon, name: u.name, n: 1 })
+  }
+  return [...m.values()].sort((a, b) => b.n - a.n || a.name.localeCompare(b.name))
+}
+
+/** Every player's numbers at second `sec` */
+function rowsAt(view: ReplayView, sec: number): Row[] {
+  const team = new Map(view.players.map((p) => [p.id, p.team]))
+  const byNet = new Map(view.units.map((u) => [u.net, u]))
+  const rows = new Map<string, Row & { a: ReplayView['units']; l: ReplayView['units']; x: ReplayView['units'] }>()
+  for (const p of view.players)
+    rows.set(p.id, { id: p.id, name: p.name, team: p.team, alive: 0, value: 0, kills: 0, lost: 0, units: [], lostUnits: [], killed: [], a: [], l: [], x: [] })
+  for (const u of view.units) {
+    const r = rows.get(u.owner)
+    if (!r || u.spawn > sec) continue
+    if (u.death != null && u.death <= sec) r.l.push(u)
+    // Refunded units are left out: the replay doesn't say when they left the map
+    else if (!u.refunded) r.a.push(u)
+  }
+  for (const d of view.deaths) {
+    if (d.t > sec) break
+    const ku = d.killer != null ? byNet.get(d.killer) : undefined
+    const vu = byNet.get(d.victim)
+    // A kill counts only against the other team
+    if (!ku || !vu || team.get(ku.owner) === team.get(vu.owner)) continue
+    rows.get(ku.owner)?.x.push(vu)
+  }
+  return [...rows.values()].map((r) => ({
+    ...r,
+    alive: r.a.length,
+    value: r.a.reduce((s, u) => s + u.cost, 0),
+    lost: r.l.length,
+    kills: r.x.length,
+    units: stacks(r.a),
+    lostUnits: stacks(r.l),
+    killed: stacks(r.x)
+  }))
+}
+
+function Icon({ s, color }: { s: Stack; color: string }): React.JSX.Element {
+  return (
+    <span className="sp-stack" title={s.name}>
+      {s.icon ? (
+        <i
+          className="sp-icon"
+          style={{ width: `calc(1.5em * ${Math.min(2.6, iconRatio(s.icon))})`, background: color, WebkitMaskImage: `url(unit-icons/${s.icon}.png)` }}
+        />
+      ) : (
+        <span className="sp-uname" style={{ color }}>
+          {s.name}
+        </span>
+      )}
+      <b>{s.n}</b>
+    </span>
+  )
+}
+
+export default function SidePanel(): React.JSX.Element | null {
+  const [view, setView] = useState<ReplayView | null>(null)
+  const [panel, setPanel] = useState<PanelId>(0)
+  const clock = useRef<{ c: Clock; at: number } | null>(null)
+  const [sec, setSec] = useState(0)
+
+  useEffect(() => {
+    void window.BA.getConfig().then((c) => setLang(c?.language))
+    const off1 = window.BA.on('replayBar:view', (v) => setView(v))
+    const off2 = window.BA.on('replayBar:clock', (c) => (clock.current = { c, at: performance.now() }))
+    const off3 = window.BA.on('replayBar:panel', (p) => setPanel(p as PanelId))
+    // Count on between readings (at most 1.5 s past the last one), redraw once a replay second
+    const id = setInterval(() => {
+      const c = clock.current
+      if (!c) return
+      setSec(Math.floor(c.c.t + (Math.min(1500, performance.now() - c.at) / 1000) * c.c.speed))
+    }, 250)
+    return () => {
+      off1()
+      off2()
+      off3()
+      clearInterval(id)
+    }
+  }, [])
+
+  const color = useMemo(() => playerColors(view), [view])
+  const rows = useMemo(() => (view && panel ? rowsAt(view, Math.min(sec, view.length)) : []), [view, panel, sec])
+  if (!view || !panel) return null
+
+  // Each team, players from most to least on this panel's number
+  const by = (r: Row): number => (panel === 2 ? r.value : panel === 3 ? r.alive : panel === 4 ? r.lost : r.kills)
+  const teams = ([0, 1] as const).map((tm) => rows.filter((r) => r.team === tm).sort((a, b) => by(b) - by(a) || a.name.localeCompare(b.name)))
+  const label = [t('Alpha'), t('Bravo')]
+
+  return (
+    <div className="sp">
+      <div className="sp-tabs">
+        <span>
+          <kbd>1</kbd>
+          {t('Hide')}
+        </span>
+        {PANELS.map((p) => (
+          <span key={p.key} className={p.key === panel ? 'on' : ''}>
+            <kbd>{p.key}</kbd>
+            {t(p.name)}
+          </span>
+        ))}
+      </div>
+      {panel === 2 ? (
+        <table className="sp-ov">
+          <thead>
+            <tr>
+              <th />
+              <th>{t('Units')}</th>
+              <th>{t('Value')}</th>
+              <th>K / L</th>
+            </tr>
+          </thead>
+          {teams.map((list, tm) => (
+            <tbody key={tm}>
+              <tr className="sp-team" style={{ color: tm ? '#ff7a6e' : '#6fb4ff' }}>
+                <td>{label[tm]}</td>
+                <td>{list.reduce((s, r) => s + r.alive, 0)}</td>
+                <td>{k(list.reduce((s, r) => s + r.value, 0))}</td>
+                <td>
+                  {list.reduce((s, r) => s + r.kills, 0)} / {list.reduce((s, r) => s + r.lost, 0)}
+                </td>
+              </tr>
+              {list.map((r) => (
+                <tr key={r.id}>
+                  <td className="sp-name" style={{ color: color.get(r.id) }}>
+                    {r.name}
+                  </td>
+                  <td>{r.alive}</td>
+                  <td>{k(r.value)}</td>
+                  <td>
+                    {r.kills} / {r.lost}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          ))}
+        </table>
+      ) : (
+        <div className="sp-list">
+          {teams.map((list, tm) => (
+            <div key={tm} className="sp-teamblock">
+              {list.map((r) => {
+                const st = panel === 3 ? r.units : panel === 4 ? r.lostUnits : r.killed
+                return (
+                  <div key={r.id} className="sp-row">
+                    <span className="sp-name" style={{ color: color.get(r.id) }}>
+                      <span>{r.name}</span>
+                      <em>{by(r)}</em>
+                    </span>
+                    <span className="sp-icons">
+                      {st.length ? st.map((s) => <Icon key={s.key} s={s} color={color.get(r.id) || '#d8dee4'} />) : <span className="sp-none">–</span>}
+                    </span>
+                  </div>
+                )
+              })}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}

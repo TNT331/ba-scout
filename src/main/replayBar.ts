@@ -1,7 +1,7 @@
 // Replay scoreboard over the game (test): a bar at the top middle of the screen while you watch a replay.
 // It finds where the replay is by reading the replay's clock (top left of the screen) once a second:
 // a picture of the screen only, never the game's memory or network.
-import { BrowserWindow, desktopCapturer, screen } from 'electron'
+import { BrowserWindow, desktopCapturer, globalShortcut, screen } from 'electron'
 import { join } from 'node:path'
 import type { ReplayView } from '@shared/replay/model'
 import { log } from './logger'
@@ -31,6 +31,17 @@ function feedBounds(d: Electron.Display): Electron.Rectangle {
   return { x: Math.round(d.bounds.x + W - width - H * 0.02), y: Math.round(d.bounds.y + H * 0.122), width, height }
 }
 
+/** Left panels (keys 1-5): below the game's clock and speed buttons, above its player card */
+function panelBounds(d: Electron.Display): Electron.Rectangle {
+  const W = d.bounds.width
+  const H = d.bounds.height
+  // Page sizes follow the window height (0.36 H), so keep that exact; the width is a cap
+  return { x: Math.round(d.bounds.x + H * 0.012), y: Math.round(d.bounds.y + H * 0.105), width: Math.round(Math.min(H * 0.46, W * 0.3)), height: Math.round(H * 0.36) }
+}
+
+/** Number keys for the left panels: 1 hides, 2 Overview, 3 Units, 4 Lost, 5 Kills */
+const PANEL_KEYS = ['1', '2', '3', '4', '5'] as const
+
 export interface ReplayClock {
   /** Seconds on the replay clock */
   t: number
@@ -44,6 +55,12 @@ export class ReplayBar {
   private win: BrowserWindow | null = null
   /** Kill feed window (right edge) */
   private feed: BrowserWindow | null = null
+  /** Left panels window */
+  private side: BrowserWindow | null = null
+  /** Left panel shown (0: hidden, the default) */
+  private panel = 0
+  /** Number keys taken while the replay is up with the game in front */
+  private keysOn = false
   private view: ReplayView | null = null
   private timer: NodeJS.Timeout | null = null
   private busy = false
@@ -93,13 +110,49 @@ export class ReplayBar {
 
   private applyVisible(): void {
     const show = !this.userHidden && this.inFront !== false
-    for (const win of [this.win, this.feed]) {
+    for (const win of [this.win, this.feed, this.side]) {
       if (!win || win.isDestroyed()) continue
-      if (show && !win.isVisible()) {
+      const want = show && (win !== this.side || this.panel !== 0)
+      if (want && !win.isVisible()) {
         win.showInactive()
         win.setAlwaysOnTop(true, 'screen-saver')
-      } else if (!show && win.isVisible()) win.hide()
+      } else if (!want && win.isVisible()) win.hide()
     }
+    // The number keys are taken only while the replay is up, shown, and the game is in front
+    this.setKeys(!!this.win && !this.win.isDestroyed() && show && this.inFront === true)
+  }
+
+  /** Number key pressed: 1 hides the left panel, 2-5 show one */
+  private pressPanel(key: string): void {
+    const p = key === '1' ? 0 : Number(key)
+    if (p === this.panel) return
+    this.panel = p
+    log('INFO', 'replay', p ? `left panel ${p} shown (key ${key})` : 'left panel hidden (key 1)')
+    if (this.side && !this.side.isDestroyed()) this.side.webContents.send('replayBar:panel', p)
+    this.applyVisible()
+  }
+
+  private setKeys(on: boolean): void {
+    if (on === this.keysOn) return
+    this.keysOn = on
+    const taken: string[] = []
+    const failed: string[] = []
+    for (const key of PANEL_KEYS) {
+      if (!on) {
+        if (globalShortcut.isRegistered(key)) globalShortcut.unregister(key)
+        continue
+      }
+      // Another app (or a BA Scout hotkey set to this key) may have it: skip that key, keep the rest
+      let ok = false
+      try {
+        ok = !globalShortcut.isRegistered(key) && globalShortcut.register(key, () => this.pressPanel(key))
+      } catch {
+        ok = false
+      }
+      ;(ok ? taken : failed).push(key)
+    }
+    if (on) log('INFO', 'replay', `panel keys on: ${taken.join(' ') || 'none'}${failed.length ? ` (not available: ${failed.join(' ')})` : ''}`)
+    else log('INFO', 'replay', 'panel keys off')
   }
 
   /** A click-through window over the game showing one overlay page */
@@ -168,6 +221,15 @@ export class ReplayBar {
       this.feed.setBounds(fb)
       this.feed.webContents.send('replayBar:view', view)
     }
+    const pb = panelBounds(d)
+    if (!this.side || this.side.isDestroyed()) {
+      this.panel = 0
+      this.side = this.makeWindow(pb, 'panels', 'BA Scout Replay Panels', 'left panels')
+      this.side.webContents.on('did-finish-load', () => this.side?.webContents.send('replayBar:panel', this.panel))
+    } else {
+      this.side.setBounds(pb)
+      this.side.webContents.send('replayBar:view', view)
+    }
     this.applyVisible()
     if (!this.timer) this.timer = setInterval(() => void this.tick(), 1000)
     log('INFO', 'replay', `replay bar on for ${view.fid}`, { w, h })
@@ -177,13 +239,14 @@ export class ReplayBar {
     if (this.win && !this.win.isDestroyed()) log('INFO', 'replay', 'replay bar off')
     if (this.timer) clearInterval(this.timer)
     this.timer = null
-    const win = this.win
-    const feed = this.feed
+    this.setKeys(false)
+    const wins = [this.win, this.feed, this.side]
     this.win = null
     this.feed = null
+    this.side = null
+    this.panel = 0
     this.view = null
-    if (win && !win.isDestroyed()) win.destroy()
-    if (feed && !feed.isDestroyed()) feed.destroy()
+    for (const w of wins) if (w && !w.isDestroyed()) w.destroy()
   }
 
   private display(): Electron.Display {
@@ -273,7 +336,7 @@ export class ReplayBar {
         clock = { t: 0, exact: false, speed: 0 }
       }
       if (!win.isDestroyed()) win.webContents.send('replayBar:clock', clock)
-      if (this.feed && !this.feed.isDestroyed()) this.feed.webContents.send('replayBar:clock', clock)
+      for (const w of [this.feed, this.side]) if (w && !w.isDestroyed()) w.webContents.send('replayBar:clock', clock)
     } catch (e) {
       log('WARN', 'replay', 'screen read failed: ' + (e as Error).message)
     } finally {

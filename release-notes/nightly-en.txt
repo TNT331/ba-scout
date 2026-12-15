@@ -1,3 +1,5 @@
+Replays: left panels like StarCraft 2's, hidden until you press a number key: 2 Overview (units, value, kills / losses per player), 3 Units on the map, 4 Units lost, 5 Kills, all shown as game icons with counts, most first; 1 hides
+Replays: keys 1-5 are taken only while a replay is up and the game is in front, so the game may not get those keys then
 Fix: the replay clock was lost once the played part of the time bar grew long (its green turns as bright as the marker), so the bar and kill feed drifted, e.g. 09:49 shown at 08:33
 Fix: skipping ahead in a replay (it reloads) closed the replay bar and kill feed for good, and F7 did nothing; they now stay up until a real match loads
 Replays: pauses are noticed within about 2 seconds (slow speeds wait a little longer), and play resumes at the speed it had
