@@ -1,3 +1,4 @@
+Replays: every clock digit now uses the game's own shape (6 and 9 added, plus a second form of 8), so 6 / 8 / 9 / 0 are no longer mixed up
 Replays: clock digits 7 and 8 (and a second form of 3) now use the game's own shapes, so 3 / 8 and 1 / 7 are told apart better; 6 and 9 still use stand-ins
 Fix: after a pause the replay time could jump around; one odd clock reading (a misread digit over a busy background) is now ignored, and a real skip is taken once the next reading confirms it
 Fix: pauses were sometimes missed; the play icon is now checked above and below the speed badge, and the clock standing still also counts as paused; when the two disagree the log says so
