@@ -1,3 +1,4 @@
+Fix: after an update, the bottom-left "Updated to …" line hid a newer update until you opened it and pressed OK; a newer update now replaces it right away
 Replays: left panels like StarCraft 2's, hidden until you press a number key: 2 Overview (units, value, kills / losses per player), 3 Units on the map, 4 Units lost, 5 Kills, all shown as game icons with counts, most first; 1 hides
 Replays: keys 1-5 are taken only while a replay is up and the game is in front, so the game may not get those keys then
 Fix: the replay clock was lost once the played part of the time bar grew long (its green turns as bright as the marker), so the bar and kill feed drifted, e.g. 09:49 shown at 08:33

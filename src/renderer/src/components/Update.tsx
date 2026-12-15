@@ -47,8 +47,9 @@ function viewOf(u: UpdateState | null): View {
   if (u.phase === 'ready') return 'ready'
   if (failed(u)) return 'failed'
   if (u.last?.kind === 'rolledBack') return 'undone'
-  if (u.last?.kind === 'updated') return 'updated'
+  // A newer update replaces "Updated to x" (its notes stay under the version at the bottom left)
   if (hasNew(u) && (u.phase === 'available' || u.phase === 'checking' || u.phase === 'error' || u.phase === 'idle')) return 'available'
+  if (u.last?.kind === 'updated') return 'updated'
   return null
 }
 
