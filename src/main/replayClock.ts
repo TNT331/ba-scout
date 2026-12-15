@@ -236,3 +236,131 @@ export function readClock(glyphs: Glyph[], near: number | null): number | null {
   combos.sort((p, q) => (near == null ? p.miss - q.miss : Math.abs(p.t - near) + p.miss * 100 - (Math.abs(q.t - near) + q.miss * 100)))
   return combos[0].t
 }
+
+const GW = 40
+const GH = 10
+/** Darkness of a box of the screen, as a GW x GH grid (each cell the average of 4 x 4 samples) */
+export function textGrid(dark: (x: number, y: number) => number, x0: number, x1: number, y0: number, y1: number): number[] {
+  const w = x1 - x0 + 1
+  const h = y1 - y0 + 1
+  const out: number[] = []
+  for (let i = 0; i < GH; i++) for (let j = 0; j < GW; j++) {
+    let s = 0
+    for (let u = 0; u < 4; u++) for (let v = 0; v < 4; v++) {
+      const y = y0 + Math.min(h - 1, Math.floor(((i + (u + 0.5) / 4) * h) / GH))
+      const x = x0 + Math.min(w - 1, Math.floor(((j + (v + 0.5) / 4) * w) / GW))
+      s += dark(x, y)
+    }
+    out.push(s / 16)
+  }
+  return out
+}
+
+/** The speed badges' text as grids (from the game at 1440p), and how long each text is against its height */
+const BADGES: { speed: 0.25 | 0.5 | 1 | 2 | 4; span: number; grid: string }[] = [
+  { speed: 0.25, span: 4.0, grid: '0000000003999973100000026999951015899998000000002982247630000016742249301663222252113421395102674100001342013940176212116523642149300148710000011001393017645762484663114930014871000000001366201654467627675101493001487100000001366200123212491677410149300159610000001466310011110139384762013851126740011002477311102442114966246410169335762005501478633330178434698312563002599862000660168888885002479863' },
+  { speed: 0.5, span: 3.11, grid: '0000000000013689997621000000002599999975000000000013695313695310000000267322222254301254212586310147851000000026732121104662348420368410003596200000003672457532367356731036841000249620000000356344676513678731003684100025962000000022321115780258973100268510003696200000001111000369257477521015873212588410112100344211147846723594101259542479420034631036853338769730137631012489997411003594101247999632' },
+  { speed: 1, span: 1.22, grid: '0000000000000000000000000111144459999999000000000000000000000000024447776333899955543331000111355543330002444333333379995556888311144468884332000111100013337999333599943337777666211100000000001333799911137777777999633310000000000000133379991112555788899962221000000000000013337999333499954448886555211000000000001333799955569993222444799942210000000000133379998887444100022259996444111000000013337888' },
+  { speed: 2, span: 1.56, grid: '0000000000000000000011255699999999999533000000000000000000003349984421122257789955433200111355433111333444331000114558995568861123368843310011111111000111566777335997335777773110000000000001123378854411277777899633100000000000112445666662111125568889962210000000011133566666322000334998446886552110001124458876642211111144699722344799422100334999996444333333338874430012259965521133488888888888888888' },
+  { speed: 4, span: 1.67, grid: '0000000000000000000000000014489999844100000000000000000000000000224996559984410055422000223553220000011144577433998441008874421166655211000002338874422299844100666774338874410000011566775222229984410022499766776220000013389933311222998442112238888866511000001558994443344499855322556885338873310000166777777777779998854499855211776552110013333333333333998443339972210033488433000000000000022288744100' }
+]
+
+/** What the replay's speed button says: its speed badge (x0.25 to x4) and whether it plays (the ‖ icon) */
+export interface SpeedRead {
+  speed: 0.25 | 0.5 | 1 | 2 | 4
+  playing: boolean
+}
+
+/**
+ * Reads the yellow speed badge on the replay's play button, below the time bar (screen picture only).
+ * Behind the badge the button shows ‖ while it plays and ▶ while paused (the user confirmed which is which).
+ */
+export function readSpeed(bgra: Buffer, size: { width: number; height: number }, spot: MarkerSpot): SpeedRead | null {
+  const { height: h } = size
+  return readBadge(bgra, size, {
+    x0: Math.max(0, Math.round(spot.left)),
+    x1: Math.min(size.width - 1, Math.round(spot.left + h * 0.4)),
+    y0: Math.min(h - 1, Math.round(spot.y + h * 0.015)),
+    y1: Math.min(h - 1, Math.round(spot.y + h * 0.08))
+  })
+}
+
+export function readBadge(bgra: Buffer, size: { width: number; height: number }, r: { x0: number; x1: number; y0: number; y1: number }): SpeedRead | null {
+  const { width: w } = size
+  const px = rgbOf(bgra, w)
+  const yellow = (x: number, y: number): boolean => {
+    const [R, G, B] = px(x, y)
+    return R > 200 && G > 170 && B < 90
+  }
+  // The badge: the box around the yellow pixels (it's the only yellow there)
+  let bx0 = Infinity
+  let bx1 = -1
+  let by0 = Infinity
+  let by1 = -1
+  let n = 0
+  for (let y = r.y0; y <= r.y1; y++) for (let x = r.x0; x <= r.x1; x++) if (yellow(x, y)) {
+    n++
+    bx0 = Math.min(bx0, x)
+    bx1 = Math.max(bx1, x)
+    by0 = Math.min(by0, y)
+    by1 = Math.max(by1, y)
+  }
+  const bw = bx1 - bx0 + 1
+  const bh = by1 - by0 + 1
+  // 42 x 16 at 1440p: about 2.6 times as wide as tall, mostly yellow
+  if (n < 40 || bh < 6 || bw / bh < 2 || bw / bh > 3.4 || n < bw * bh * 0.45) return null
+  // Dark text on the badge: the cut-off sits halfway between the badge's yellow and its darkest pixels
+  const lum = (x: number, y: number): number => {
+    const [R, G, B] = px(x, y)
+    return (R + G + B) / 3
+  }
+  const ls: number[] = []
+  for (let y = by0; y <= by1; y++) for (let x = bx0; x <= bx1; x++) ls.push(lum(x, y))
+  ls.sort((p, q) => p - q)
+  const cut = (ls[Math.floor(ls.length * 0.02)] + ls[ls.length >> 1]) / 2
+  const dark = (x: number, y: number): boolean => lum(x, y) < cut
+  const cols: boolean[] = []
+  let top = by1
+  let bottom = by0
+  for (let x = bx0; x <= bx1; x++) {
+    let any = false
+    for (let y = by0; y <= by1; y++) if (dark(x, y)) {
+      any = true
+      top = Math.min(top, y)
+      bottom = Math.max(bottom, y)
+    }
+    cols.push(any)
+  }
+  const first = cols.indexOf(true)
+  const last = cols.lastIndexOf(true)
+  if (first < 0 || bottom - top < 3) return null
+  // The text, squeezed into a 40 x 10 grid of darkness (0..1), against the five badges' own grids
+  const hi = ls[ls.length >> 1]
+  const lo = ls[Math.floor(ls.length * 0.02)]
+  const grid = textGrid((x, y) => Math.max(0, Math.min(1, (hi - lum(x, y)) / Math.max(1, hi - lo))), bx0 + first, bx0 + last, top, bottom)
+  const span = (last - first + 1) / (bottom - top + 1)
+  let best: { speed: SpeedRead['speed']; d: number } | null = null
+  for (const t of BADGES) {
+    let d = 0
+    for (let i = 0; i < grid.length; i++) d += (grid[i] - Number(t.grid[i]) / 9) ** 2
+    d = d / grid.length + 0.05 * (span - t.span) ** 2
+    if (!best || d < best.d) best = { speed: t.speed, d }
+  }
+  if (!best || best.d > 0.2) return null
+  const speed = best.speed
+  // The icon behind the badge sticks out above it: two bars (playing) or one triangle (paused)
+  const grey = (x: number, y: number): boolean => {
+    const [R, G, B] = px(x, y)
+    return Math.min(R, G, B) > 120 && Math.max(R, G, B) - Math.min(R, G, B) < 40
+  }
+  const y = by0 - Math.max(2, Math.round(bh * 0.15))
+  let runs = 0
+  let inRun = false
+  for (let x = bx0; x <= bx1; x++) {
+    const g = y >= 0 && grey(x, y)
+    if (g && !inRun) runs++
+    inRun = g
+  }
+  if (runs === 0) return null
+  return { speed, playing: runs >= 2 }
+}

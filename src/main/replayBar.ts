@@ -5,7 +5,7 @@ import { BrowserWindow, desktopCapturer, globalShortcut, screen } from 'electron
 import { join } from 'node:path'
 import type { ReplayView } from '@shared/replay/model'
 import { log } from './logger'
-import { findMarker, readClock, readGlyphs } from './replayClock'
+import { findMarker, readClock, readGlyphs, readSpeed, type SpeedRead } from './replayClock'
 
 /**
  * Where the bar goes. In a replay the game keeps the top left (clock and buttons, to about half the screen
@@ -320,6 +320,8 @@ export class ReplayBar {
       const guess = estAt(now)
       let t: number | null = null
       let exact = false
+      /** The speed button's badge and play / pause icon, when readable */
+      let badge: SpeedRead | null = null
       // Game in the back: its clock isn't on the screen, so don't look (counts on from the last reading)
       if (src && this.inFront !== false) {
         const img = src.thumbnail
@@ -332,6 +334,7 @@ export class ReplayBar {
           // the count-on is wrong (after a pause or alt-tab): trust the shapes and start again from them.
           // (The progress bar's marker was tried as a hint and made it worse: its right end isn't found reliably.)
           const byBar = spot.share * view.length
+          badge = readSpeed(bgra, sz, spot)
           const glyphs = readGlyphs(bgra, sz, spot)
           const bestShape = readClock(glyphs, null)
           const nearGuess = guess != null ? readClock(glyphs, guess) : bestShape
@@ -373,7 +376,7 @@ export class ReplayBar {
           const prev = this.last
           // Paused: the clock reads the same for longer than one clock second takes at this speed -> stop counting
           // (about 2 s at 1x; slower speeds wait longer so x0.5 isn't mistaken for a pause)
-          if (prev && t === prev.t) {
+          if (!badge && prev && t === prev.t) {
             if (!this.stillSince) this.stillSince = prev.at
             const pauseAfter = Math.max(1800, 1700 / Math.max(this.speed || this.lastSpeed, 0.25) + 500)
             if (now - this.stillSince >= pauseAfter && this.speed !== 0) {
@@ -400,7 +403,7 @@ export class ReplayBar {
           const s = ref ? (t - ref.t) / Math.max(0.001, (now - ref.at) / 1000) : NaN
           const jumped = prev != null && Math.abs(t - (prev.t + ((now - prev.at) / 1000) * this.speed)) > 3 + 2 * this.speed
           if (!ref || jumped || s < -0.2 || s > 16) this.ref = { t, at: now }
-          else if (now - ref.at >= 6000 && t !== ref.t) {
+          else if (!badge && now - ref.at >= 6000 && t !== ref.t) {
             const was = this.speed
             this.speed = Math.round(s * 4) / 4
             if (this.speed > 0) this.lastSpeed = this.speed
@@ -408,6 +411,17 @@ export class ReplayBar {
             if (now - ref.at > 12000) this.ref = { t, at: now }
           }
           this.last = { t, at: now }
+        }
+        // The game's own speed button says how fast it plays and whether it's paused: go by it when readable
+        if (badge) {
+          const want = badge.playing ? badge.speed : 0
+          if (want !== this.speed) {
+            log('INFO', 'replay', `speed button: ${badge.playing ? 'x' + badge.speed : 'paused'} (was ${this.speed})`)
+            if (this.est) this.est = { t: Math.min(view.length, this.est.t + ((now - this.est.at) / 1000) * this.speed), at: now }
+            this.speed = want
+            this.lastSpeed = badge.speed
+            this.ref = null
+          }
         }
         if (!exact && !this.est) this.est = { t, at: now }
         clock = { t: estAt(Date.now()) ?? t, exact, speed: this.speed }
