@@ -1,2 +1,2 @@
-# BA Scout 3.33.0 nightly: a newer update replaces the "Updated to" line. Pre-release on TNT331/ba-scout.
+# BA Scout 3.33.0 nightly: thinner replay bar on a light glass backdrop. Pre-release on TNT331/ba-scout.
 nightly

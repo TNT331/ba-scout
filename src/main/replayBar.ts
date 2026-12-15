@@ -17,8 +17,8 @@ function barBounds(d: Electron.Display): Electron.Rectangle {
   const H = d.bounds.height
   // Free middle: from 0.52 H on the left to 0.52 H from the right (same both sides, so the bar stays centred)
   const width = Math.round(Math.max(H * 0.3, Math.min(H * 0.76, W - H * 1.04)))
-  // Taller than the bar itself: the dark backdrop runs on below the bar, then fades out (page draws the bar at 90%)
-  const height = Math.round(width * 0.16)
+  // Just taller than the bar (drawn at 86%): the backdrop fades out above the game's capture-zone row
+  const height = Math.round(width * 0.13)
   return { x: Math.round(d.bounds.x + (W - width) / 2), y: d.bounds.y, width, height }
 }
 
