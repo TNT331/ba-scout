@@ -1,3 +1,4 @@
+Fix: after a pause the replay time could jump around; one odd clock reading (a misread digit over a busy background) is now ignored, and a real skip is taken once the next reading confirms it
 Fix: pauses were sometimes missed; the play icon is now checked above and below the speed badge, and the clock standing still also counts as paused; when the two disagree the log says so
 Replays: BA Scout reads the game's speed button (x0.25 to x4, and ‖ playing or ▶ paused), so speed changes and pauses are picked up within a second instead of being worked out from the clock
 Fix: the replay time jumped back and forth every second (the bar sent the whole second it read, then counted on past it); it now runs smoothly and never steps back a little, so the kill feed and panels stay steady

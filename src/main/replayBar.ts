@@ -84,6 +84,8 @@ export class ReplayBar {
   private endAfterGone = 0
   private clockSeenAt = 0
   private firstRead = false
+  /** A far-off reading waiting for the next one to confirm it */
+  private pendingJump: { t: number; at: number } | null = null
   /** Readings in a row where the digit shapes and the count-on picked different times */
   private disagree = 0
   /** Last time a reading far from the count-on was logged (keeps the log short) */
@@ -250,6 +252,7 @@ export class ReplayBar {
     this.lastSpeed = 1
     this.stillSince = 0
     this.est = null
+    this.pendingJump = null
     this.userHidden = false
     this.endAfterGone = 0
     this.clockSeenAt = 0
@@ -359,6 +362,21 @@ export class ReplayBar {
           } else t = spot.share * view.length
         }
       }
+      // A reading far from the smoothed time is believed only when the next reading carries on from it (a real skip);
+      // a single odd reading (a misread digit over a busy background) is dropped, so the time doesn't jump around
+      if (exact && t != null && guess != null && Math.abs(t - guess) > 3 + 2 * this.speed) {
+        const p = this.pendingJump
+        const carries = p != null && Math.abs(t - (p.t + ((now - p.at) / 1000) * Math.max(this.speed, this.lastSpeed))) <= 2 + this.lastSpeed
+        if (!carries) {
+          this.pendingJump = { t, at: now }
+          if (Date.now() - this.loggedJump > 5000) {
+            this.loggedJump = Date.now()
+            log('INFO', 'replay', `clock read ${t} s but expected ${Math.round(guess)} s: waiting for the next reading to confirm`)
+          }
+          t = guess
+          exact = false
+        } else this.pendingJump = null
+      } else if (exact) this.pendingJump = null
       if (t != null) {
         this.clockSeenAt = now
         if (!this.firstRead) {
