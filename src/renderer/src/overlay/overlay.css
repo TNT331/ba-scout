@@ -993,6 +993,7 @@ svg.rb .rb-run.R { animation: rb-run-r 0.5s linear infinite; }
   align-items: flex-start;
   gap: 0.6em;
   max-width: 100%;
+  box-sizing: border-box;
 }
 .sp-row .sp-name {
   flex: none;

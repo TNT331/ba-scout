@@ -1,2 +1,3 @@
-# BA Scout 3.33.0 official release (user chose major, 2026-12-15)
+# BA Scout 3.33.0 official release, rebuilt in place (wider Lost / Kills panels)
 major
+replace

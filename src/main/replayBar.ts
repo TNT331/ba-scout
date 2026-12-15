@@ -36,7 +36,8 @@ function panelBounds(d: Electron.Display): Electron.Rectangle {
   const W = d.bounds.width
   const H = d.bounds.height
   // Page sizes follow the window height (0.36 H), so keep that exact; the width is a cap
-  return { x: Math.round(d.bounds.x + H * 0.012), y: Math.round(d.bounds.y + H * 0.105), width: Math.round(Math.min(H * 0.46, W * 0.3)), height: Math.round(H * 0.36) }
+  // Wide, so long Lost / Kills lists run sideways instead of past the bottom (the window is click-through)
+  return { x: Math.round(d.bounds.x + H * 0.012), y: Math.round(d.bounds.y + H * 0.105), width: Math.round(Math.min(H * 0.9, W * 0.45)), height: Math.round(H * 0.36) }
 }
 
 /** Number keys for the left panels: 1 hides, 2 Overview, 3 Units, 4 Lost, 5 Kills */
