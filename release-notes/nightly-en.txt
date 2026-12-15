@@ -1,3 +1,4 @@
+Player colours are plain blue (your team) and red (enemy) by default, also in the replay kill feed and panels. Your game's own colours are used only if you choose them in first setup or Settings
 Replays: Overview is a little bigger, with bars under Units and Value (against the biggest) and a kills / losses bar
 More than one screen: the replay bar, kill feed and panels go on the screen the game is on and follow it if it moves; the scouting overlay does too unless you pick a screen in Settings (Windows tells where the game window is; nothing is read from the game)
 Replays: the bar, kill feed and panels fade in when you tab back to the game instead of flickering

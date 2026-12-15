@@ -1,15 +1,10 @@
-// Player colours in the replay overlays (kill feed, left panels): team shades by player order.
-// Placeholders until the game's own player colours are known.
+// Player colours in the replay overlays (kill feed, left panels): the normal team blue and red, like the top bar
 import type { ReplayView } from '@shared/replay/model'
 
-export const PALETTE: [string[], string[]] = [
-  ['#5aa9ff', '#7fd0ff', '#4f7dff', '#9bb8ff', '#56d6e0'],
-  ['#ff5b4f', '#ff8f45', '#ff5c8a', '#e86a52', '#ffb347']
-]
+export const TEAM_COLOR: [string, string] = ['#4c8dff', '#ff5a5a']
 
 export function playerColors(view: ReplayView | null): Map<string, string> {
   const color = new Map<string, string>()
-  const order = [0, 0]
-  for (const p of view?.players || []) color.set(p.id, PALETTE[p.team][order[p.team]++ % 5])
+  for (const p of view?.players || []) color.set(p.id, TEAM_COLOR[p.team])
   return color
 }

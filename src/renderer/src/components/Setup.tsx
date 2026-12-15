@@ -98,9 +98,15 @@ export default function Setup(): React.JSX.Element | null {
               ))}
             </ol>
             <p className="small dim">{t('The game copies the code to your clipboard. Menu names are as they appear in the English version of the game.')}</p>
-            {status?.gameColors?.found && config.colorsFromGame !== false && (
-              <p className="small good">{t("Your colours were found in the game's settings and are already in use. Paste a code only if they look wrong.")}</p>
-            )}
+            {status?.gameColors?.found &&
+              (config.colorsFromGame ? (
+                <p className="small good">{t("Using the colours from your game's settings.")}</p>
+              ) : (
+                <p className="small">
+                  {t("Your game's colours were found. BA Scout uses plain blue and red unless you choose them.")}{' '}
+                  <Button onClick={() => void save({ colorsFromGame: true })}>{t("Use my game's colours")}</Button>
+                </p>
+              ))}
             <form
               className="code-row"
               onSubmit={(e) => {

@@ -3,10 +3,10 @@ import type { AppStatus, PlayerCard, PlayerColors, Settings } from '@shared/ipc'
 
 /** Without the game's colours (no export pasted, none found): plain blue for your team, red for the enemy */
 export const DEFAULT_COLORS: PlayerColors = {
-  player: '#6cb4ff',
-  transferred: '#6cb4ff',
-  allies: ['#6cb4ff', '#6cb4ff', '#6cb4ff', '#6cb4ff'],
-  enemies: ['#ff8a5c', '#ff8a5c', '#ff8a5c', '#ff8a5c', '#ff8a5c']
+  player: '#4c8dff',
+  transferred: '#4c8dff',
+  allies: ['#4c8dff', '#4c8dff', '#4c8dff', '#4c8dff'],
+  enemies: ['#ff5a5a', '#ff5a5a', '#ff5a5a', '#ff5a5a', '#ff5a5a']
 }
 
 /** The game's colours when found (and allowed), else the ones set in BA Scout; gaps filled from defaults */

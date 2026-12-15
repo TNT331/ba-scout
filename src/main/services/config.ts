@@ -37,19 +37,19 @@ export const DEFAULTS: Settings = {
 
   hotkeys: { overlayToggle: 'F7', overlayInteract: 'F8', breakdownPage: 'F6', showWindow: '', refresh: '' },
   overlayBreakdown: true,
-  // Until the game's Label colors are pasted or found: blue for your team, red for the enemy
+  // Plain blue for your team, red for the enemy, until you pick the game's Label colors (first setup or Settings)
   playerColors: {
-    player: '#6cb4ff',
-    transferred: '#6cb4ff',
-    allies: ['#6cb4ff', '#6cb4ff', '#6cb4ff', '#6cb4ff'],
-    enemies: ['#ff8a5c', '#ff8a5c', '#ff8a5c', '#ff8a5c', '#ff8a5c']
+    player: '#4c8dff',
+    transferred: '#4c8dff',
+    allies: ['#4c8dff', '#4c8dff', '#4c8dff', '#4c8dff'],
+    enemies: ['#ff5a5a', '#ff5a5a', '#ff5a5a', '#ff5a5a', '#ff5a5a']
   },
-  colorsFromGame: true,
+  colorsFromGame: false,
   language: 'en',
   setupDone: false,
   launchWithGame: false,
   windowBounds: { width: 1320, height: 860 },
-  settingsVersion: 7
+  settingsVersion: 8
 }
 
 /** The plain blue / red of 3.14, before names were shifted away from the warning red */
@@ -58,6 +58,14 @@ const BLUE_RED_314 = JSON.stringify({
   transferred: '#4f9cf0',
   allies: ['#4f9cf0', '#4f9cf0', '#4f9cf0', '#4f9cf0'],
   enemies: ['#ff5a4a', '#ff5a4a', '#ff5a4a', '#ff5a4a', '#ff5a4a']
+})
+
+/** The light blue / coral defaults of 3.15–3.33 */
+const LIGHT_315 = JSON.stringify({
+  player: '#6cb4ff',
+  transferred: '#6cb4ff',
+  allies: ['#6cb4ff', '#6cb4ff', '#6cb4ff', '#6cb4ff'],
+  enemies: ['#ff8a5c', '#ff8a5c', '#ff8a5c', '#ff8a5c', '#ff8a5c']
 })
 
 /** The colours earlier versions filled in by default (3.6–3.13) */
@@ -100,8 +108,17 @@ export class Config {
       if (before < 6 && JSON.stringify(this.data.playerColors) === BLUE_RED_314) this.data.playerColors = structuredClone(DEFAULTS.playerColors)
       // 3.31: minimum game length back to 20 min for everyone (skill and K/D comparable across players)
       if (before < 7) this.data.kdMinMinutes = 20
-      if (before < 7) {
-        this.data.settingsVersion = 7
+      // 3.33: plain blue / red by default, and the game's own colours only when chosen. Colours never changed
+      // (still a built-in default) also stop following the game's settings, which used to be on by default
+      if (before < 8) {
+        const pc = JSON.stringify(this.data.playerColors)
+        if (pc === LIGHT_315 || pc === BLUE_RED_314 || pc === OLD_DEFAULT_COLORS) {
+          this.data.playerColors = structuredClone(DEFAULTS.playerColors)
+          this.data.colorsFromGame = false
+        }
+      }
+      if (before < 8) {
+        this.data.settingsVersion = 8
         this.save()
       }
     } catch {
