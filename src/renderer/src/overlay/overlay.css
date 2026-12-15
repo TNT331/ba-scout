@@ -815,7 +815,7 @@ svg.rb .rb-run.R { animation: rb-run-r 0.5s linear infinite; }
   gap: calc(var(--u) * 12);
   min-height: calc(var(--u) * 52);
   padding: calc(var(--u) * 4) calc(var(--u) * 18);
-  background: rgba(9, 13, 19, 0.84);
+  background: rgba(14, 19, 27, 0.6);
   border-radius: calc(var(--u) * 6);
   animation: kf-in 0.25s ease-out;
 }
