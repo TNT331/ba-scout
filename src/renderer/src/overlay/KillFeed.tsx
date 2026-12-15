@@ -42,7 +42,7 @@ function Name({ text, color, align }: { text: string; color: string; align: 'lef
   useLayoutEffect(() => {
     const e = ref.current
     if (!e) return
-    const unit = window.innerHeight / 720
+    const unit = (window.innerHeight / 720) * 0.68
     const max = 190 * unit
     e.style.whiteSpace = 'nowrap'
     e.style.webkitLineClamp = '1'
@@ -120,16 +120,21 @@ export default function KillFeed(): React.JSX.Element | null {
   useEffect(() => {
     if (!view || !clock.current) return
     const { c, at } = clock.current
-    const now = Math.min(view.length, c.t + ((performance.now() - at) / 1000) * c.speed)
+    // Count on between readings, but never more than 1.5 s past the last one (a pause shows up a second late)
+    const now = Math.min(view.length, c.t + (Math.min(1500, performance.now() - at) / 1000) * c.speed)
     const before = prevT.current
-    prevT.current = now
-    if (before == null) return
+    if (before == null) {
+      prevT.current = now
+      return
+    }
     const d = now - before
+    // A small step back is the count-on being corrected by the next reading: wait, don't show kills twice
+    if (d <= 0 && d >= -3) return
+    prevT.current = now
     if (d < 0 || d > JUMP_SEC) {
       setRows([])
       return
     }
-    if (d === 0) return
     const fresh: Row[] = []
     for (const k of view.deaths) {
       if (k.t <= before) continue

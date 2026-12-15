@@ -17,7 +17,8 @@ function barBounds(d: Electron.Display): Electron.Rectangle {
   const H = d.bounds.height
   // Free middle: from 0.52 H on the left to 0.52 H from the right (same both sides, so the bar stays centred)
   const width = Math.round(Math.max(H * 0.3, Math.min(H * 0.76, W - H * 1.04)))
-  const height = Math.round(width * 0.14)
+  // Taller than the bar itself: the dark backdrop runs on below the bar, then fades out (page draws the bar at 90%)
+  const height = Math.round(width * 0.16)
   return { x: Math.round(d.bounds.x + (W - width) / 2), y: d.bounds.y, width, height }
 }
 
@@ -48,6 +49,10 @@ export class ReplayBar {
   private busy = false
   private last: { t: number; at: number } | null = null
   private speed = 1
+  /** Last speed above 0 (to resume at after a pause) */
+  private lastSpeed = 1
+  /** Since when the clock has read the same (ms), 0 = moving */
+  private stillSince = 0
   private ref: { t: number; at: number } | null = null
   /** Hidden with F7 */
   private userHidden = false
@@ -141,6 +146,8 @@ export class ReplayBar {
     this.last = null
     this.ref = null
     this.speed = 1
+    this.lastSpeed = 1
+    this.stillSince = 0
     this.userHidden = false
     this.endAfterGone = 0
     this.clockSeenAt = 0
@@ -230,13 +237,31 @@ export class ReplayBar {
       let clock: ReplayClock
       if (t != null) {
         if (exact) {
-          // Speed over a few seconds (the clock shows whole seconds); a skip starts a new measure
+          const prev = this.last
+          // Paused: the clock reads the same for longer than one clock second takes at this speed -> stop counting
+          // (about 2 s at 1x; slower speeds wait longer so x0.5 isn't mistaken for a pause)
+          if (prev && t === prev.t) {
+            if (!this.stillSince) this.stillSince = prev.at
+            const pauseAfter = Math.max(1800, 1700 / Math.max(this.speed || this.lastSpeed, 0.25) + 500)
+            if (now - this.stillSince >= pauseAfter && this.speed !== 0) {
+              if (this.speed > 0) this.lastSpeed = this.speed
+              this.speed = 0
+              this.ref = { t, at: now }
+            }
+          } else {
+            // Moving again after a pause: carry on at the speed it had before, until measured
+            if (this.speed === 0 && prev && t > prev.t) this.speed = this.lastSpeed || 1
+            this.stillSince = 0
+          }
+          // Speed over a few seconds (the clock shows whole seconds); a skip or a jump back starts a new measure
           const ref = this.ref
           const s = ref ? (t - ref.t) / Math.max(0.001, (now - ref.at) / 1000) : NaN
-          if (!ref || s < -0.2 || s > 16) this.ref = { t, at: now }
-          else if (now - ref.at >= 3000) {
-            this.speed = s < 0.15 ? 0 : Math.round(s * 4) / 4
-            if (now - ref.at > 12000) this.ref = { t, at: now }
+          const jumped = prev != null && Math.abs(t - (prev.t + ((now - prev.at) / 1000) * this.speed)) > 3 + 2 * this.speed
+          if (!ref || jumped || s < -0.2 || s > 16) this.ref = { t, at: now }
+          else if (now - ref.at >= 3000 && t !== ref.t) {
+            this.speed = Math.round(s * 4) / 4
+            if (this.speed > 0) this.lastSpeed = this.speed
+            if (now - ref.at > 8000) this.ref = { t, at: now }
           }
           this.last = { t, at: now }
         }

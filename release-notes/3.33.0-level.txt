@@ -1,2 +1,2 @@
-# BA Scout 3.33.0 nightly: replay kill feed with game unit icons. Pre-release on TNT331/ba-scout.
+# BA Scout 3.33.0 nightly: replay clock fix, skip reload fix, smaller kill feed and bar. Pre-release on TNT331/ba-scout.
 nightly

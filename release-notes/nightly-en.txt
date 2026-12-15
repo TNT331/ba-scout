@@ -1,3 +1,8 @@
+Fix: the replay clock was lost once the played part of the time bar grew long (its green turns as bright as the marker), so the bar and kill feed drifted, e.g. 09:49 shown at 08:33
+Fix: skipping ahead in a replay (it reloads) closed the replay bar and kill feed for good, and F7 did nothing; they now stay up until a real match loads
+Replays: pauses are noticed within about 2 seconds (slow speeds wait a little longer), and play resumes at the speed it had
+Replays: between clock readings the bar and kill feed count on at most 1.5 s, so a pause no longer overshoots
+Replays: kill feed is about a third smaller; the top bar is drawn 10% smaller on a dark backdrop that covers the game's own bar and fades out at its edges
 Replays: kill feed on the right edge - "killer [unit] (crosshair) [unit] victim", newest on top, up to 10, each stays 10 seconds; a jump in the replay clears it
 Replays: kill feed uses the game's own unit icons in each player's colour (colours are team shades for now); infantry squad loadouts show the loadout's own icon (e.g. CAAT Javelin), plus AA/ATGM/support/air loadouts like Spartan Spike, AAVP CATFAE, Tu-160 nuke
 Replays: long player names in the kill feed shrink, then wrap to two lines

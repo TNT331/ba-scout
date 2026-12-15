@@ -132,7 +132,8 @@ export default function ReplayBar(): React.JSX.Element | null {
     }
   }, [])
 
-  const now = view && clock ? Math.min(view.length, clock.c.t + ((performance.now() - clock.at) / 1000) * clock.c.speed) : 0
+  // Count on between readings, but never more than 1.5 s past the last one (a pause shows up a second late)
+  const now = view && clock ? Math.min(view.length, clock.c.t + (Math.min(1500, performance.now() - clock.at) / 1000) * clock.c.speed) : 0
   const sec = Math.floor(now)
   // Units alive and their value, per team (worked out once a second)
   const units = useMemo(() => {
@@ -216,14 +217,28 @@ export default function ReplayBar(): React.JSX.Element | null {
   }
 
   return (
-    <svg className="rb" viewBox="0 0 1000 140" preserveAspectRatio="xMidYMin meet" width="100%" height="100%">
+    <div className="rb-wrap">
+      {/* Dark backdrop over the game's own top bar (which sits under the middle of this window); its edges fade out */}
+      <div className="rb-back" />
+    <svg className="rb" viewBox="0 0 1000 140" preserveAspectRatio="xMidYMin meet">
       <defs>
         <linearGradient id="rbBg" x1="0" x2="1">
-          {/* Nearly solid all the way across: it covers the game's own top bar underneath */}
-          <stop offset="0" stopColor="#0b1018" stopOpacity={0.97} />
-          <stop offset="0.5" stopColor="#0e1420" stopOpacity={0.98} />
-          <stop offset="1" stopColor="#0b1018" stopOpacity={0.97} />
+          {/* Dark over the middle, where the game's own top bar is; fades out toward both ends */}
+          <stop offset="0" stopColor="#0b1018" stopOpacity={0} />
+          <stop offset="0.04" stopColor="#0b1018" stopOpacity={0.8} />
+          <stop offset="0.09" stopColor="#0d131d" stopOpacity={0.96} />
+          <stop offset="0.91" stopColor="#0d131d" stopOpacity={0.96} />
+          <stop offset="0.96" stopColor="#0b1018" stopOpacity={0.8} />
+          <stop offset="1" stopColor="#0b1018" stopOpacity={0} />
         </linearGradient>
+        {/* ...and toward the bottom edge */}
+        <linearGradient id="rbFadeV" x1="0" x2="0" y1="0" y2="1">
+          <stop offset="0.72" stopColor="#fff" stopOpacity={1} />
+          <stop offset="1" stopColor="#fff" stopOpacity={0} />
+        </linearGradient>
+        <mask id="rbFade" maskContentUnits="userSpaceOnUse">
+          <rect width={1000} height={140} fill="url(#rbFadeV)" />
+        </mask>
         <linearGradient id="rb0" x1="1" x2="0">
           <stop offset="0" stopColor={BLUE} />
           <stop offset="1" stopColor="#9cc0ff" />
@@ -233,7 +248,6 @@ export default function ReplayBar(): React.JSX.Element | null {
           <stop offset="1" stopColor="#ffa3a3" />
         </linearGradient>
       </defs>
-      <rect width={1000} height={140} fill="url(#rbBg)" />
       {/* Middle: score, then replay clock and phase time left */}
       <path d="M410 0 H590 L572 62 H428 Z" fill="#070a10" />
       <text x={470} y={50} textAnchor="end" fontSize={46} fontWeight={800} fill={BLUE}>
@@ -265,5 +279,6 @@ export default function ReplayBar(): React.JSX.Element | null {
         +{s.worth || 1} {t('per step')}
       </text>
     </svg>
+    </div>
   )
 }

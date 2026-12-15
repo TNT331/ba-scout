@@ -597,15 +597,23 @@ function startServices(): Services {
     }
     if (watcher.isHistorical()) return
     if (type === 'matchStart') {
-      // A new match or replay: find out again which
-      if (replayFid || replayBar.running()) replayBar.stop()
+      // A new match or replay: find out again which. Skipping ahead in a replay can reload it, so a running replay
+      // bar stays up until the log shows a match that isn't a replay (the roster check below)
+      if (replayBar.running()) log('INFO', 'replay', 'match loading while the replay bar is up: keeping it until the players show what this is')
       replayFid = null
       autoPop = true
       matchLoadedAt = Date.now()
       // Fresh global list for the new match (skipped if checked in the last 2 minutes)
       void global.refresh(2 * 60 * 1000)
     }
-    if ((type === 'roster' || type === 'fid') && checkReplay()) return
+    if (type === 'roster' || type === 'fid') {
+      if (checkReplay()) return
+      // A real match (not a replay) is loading: the replay bar goes
+      if (replayBar.running() && parser.snapshot().current?.players.length) {
+        log('INFO', 'replay', 'a match that is not a replay is loading: replay bar off')
+        replayBar.stop()
+      }
+    }
     if (type === 'matchStart' || type === 'roster') {
       lobbyGen++ // a match is loading: stop warming up the lobby
       scheduleQuery()

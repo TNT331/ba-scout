@@ -54,9 +54,15 @@ export function findMarker(bgra: Buffer, size: { width: number; height: number }
     const [r, g, b] = px(x, y)
     return g > 140 && g - r > 90 && g - b > 50
   }
-  const pts: [number, number][] = []
+  let pts: [number, number][] = []
   for (let y = 0; y < maxY; y++) for (let x = 0; x < maxX; x++) if (marker(x, y)) pts.push([x, y])
   if (pts.length < 4) return null
+  // The played part of the track turns as bright as the marker just before it (long played parts):
+  // keep only the tallest columns, the marker sticks out above and below the track
+  const tall = new Map<number, number>()
+  for (const [x] of pts) tall.set(x, (tall.get(x) || 0) + 1)
+  const most = Math.max(...tall.values())
+  pts = pts.filter(([x]) => (tall.get(x) || 0) >= most * 0.75)
   // Other green things can be on screen: keep the biggest group of green columns (the marker is a short upright bar)
   pts.sort((a, b) => a[0] - b[0])
   const gap = Math.max(2, h * 0.006)

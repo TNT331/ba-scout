@@ -770,7 +770,14 @@ body.overlay-body .spin {
 }
 
 /* Replay scoreboard window (test) */
-svg.rb { display: block; font-family: inherit; }
+/* Replay bar: the window is a little wider and taller than the bar; a dark backdrop covers the game's top bar under it */
+.rb-wrap { position: relative; width: 100vw; height: 100vh; }
+.rb-back {
+  position: absolute; inset: 0; background: rgba(12, 17, 26, 0.97);
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 7%, #000 93%, transparent 100%), linear-gradient(to bottom, #000 78%, transparent 100%);
+  -webkit-mask-composite: source-in; mask-composite: intersect;
+}
+svg.rb { position: relative; display: block; width: 90%; height: auto; margin: 0 auto; font-family: inherit; }
 svg.rb text { font-variant-numeric: tabular-nums; }
 /* Bars glide between the once-a-second readings */
 svg.rb .rb-grow { transition: transform 1s linear; }
@@ -789,7 +796,8 @@ svg.rb .rb-run.R { animation: rb-run-r 0.5s linear infinite; }
 
 /* Replay kill feed: its own window at the right edge. Sizes follow the window height (720 units = half the screen height) */
 .kf {
-  --u: calc(100vh / 720);
+  /* 0.68: about two thirds of the first test size */
+  --u: calc(100vh / 720 * 0.68);
   --kf-ih: calc(var(--u) * 46);
   position: absolute;
   top: 0;
