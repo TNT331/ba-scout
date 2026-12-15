@@ -1,0 +1,30 @@
+Replays: BA Scout now works over the game while you watch a downloaded replay.
+
+Top bar (over the game's own bar):
+- Score, replay time, phase and time left, points the phase gives, zones and destroyed bars that grow and shrink as the replay plays.
+- Contested bars: units on the map (left) and their value (right), Alpha blue against Bravo red.
+- Shows "<team> surrendered" at the end of a game that ended early.
+- Follows the replay clock by reading the screen: pauses, speed (x0.25 to x4 from the game's speed button), skips and jumps. Never the game's memory or network.
+
+Kill feed (right edge):
+- "player [unit] killed [unit] player" with the game's own unit icons, including loadouts that change the unit (for example CAAT Javelin, AAVP CATFAE).
+- Newest on top, up to 15, each stays 15 seconds and fades out; long names shrink, then wrap.
+
+Left panels (keys while a replay is up and the game is in front):
+- 2 Overview (units, value, kills / losses per player, with bars), 3 Units on the map, 4 Units lost, 5 Kills, as game icons with counts, most first. 1 hides. Starts on Overview.
+- The game may not get keys 1-5 while BA Scout uses them.
+
+Game breakdown:
+- Per-player breakdown on the game page: units per type, categories and logistics share.
+- "Game breakdown" button on the live page after a match.
+- Replay ID with a copy button on the game page and every recent game.
+
+Everywhere:
+- Player colours are plain blue (your team) and red (enemy) by default. Your game's own colours are used only if you choose them in first setup or Settings.
+- More than one screen: overlays go on the screen the game is on and follow it (the scouting overlay too, unless you pick a screen in Settings).
+- Overlays only show while Broken Arrow is the window in front, and fade in when you tab back.
+- Reload shows games newer than BATRACE's analysis.
+
+Fixed:
+- The scouting overlay popped with only you while a replay loaded; F7 now shows and hides the replay bar during replays.
+- After an update, "Updated to ..." hid a newer update until you pressed OK.

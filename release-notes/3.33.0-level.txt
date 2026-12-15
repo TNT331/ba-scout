@@ -1,2 +1,2 @@
-# BA Scout 3.33.0 nightly: all clock digits from the game. Pre-release on TNT331/ba-scout.
-nightly
+# BA Scout 3.33.0 official release (user chose major, 2026-12-15)
+major
