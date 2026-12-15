@@ -139,7 +139,7 @@ export default function SidePanel(): React.JSX.Element | null {
 
   return (
     <div className="sp">
-      <div className="sp-tabs">
+      <div className="sp-line sp-tabs">
         <span>
           <kbd>1</kbd>
           {t('Hide')}
@@ -152,40 +152,38 @@ export default function SidePanel(): React.JSX.Element | null {
         ))}
       </div>
       {panel === 2 ? (
-        <table className="sp-ov">
-          <thead>
-            <tr>
-              <th />
-              <th>{t('Units')}</th>
-              <th>{t('Value')}</th>
-              <th>K / L</th>
-            </tr>
-          </thead>
+        <>
+          <div className="sp-ov sp-head">
+            <span />
+            <span>{t('Units')}</span>
+            <span>{t('Value')}</span>
+            <span>K / L</span>
+          </div>
           {teams.map((list, tm) => (
-            <tbody key={tm}>
-              <tr className="sp-team" style={{ color: tm ? '#ff7a6e' : '#6fb4ff' }}>
-                <td>{label[tm]}</td>
-                <td>{list.reduce((s, r) => s + r.alive, 0)}</td>
-                <td>{k(list.reduce((s, r) => s + r.value, 0))}</td>
-                <td>
+            <div key={tm} className="sp-teamblock">
+              <div className="sp-line sp-ov sp-team" style={{ color: tm ? '#ff7a6e' : '#6fb4ff' }}>
+                <span>{label[tm]}</span>
+                <span>{list.reduce((s, r) => s + r.alive, 0)}</span>
+                <span>{k(list.reduce((s, r) => s + r.value, 0))}</span>
+                <span>
                   {list.reduce((s, r) => s + r.kills, 0)} / {list.reduce((s, r) => s + r.lost, 0)}
-                </td>
-              </tr>
+                </span>
+              </div>
               {list.map((r) => (
-                <tr key={r.id}>
-                  <td className="sp-name" style={{ color: color.get(r.id) }}>
+                <div key={r.id} className="sp-line sp-ov">
+                  <span className="sp-name" style={{ color: color.get(r.id) }}>
                     {r.name}
-                  </td>
-                  <td>{r.alive}</td>
-                  <td>{k(r.value)}</td>
-                  <td>
+                  </span>
+                  <span>{r.alive}</span>
+                  <span>{k(r.value)}</span>
+                  <span>
                     {r.kills} / {r.lost}
-                  </td>
-                </tr>
+                  </span>
+                </div>
               ))}
-            </tbody>
+            </div>
           ))}
-        </table>
+        </>
       ) : (
         <div className="sp-list">
           {teams.map((list, tm) => (
@@ -193,7 +191,7 @@ export default function SidePanel(): React.JSX.Element | null {
               {list.map((r) => {
                 const st = panel === 3 ? r.units : panel === 4 ? r.lostUnits : r.killed
                 return (
-                  <div key={r.id} className="sp-row">
+                  <div key={r.id} className="sp-line sp-row">
                     <span className="sp-name" style={{ color: color.get(r.id) }}>
                       <span>{r.name}</span>
                       <em>{by(r)}</em>

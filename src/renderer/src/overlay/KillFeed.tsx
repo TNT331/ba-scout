@@ -1,5 +1,5 @@
 // Replay kill feed (right edge of the screen): "killer [unit] ⌖ [unit] victim", newest on top.
-// Kills appear as the replay clock passes them, stay 10 real seconds, at most 10 at once.
+// Kills appear as the replay clock passes them, stay 15 real seconds, at most 15 at once.
 // A jump in the replay clears the feed instead of flooding it with every kill in between.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ReplayView } from '@shared/replay/model'
@@ -25,11 +25,12 @@ interface Row {
   victim: Side
 }
 
-const SHOW_MS = 10_000
+const SHOW_MS = 15_000
 const FADE_MS = 1_500
-const MAX_ROWS = 10
+const MAX_ROWS = 15
 /** More replay seconds than this between two looks = a jump (skip forward or back) */
 const JUMP_SEC = 12
+const FADE_ANIM = `kf-in 0.25s ease-out, kf-out ${FADE_MS}ms linear ${SHOW_MS - FADE_MS}ms forwards`
 
 /** Name in a fixed-width box: shrink to fit, then wrap to two lines */
 function Name({ text, color, align }: { text: string; color: string; align: 'left' | 'right' }): React.JSX.Element {
@@ -122,9 +123,10 @@ export default function KillFeed(): React.JSX.Element | null {
     }
     const d = now - before
     // A small step back is the count-on being corrected by the next reading: wait, don't show kills twice
-    if (d <= 0 && d >= -3) return
+    if (d <= 0 && d >= -(3 + c.speed)) return
     prevT.current = now
-    if (d < 0 || d > JUMP_SEC) {
+    // At high speed one clock reading moves the replay many seconds: that's play, not a skip
+    if (d < 0 || d > Math.max(JUMP_SEC, c.speed * 3 + 4)) {
       setRows([])
       return
     }
@@ -148,9 +150,9 @@ export default function KillFeed(): React.JSX.Element | null {
   return (
     <div className="kf">
       {live.map((r) => {
-        const left = SHOW_MS - (t - r.at)
+        // The fade is a CSS animation (smooth); the row mounts when it comes in, so a fixed delay starts it on time
         return (
-          <div className="kf-row" key={r.key} style={{ opacity: left < FADE_MS ? Math.max(0, left / FADE_MS) : 1 }}>
+          <div className="kf-row" key={r.key} style={{ animation: FADE_ANIM }}>
             {r.killer ? (
               <>
                 <Name text={r.killer.name} color={r.killer.color} align="right" />

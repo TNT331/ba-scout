@@ -1,3 +1,6 @@
+Fix: at high replay speeds the kill feed cleared itself, as if you had skipped; it now tells fast play from a skip
+Replays: kill feed rows fade out smoothly, stay 15 seconds, up to 15 at once
+Replays: left panels show each line in its own box, like StarCraft 2
 Replays: top bar slightly thinner on a lighter see-through backdrop that stops above the game's capture-zone row
 Fix: after an update, the bottom-left "Updated to …" line hid a newer update until you opened it and pressed OK; a newer update now replaces it right away
 Replays: left panels like StarCraft 2's, hidden until you press a number key: 2 Overview (units, value, kills / losses per player), 3 Units on the map, 4 Units lost, 5 Kills, all shown as game icons with counts, most first; 1 hides

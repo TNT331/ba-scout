@@ -819,6 +819,11 @@ svg.rb .rb-run.R { animation: rb-run-r 0.5s linear infinite; }
   border-radius: calc(var(--u) * 6);
   animation: kf-in 0.25s ease-out;
 }
+@keyframes kf-out {
+  to {
+    opacity: 0;
+  }
+}
 @keyframes kf-in {
   from {
     transform: translateX(40%);
@@ -858,7 +863,8 @@ svg.rb .rb-run.R { animation: rb-run-r 0.5s linear infinite; }
   }
 }
 
-/* Replay panels, left side (keys 1-5). The window is 0.36 of the screen height, so --H is the screen height */
+/* Replay panels, left side (keys 1-5): each line is its own box, like StarCraft 2.
+   The window is 0.36 of the screen height, so --H is the screen height */
 .sp {
   --H: calc(100vh / 0.36);
   position: absolute;
@@ -867,21 +873,27 @@ svg.rb .rb-run.R { animation: rb-run-r 0.5s linear infinite; }
   max-width: 100%;
   max-height: 100%;
   overflow: hidden;
-  box-sizing: border-box;
-  padding: 0.45em 0.7em 0.55em;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.15em;
   font: 500 calc(var(--H) * 0.0088) / 1.35 Inter, system-ui, sans-serif;
   color: #e6ebf0;
-  background: rgba(10, 14, 21, 0.8);
-  border-radius: 0.4em;
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+}
+.sp-line {
+  box-sizing: border-box;
+  padding: 0.1em 0.55em;
+  background: rgba(14, 19, 27, 0.8);
+  border-radius: 0.3em;
 }
 .sp-tabs {
   display: flex;
   gap: 0.8em;
   font-size: 0.78em;
   color: #8693a1;
-  margin-bottom: 0.35em;
   white-space: nowrap;
+  margin-bottom: 0.15em;
 }
 .sp-tabs .on {
   color: #fff;
@@ -899,54 +911,59 @@ svg.rb .rb-run.R { animation: rb-run-r 0.5s linear infinite; }
   color: #111;
   text-shadow: none;
 }
+.sp-teamblock {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.15em;
+}
+.sp-teamblock + .sp-teamblock {
+  margin-top: 0.35em;
+}
+/* Overview: a grid per line, the same columns on every line */
 .sp-ov {
-  border-collapse: collapse;
+  display: grid;
+  grid-template-columns: 8.5em 2.4em 3.2em 3.8em;
+  column-gap: 0.6em;
   font-variant-numeric: tabular-nums;
-}
-.sp-ov th {
-  font-weight: 500;
-  font-size: 0.78em;
-  color: #8693a1;
-  text-align: right;
-  padding: 0 0 0.1em 1.1em;
-}
-.sp-ov td {
-  text-align: right;
-  padding: 0 0 0 1.1em;
   white-space: nowrap;
 }
-.sp-ov td:first-child {
-  text-align: left;
-  padding: 0;
+.sp-ov > span {
+  text-align: right;
 }
-.sp-ov .sp-team td {
+.sp-ov > span:first-child {
+  text-align: left;
+}
+.sp-head {
+  padding: 0 0.55em;
+  line-height: 1.1;
+}
+.sp-head > span {
+  font-size: 0.78em;
+  color: #8693a1;
+}
+.sp-team > span {
   font-weight: 700;
-  font-size: 0.85em;
-  padding-top: 0.35em;
+  font-size: 0.88em;
 }
 .sp-ov .sp-name {
-  max-width: 9em;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .sp-list {
   display: flex;
   flex-direction: column;
-  gap: 0.45em;
+  align-items: flex-start;
+  gap: 0.35em;
 }
-.sp-teamblock {
-  display: flex;
-  flex-direction: column;
-  gap: 0.2em;
-}
-.sp-teamblock + .sp-teamblock {
-  border-top: 1px solid rgba(255, 255, 255, 0.12);
-  padding-top: 0.45em;
+.sp-list .sp-teamblock + .sp-teamblock {
+  margin-top: 0;
 }
 .sp-row {
   display: flex;
   align-items: flex-start;
   gap: 0.6em;
+  max-width: 100%;
 }
 .sp-row .sp-name {
   flex: none;
