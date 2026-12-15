@@ -1,6 +1,6 @@
 // Main process
 import { APP_VERSION } from './appVersion'
-import { app, BrowserWindow, Notification, net, shell } from 'electron'
+import { app, BrowserWindow, Notification, net, screen, shell } from 'electron'
 import { spawn } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { cpSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
@@ -525,12 +525,37 @@ function startServices(): Services {
   /** When the live match started loading (null: launched mid-match, so the auto-hide counts from the pop) */
   let matchLoadedAt: number | null = null
 
-  const replayBar = new ReplayBar(() => String(config.get('overlayDisplayId') || '') || null)
   // Overlays only show while Broken Arrow is in front (Windows tells which program is; nothing is read from the game)
   const focus = new FocusWatch()
+  /** The screen the game's window is on (from Windows' window position), or null before it's seen */
+  const gameDisplay = (): Electron.Display | null => {
+    const r = focus.gameRect()
+    if (!r) return null
+    // Windows gives physical pixels; Electron's screens are in scaled units
+    const dip = process.platform === 'win32' ? screen.screenToDipRect(null, r) : r
+    return screen.getDisplayMatching(dip)
+  }
+  // Replays: always the game's screen (the bar reads the game's clock from it); else the Settings screen, else primary
+  const replayBar = new ReplayBar(() => {
+    const g = gameDisplay()
+    if (g) return g
+    const id = String(config.get('overlayDisplayId') || '')
+    return screen.getAllDisplays().find((d) => String(d.id) === id) || screen.getPrimaryDisplay()
+  })
   focus.onChange((v) => {
     overlay.setGameInFront(v)
     replayBar.setGameInFront(v)
+  })
+  let lastGameScreen: string | null = null
+  focus.onGameRect(() => {
+    const g = gameDisplay()
+    const id = g ? String(g.id) : null
+    overlay.gameDisplayId = id
+    if (id === lastGameScreen) return
+    lastGameScreen = id
+    log('INFO', 'focus', `game is on screen ${id}`, g?.bounds)
+    overlay.gameScreenChanged()
+    replayBar.relayout()
   })
   /** The game is showing a downloaded replay (its id), not a live match: no scouting, no overlay pop, not recorded */
   let replayFid: string | null = null

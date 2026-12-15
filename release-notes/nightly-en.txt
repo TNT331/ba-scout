@@ -1,3 +1,5 @@
+Replays: Overview is a little bigger, with bars under Units and Value (against the biggest) and a kills / losses bar
+More than one screen: the replay bar, kill feed and panels go on the screen the game is on and follow it if it moves; the scouting overlay does too unless you pick a screen in Settings (Windows tells where the game window is; nothing is read from the game)
 Replays: the bar, kill feed and panels fade in when you tab back to the game instead of flickering
 Replays: unclear clock digits are now checked against the progress bar too, so a pause or alt-tab can no longer lock the bar onto a wrong time; odd readings go into the log
 Replays: the left panel starts on Overview (key 1 still hides it)

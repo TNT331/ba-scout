@@ -1,5 +1,6 @@
 // Which program is in front (Windows): one hidden PowerShell asks Windows twice a second
-// (GetForegroundWindow + GetWindowThreadProcessId) and prints the program's name only when it changes.
+// (GetForegroundWindow + GetWindowThreadProcessId + GetWindowRect) and prints the program's name and its window's
+// place on the desktop, only when they change. The place says which screen the game is on.
 // Used to show the overlays only while Broken Arrow is in front. Reads nothing from the game.
 import { spawn, type ChildProcess } from 'node:child_process'
 import { log } from './logger'
@@ -12,6 +13,8 @@ using System.Runtime.InteropServices;
 public static class BaFg {
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] public static extern int GetWindowThreadProcessId(IntPtr hWnd, out int pid);
+  [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L; public int T; public int R; public int B; }
+  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hWnd, out RECT r);
 }
 '@
 $last = ''
@@ -22,6 +25,8 @@ while ($true) {
     $fpid = 0
     [void][BaFg]::GetWindowThreadProcessId($h, [ref]$fpid)
     if ($fpid -gt 0) { $p = Get-Process -Id $fpid; if ($p) { $name = $p.ProcessName } }
+    $r = New-Object BaFg+RECT
+    if ([BaFg]::GetWindowRect($h, [ref]$r)) { $name = $name + '|' + $r.L + ',' + $r.T + ',' + $r.R + ',' + $r.B }
   }
   if ($name -ne $last) { [Console]::Out.WriteLine($name); [Console]::Out.Flush(); $last = $name }
   Start-Sleep -Milliseconds 500
@@ -31,12 +36,22 @@ while ($true) {
 /** true: Broken Arrow is in front; false: something else is; null: unknown (not Windows, or the helper isn't running) */
 export type InFront = boolean | null
 
+/** The game window's place on the desktop (physical pixels, as Windows gives it) */
+export interface GameRect {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
 export class FocusWatch {
   private child: ChildProcess | null = null
   private state: InFront = null
   private tries = 0
   private stopped = false
   private listeners = new Set<(v: InFront) => void>()
+  private rect: GameRect | null = null
+  private rectListeners = new Set<(r: GameRect) => void>()
 
   constructor() {
     if (process.platform === 'win32') this.start()
@@ -49,6 +64,23 @@ export class FocusWatch {
   onChange(fn: (v: InFront) => void): () => void {
     this.listeners.add(fn)
     return () => this.listeners.delete(fn)
+  }
+
+  /** Where the game's window was last seen in front (null: not seen yet) */
+  gameRect(): GameRect | null {
+    return this.rect
+  }
+
+  onGameRect(fn: (r: GameRect) => void): () => void {
+    this.rectListeners.add(fn)
+    return () => this.rectListeners.delete(fn)
+  }
+
+  private setRect(r: GameRect): void {
+    const o = this.rect
+    if (o && o.x === r.x && o.y === r.y && o.width === r.width && o.height === r.height) return
+    this.rect = r
+    for (const fn of this.rectListeners) fn(r)
   }
 
   private set(v: InFront): void {
@@ -74,10 +106,16 @@ export class FocusWatch {
       buf += d
       let i: number
       while ((i = buf.indexOf('\n')) >= 0) {
-        const name = buf.slice(0, i).trim()
+        const [name, place] = buf.slice(0, i).trim().split('|')
         buf = buf.slice(i + 1)
         this.tries = 0
-        this.set(/^brokenarrow/i.test(name))
+        const game = /^brokenarrow/i.test(name)
+        const m = game && place ? /^(-?\d+),(-?\d+),(-?\d+),(-?\d+)$/.exec(place) : null
+        if (m) {
+          const [l, t, r, b] = m.slice(1).map(Number)
+          if (r > l && b > t) this.setRect({ x: l, y: t, width: r - l, height: b - t })
+        }
+        this.set(game)
       }
     })
     child.on('exit', (code) => {

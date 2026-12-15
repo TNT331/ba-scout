@@ -103,6 +103,36 @@ function Icon({ s, color }: { s: Stack; color: string }): React.JSX.Element {
   )
 }
 
+/** A number with a thin bar under it (share of the biggest on the panel) */
+function Num({ text, share, color }: { text: string; share: number; color?: string }): React.JSX.Element {
+  return (
+    <span className="sp-num">
+      {text}
+      <i className="sp-bar">
+        <b style={{ width: Math.max(0, Math.min(1, share)) * 100 + '%', background: color || '#d8dee4' }} />
+      </i>
+    </span>
+  )
+}
+
+/** Kills / losses with a bar split between them (green kills, red losses) */
+function KL({ kills, lost }: { kills: number; lost: number }): React.JSX.Element {
+  const all = kills + lost
+  return (
+    <span className="sp-num">
+      {kills} / {lost}
+      <i className="sp-bar">
+        {all > 0 && (
+          <>
+            <b style={{ width: (kills / all) * 100 + '%', background: '#4fd08a' }} />
+            <b style={{ width: (lost / all) * 100 + '%', background: '#ff5f5f' }} />
+          </>
+        )}
+      </i>
+    </span>
+  )
+}
+
 export default function SidePanel(): React.JSX.Element | null {
   const [view, setView] = useState<ReplayView | null>(null)
   const [panel, setPanel] = useState<PanelId>(0)
@@ -136,6 +166,15 @@ export default function SidePanel(): React.JSX.Element | null {
   const by = (r: Row): number => (panel === 2 ? r.value : panel === 3 ? r.alive : panel === 4 ? r.lost : r.kills)
   const teams = ([0, 1] as const).map((tm) => rows.filter((r) => r.team === tm).sort((a, b) => by(b) - by(a) || a.name.localeCompare(b.name)))
   const label = [t('Alpha'), t('Bravo')]
+  // Bars: players against the biggest player, teams against the bigger team
+  const tot = teams.map((list) => ({
+    alive: list.reduce((s, r) => s + r.alive, 0),
+    value: list.reduce((s, r) => s + r.value, 0),
+    kills: list.reduce((s, r) => s + r.kills, 0),
+    lost: list.reduce((s, r) => s + r.lost, 0)
+  }))
+  const maxTeam = { alive: Math.max(1, ...tot.map((x) => x.alive)), value: Math.max(1, ...tot.map((x) => x.value)) }
+  const maxPlayer = { alive: Math.max(1, ...rows.map((x) => x.alive)), value: Math.max(1, ...rows.map((x) => x.value)) }
 
   return (
     <div className="sp">
@@ -152,38 +191,37 @@ export default function SidePanel(): React.JSX.Element | null {
         ))}
       </div>
       {panel === 2 ? (
-        <>
+        <div className="sp-ovs">
           <div className="sp-ov sp-head">
             <span />
             <span>{t('Units')}</span>
             <span>{t('Value')}</span>
             <span>K / L</span>
           </div>
-          {teams.map((list, tm) => (
-            <div key={tm} className="sp-teamblock">
-              <div className="sp-line sp-ov sp-team" style={{ color: tm ? '#ff7a6e' : '#6fb4ff' }}>
-                <span>{label[tm]}</span>
-                <span>{list.reduce((s, r) => s + r.alive, 0)}</span>
-                <span>{k(list.reduce((s, r) => s + r.value, 0))}</span>
-                <span>
-                  {list.reduce((s, r) => s + r.kills, 0)} / {list.reduce((s, r) => s + r.lost, 0)}
-                </span>
-              </div>
-              {list.map((r) => (
-                <div key={r.id} className="sp-line sp-ov">
-                  <span className="sp-name" style={{ color: color.get(r.id) }}>
-                    {r.name}
-                  </span>
-                  <span>{r.alive}</span>
-                  <span>{k(r.value)}</span>
-                  <span>
-                    {r.kills} / {r.lost}
-                  </span>
+          {teams.map((list, tm) => {
+            const tc = tm ? '#ff7a6e' : '#6fb4ff'
+            return (
+              <div key={tm} className="sp-teamblock">
+                <div className="sp-line sp-ov sp-team" style={{ color: tc }}>
+                  <span>{label[tm]}</span>
+                  <Num text={String(tot[tm].alive)} share={tot[tm].alive / maxTeam.alive} color={tc} />
+                  <Num text={k(tot[tm].value)} share={tot[tm].value / maxTeam.value} color={tc} />
+                  <KL kills={tot[tm].kills} lost={tot[tm].lost} />
                 </div>
-              ))}
-            </div>
-          ))}
-        </>
+                {list.map((r) => (
+                  <div key={r.id} className="sp-line sp-ov">
+                    <span className="sp-name" style={{ color: color.get(r.id) }}>
+                      {r.name}
+                    </span>
+                    <Num text={String(r.alive)} share={r.alive / maxPlayer.alive} color={color.get(r.id)} />
+                    <Num text={k(r.value)} share={r.value / maxPlayer.value} color={color.get(r.id)} />
+                    <KL kills={r.kills} lost={r.lost} />
+                  </div>
+                ))}
+              </div>
+            )
+          })}
+        </div>
       ) : (
         <div className="sp-list">
           {teams.map((list, tm) => (

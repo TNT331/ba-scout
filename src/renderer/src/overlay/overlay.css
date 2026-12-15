@@ -920,7 +920,32 @@ svg.rb .rb-run.R { animation: rb-run-r 0.5s linear infinite; }
 .sp-teamblock + .sp-teamblock {
   margin-top: 0.35em;
 }
-/* Overview: a grid per line, the same columns on every line */
+/* Overview: a little bigger than the other panels; a grid per line, the same columns on every line */
+.sp-ovs {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.15em;
+  font-size: 1.15em;
+}
+.sp-num {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+.sp-bar {
+  display: flex;
+  width: 100%;
+  height: 0.16em;
+  margin: 0.05em 0 0.12em;
+  border-radius: 0.08em;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.08);
+}
+.sp-bar b {
+  display: block;
+  height: 100%;
+}
 .sp-ov {
   display: grid;
   grid-template-columns: 8.5em 2.4em 3.2em 3.8em;
@@ -933,6 +958,7 @@ svg.rb .rb-run.R { animation: rb-run-r 0.5s linear infinite; }
 }
 .sp-ov > span:first-child {
   text-align: left;
+  align-self: center;
 }
 .sp-head {
   padding: 0 0.55em;

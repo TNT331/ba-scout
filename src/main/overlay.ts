@@ -128,9 +128,17 @@ export class OverlayController {
     this.programmaticMove = false
   }
 
+  /** The screen Broken Arrow is on, when known (set from the focus helper) */
+  gameDisplayId: string | null = null
+
   private display(): Electron.Display {
-    const id = String(this.config.get('overlayDisplayId') || '')
+    const id = String(this.config.get('overlayDisplayId') || '') || this.gameDisplayId || ''
     return screen.getAllDisplays().find((d) => String(d.id) === id) || screen.getPrimaryDisplay()
+  }
+
+  /** The game moved screens: follow it unless a screen is chosen in Settings */
+  gameScreenChanged(): void {
+    if (!this.config.get('overlayDisplayId')) this.resize(this.size.width, this.size.height)
   }
 
   /** Where the overlay goes: the saved drag position, or the chosen corner */

@@ -869,6 +869,7 @@ const JA: Record<string, string> = {
   'left': '残り',
   'units': 'ユニット',
   Overview: '概要',
+  "The game's screen (auto)": 'ゲームの画面（自動）',
   Units: 'ユニット',
   Hide: '隠す',
   Value: '価値',

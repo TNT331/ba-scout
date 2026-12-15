@@ -120,7 +120,7 @@ export default function Settings(): React.JSX.Element {
             <label className="field">
               <span>{t("Screen")}</span>
               <select value={config.overlayDisplayId} onChange={(e) => void save({ overlayDisplayId: e.target.value, overlayPos: null })}>
-                <option value="">{t("Primary display")}</option>
+                <option value="">{t("The game's screen (auto)")}</option>
                 {displays.map((d) => (
                   <option key={d.id} value={d.id}>
                     {d.label}

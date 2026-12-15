@@ -84,7 +84,21 @@ export class ReplayBar {
   /** Fade-in timers per window */
   private fades = new Map<BrowserWindow, NodeJS.Timeout>()
 
-  constructor(private displayId: () => string | null) {}
+  /** displayOf: the screen to use (the game's screen when known) */
+  constructor(private displayOf: () => Electron.Display) {}
+
+  /** The game moved to another screen (or its size changed): move the windows with it */
+  relayout(): void {
+    if (!this.view || !this.win || this.win.isDestroyed()) return
+    const d = this.display()
+    const sets: [BrowserWindow | null, Electron.Rectangle][] = [
+      [this.win, barBounds(d)],
+      [this.feed, feedBounds(d)],
+      [this.side, panelBounds(d)]
+    ]
+    for (const [w, b] of sets) if (w && !w.isDestroyed()) w.setBounds(b)
+    log('INFO', 'replay', `replay windows moved to screen ${d.id}`, d.bounds)
+  }
 
   running(): string | null {
     return this.view && this.win && !this.win.isDestroyed() ? this.view.fid : null
@@ -277,8 +291,7 @@ export class ReplayBar {
   }
 
   private display(): Electron.Display {
-    const id = this.displayId()
-    return screen.getAllDisplays().find((d) => String(d.id) === id) || screen.getPrimaryDisplay()
+    return this.displayOf()
   }
 
   private async tick(): Promise<void> {
