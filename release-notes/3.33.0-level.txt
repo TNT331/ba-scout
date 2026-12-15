@@ -1,2 +1,2 @@
-# BA Scout 3.33.0 nightly: left panel starts on Overview. Pre-release on TNT331/ba-scout.
+# BA Scout 3.33.0 nightly: fade in on tab back, clock read checked against the progress bar. Pre-release on TNT331/ba-scout.
 nightly

@@ -79,6 +79,10 @@ export class ReplayBar {
   private endAfterGone = 0
   private clockSeenAt = 0
   private firstRead = false
+  /** Last time a reading far from the count-on was logged (keeps the log short) */
+  private loggedJump = 0
+  /** Fade-in timers per window */
+  private fades = new Map<BrowserWindow, NodeJS.Timeout>()
 
   constructor(private displayId: () => string | null) {}
 
@@ -113,13 +117,36 @@ export class ReplayBar {
     for (const win of [this.win, this.feed, this.side]) {
       if (!win || win.isDestroyed()) continue
       const want = show && (win !== this.side || this.panel !== 0)
-      if (want && !win.isVisible()) {
-        win.showInactive()
-        win.setAlwaysOnTop(true, 'screen-saver')
-      } else if (!want && win.isVisible()) win.hide()
+      if (want && !win.isVisible()) this.fadeIn(win)
+      else if (!want && win.isVisible()) {
+        const f = this.fades.get(win)
+        if (f) clearInterval(f)
+        this.fades.delete(win)
+        win.hide()
+      }
     }
     // The number keys are taken only while the replay is up, shown, and the game is in front
     this.setKeys(!!this.win && !this.win.isDestroyed() && show && this.inFront === true)
+  }
+
+  /** Show a window fading in over about 0.25 s (instead of popping in with a flicker) */
+  private fadeIn(win: BrowserWindow): void {
+    const old = this.fades.get(win)
+    if (old) clearInterval(old)
+    win.setOpacity(0)
+    win.showInactive()
+    win.setAlwaysOnTop(true, 'screen-saver')
+    const t0 = Date.now()
+    const id = setInterval(() => {
+      if (win.isDestroyed()) return clearInterval(id)
+      const k = Math.min(1, (Date.now() - t0) / 250)
+      win.setOpacity(k)
+      if (k >= 1) {
+        clearInterval(id)
+        this.fades.delete(win)
+      }
+    }, 16)
+    this.fades.set(win, id)
   }
 
   /** Number key pressed: 1 hides the left panel, 2-5 show one */
@@ -277,7 +304,17 @@ export class ReplayBar {
         const sz = img.getSize()
         const spot = findMarker(bgra, sz)
         if (spot) {
-          const read = readClock(readGlyphs(bgra, sz, spot), guess ?? spot.share * view.length)
+          // Unclear digits are settled by the time nearest a hint. The hint is the count-on from the last reading,
+          // unless it's far from where the progress bar's marker is: then the marker (a stale count-on after a pause
+          // or alt-tab would otherwise keep picking the wrong digits, reading after reading)
+          const byBar = spot.share * view.length
+          const hint = guess != null && Math.abs(guess - byBar) <= 45 ? guess : byBar
+          if (guess != null && hint !== guess && Date.now() - this.loggedJump > 5000) log('INFO', 'replay', `clock hint from the progress bar: count-on ${Math.round(guess)} s, bar ${Math.round(byBar)} s`)
+          const read = readClock(readGlyphs(bgra, sz, spot), hint)
+          if (read != null && guess != null && Math.abs(read - guess) > 3 && Date.now() - this.loggedJump > 5000) {
+            this.loggedJump = Date.now()
+            log('INFO', 'replay', `clock read ${read} s, expected ${Math.round(guess)} s (speed ${this.speed}, bar ${Math.round(byBar)} s)`)
+          }
           if (read != null && read <= view.length + 5) {
             t = read
             exact = true
