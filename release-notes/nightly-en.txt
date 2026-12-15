@@ -1,3 +1,4 @@
+Replays: the left panel starts on Overview (key 1 still hides it)
 Replays: kill feed rows more see-through
 Fix: at high replay speeds the kill feed cleared itself, as if you had skipped; it now tells fast play from a skip
 Replays: kill feed rows fade out smoothly, stay 15 seconds, up to 15 at once

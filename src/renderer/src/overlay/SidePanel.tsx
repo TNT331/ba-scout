@@ -1,4 +1,4 @@
-// Replay panels on the left (like StarCraft 2's top-left panel): hidden until a number key is pressed.
+// Replay panels on the left (like StarCraft 2's top-left panel): Overview at the start; number keys switch.
 // 1 hides, 2 Overview, 3 Units, 4 Lost, 5 Kills. Lists go from most to least.
 // Worked out from the replay file at the second the replay clock shows.
 import { useEffect, useMemo, useRef, useState } from 'react'

@@ -57,8 +57,8 @@ export class ReplayBar {
   private feed: BrowserWindow | null = null
   /** Left panels window */
   private side: BrowserWindow | null = null
-  /** Left panel shown (0: hidden, the default) */
-  private panel = 0
+  /** Left panel shown (0: hidden; Overview, 2, is the default) */
+  private panel = 2
   /** Number keys taken while the replay is up with the game in front */
   private keysOn = false
   private view: ReplayView | null = null
@@ -223,7 +223,7 @@ export class ReplayBar {
     }
     const pb = panelBounds(d)
     if (!this.side || this.side.isDestroyed()) {
-      this.panel = 0
+      this.panel = 2
       this.side = this.makeWindow(pb, 'panels', 'BA Scout Replay Panels', 'left panels')
       this.side.webContents.on('did-finish-load', () => this.side?.webContents.send('replayBar:panel', this.panel))
     } else {
@@ -244,7 +244,7 @@ export class ReplayBar {
     this.win = null
     this.feed = null
     this.side = null
-    this.panel = 0
+    this.panel = 2
     this.view = null
     for (const w of wins) if (w && !w.isDestroyed()) w.destroy()
   }
