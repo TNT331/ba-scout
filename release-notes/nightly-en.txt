@@ -1,3 +1,4 @@
+Replays: top bar text has a dark outline and brighter greys, so it reads well over the game
 Replays: the top bar shows two contested bars instead of the "on map" text: units on the map (left) and their value (right), Alpha blue against Bravo red
 Player colours are plain blue (your team) and red (enemy) by default, also in the replay kill feed and panels. Your game's own colours are used only if you choose them in first setup or Settings
 Replays: Overview is a little bigger, with bars under Units and Value (against the biggest) and a kills / losses bar

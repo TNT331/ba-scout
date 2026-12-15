@@ -36,7 +36,7 @@ function Tug({ x, w, label, a, b, fmt }: { x: number; w: number; label: string; 
   const split = bx + bw * share
   return (
     <g>
-      <text x={x + w / 2} y={70} textAnchor="middle" fontSize={9} letterSpacing={1} fill="#8d97a8">
+      <text x={x + w / 2} y={70} textAnchor="middle" fontSize={9} letterSpacing={1} fill="#b3bccb">
         {label}
       </text>
       <text x={x + 34} y={85.5} textAnchor="end" fontSize={13} fontWeight={700} fill={a >= b ? '#cfe0ff' : '#8fa6c8'}>
@@ -48,7 +48,7 @@ function Tug({ x, w, label, a, b, fmt }: { x: number; w: number; label: string; 
       <rect x={bx} y={79} width={bw} height={4} rx={1} fill="#1a212c" />
       <rect className="rb-tug" x={bx} y={79} width={Math.max(0, split - bx)} height={4} fill={BLUE} />
       <rect className="rb-tug" x={split} y={79} width={Math.max(0, bx + bw - split)} height={4} fill={RED} />
-      <line x1={bx + bw / 2} x2={bx + bw / 2} y1={76} y2={86} stroke="#5d6675" strokeWidth={1} />
+      <line x1={bx + bw / 2} x2={bx + bw / 2} y1={76} y2={86} stroke="#7c8697" strokeWidth={1} />
       <rect className="rb-tug" x={split - 1} y={76} width={2} height={10} fill="#fff" />
     </g>
   )
@@ -223,17 +223,17 @@ export default function ReplayBar(): React.JSX.Element | null {
         </text>
         {/* Points this phase gives if it ended now (fixed width, so nothing moves) */}
         <rect x={flip ? 872 : 40} y={62} width={88} height={30} rx={15} fill={pend ? c : 'none'} fillOpacity={pend ? 0.18 : 0} stroke={pend ? c : '#3a4352'} />
-        <text x={flip ? 916 : 84} y={83} textAnchor="middle" fontSize={17} fontWeight={800} fill={pend ? '#eef3ff' : '#5d6675'}>
+        <text x={flip ? 916 : 84} y={83} textAnchor="middle" fontSize={17} fontWeight={800} fill={pend ? '#eef3ff' : '#7c8697'}>
           +{pend}
         </text>
 
         <Half team={team} y={105} share={zone(team)} fx />
         <Half team={team} y={125} share={kill(team)} trail />
         <g fontSize={11} textAnchor={flip ? 'start' : 'end'}>
-          <text x={flip ? 868 : 132} y={115} fill={s.zones?.[team] ? '#cfd6e2' : '#5d6675'}>
+          <text x={flip ? 868 : 132} y={115} fill={s.zones?.[team] ? '#cfd6e2' : '#7c8697'}>
             {Math.round(s.zones?.[team] ?? 0)}
           </text>
-          <text x={flip ? 868 : 132} y={135} fill={lead > 0 ? '#cfd6e2' : '#5d6675'}>
+          <text x={flip ? 868 : 132} y={135} fill={lead > 0 ? '#cfd6e2' : '#7c8697'}>
             {lead > 0 ? '+' + k(lead) : '—'}
           </text>
         </g>
@@ -278,7 +278,7 @@ export default function ReplayBar(): React.JSX.Element | null {
       <text x={470} y={50} textAnchor="end" fontSize={46} fontWeight={800} fill={BLUE}>
         {s.score[0]}
       </text>
-      <text x={500} y={46} textAnchor="middle" fontSize={30} fill="#5d6675">
+      <text x={500} y={46} textAnchor="middle" fontSize={30} fill="#7c8697">
         :
       </text>
       <text x={530} y={50} textAnchor="start" fontSize={46} fontWeight={800} fill={RED}>
@@ -294,16 +294,16 @@ export default function ReplayBar(): React.JSX.Element | null {
           {mmss(now)}
           {clock && !clock.c.exact ? '~' : ''}
         </tspan>
-        <tspan fill="#5d6675"> | </tspan>
+        <tspan fill="#7c8697"> | </tspan>
         {status}
       </text>
       <rect x={430} y={89} width={140} height={3} fill="#232b38" />
       <rect x={430} y={89} width={140 * done} height={3} fill="#cfd6e2" />
-      <g fontSize={11} fill="#8d97a8" textAnchor="middle">
+      <g fontSize={11} fill="#b3bccb" textAnchor="middle">
         <text x={500} y={114}>{t('ZONES')}</text>
         <text x={500} y={134}>{t('DESTROYED')}</text>
       </g>
-      <text x={500} y={101} textAnchor="middle" fontSize={9} fill="#5d6675">
+      <text x={500} y={101} textAnchor="middle" fontSize={9} fill="#7c8697">
         +{s.worth || 1} {t('per step')}
       </text>
     </svg>

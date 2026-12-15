@@ -780,6 +780,8 @@ body.overlay-body .spin {
 }
 svg.rb { position: relative; display: block; width: 86%; height: auto; margin: 0 auto; font-family: inherit; }
 svg.rb text { font-variant-numeric: tabular-nums; }
+/* The backdrop is see-through: a dark outline under every word keeps it readable over the game */
+svg.rb text { paint-order: stroke fill; stroke: rgba(4, 6, 10, 0.85); stroke-width: 3px; stroke-linejoin: round; }
 /* Bars glide between the once-a-second readings */
 svg.rb .rb-grow { transition: transform 1s linear; }
 svg.rb .rb-edge { transition: x 1s linear; }
