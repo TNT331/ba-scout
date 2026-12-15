@@ -1,3 +1,5 @@
+Fix: the replay time jumped back and forth every second (the bar sent the whole second it read, then counted on past it); it now runs smoothly and never steps back a little, so the kill feed and panels stay steady
+Fix: the clock could read 3 as 8 (23:43 as 28:48) after the last test build; the 3 now uses the game's own shape, and the progress bar is no longer used to settle digits
 Replays: top bar text has a dark outline and brighter greys, so it reads well over the game
 Replays: the top bar shows two contested bars instead of the "on map" text: units on the map (left) and their value (right), Alpha blue against Bravo red
 Player colours are plain blue (your team) and red (enemy) by default, also in the replay kill feed and panels. Your game's own colours are used only if you choose them in first setup or Settings

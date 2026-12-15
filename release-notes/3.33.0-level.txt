@@ -1,2 +1,2 @@
-# BA Scout 3.33.0 nightly: readable replay bar text. Pre-release on TNT331/ba-scout.
+# BA Scout 3.33.0 nightly: smooth replay time, 3 vs 8 clock fix. Pre-release on TNT331/ba-scout.
 nightly

@@ -5,6 +5,7 @@ import type { ReplayView } from '@shared/replay/model'
 import { KILL_STEP, PHASE_SEC, phaseOf, replayAt, scoreAt, surrenderedTeam } from '@shared/replay/model'
 import { ZONE_STEP } from '@shared/replay/stream'
 import { setLang, t, tf } from '../lib/i18n'
+import { smoothNow } from './clockSmooth'
 import flagUs from '../assets/game/flag-us.png'
 import flagRu from '../assets/game/flag-ru.png'
 
@@ -146,11 +147,15 @@ function Arrows({ x0, y, dir }: { x0: number; y: number; dir: 'L' | 'R' }): Reac
 export default function ReplayBar(): React.JSX.Element | null {
   const [view, setView] = useState<ReplayView | null>(null)
   const [clock, setClock] = useState<{ c: Clock; at: number } | null>(null)
+  const smooth = useRef(smoothNow())
   const [, tick] = useState(0)
 
   useEffect(() => {
     void window.BA.getConfig().then((c) => setLang(c?.language))
-    const off1 = window.BA.on('replayBar:view', (v) => setView(v))
+    const off1 = window.BA.on('replayBar:view', (v) => {
+      smooth.current = smoothNow()
+      setView(v)
+    })
     const off2 = window.BA.on('replayBar:clock', (c) => setClock({ c, at: performance.now() }))
     // Count on smoothly between readings
     const id = setInterval(() => tick((n) => n + 1), 250)
@@ -161,8 +166,8 @@ export default function ReplayBar(): React.JSX.Element | null {
     }
   }, [])
 
-  // Count on between readings, but never more than 1.5 s past the last one (a pause shows up a second late)
-  const now = view && clock ? Math.min(view.length, clock.c.t + (Math.min(1500, performance.now() - clock.at) / 1000) * clock.c.speed) : 0
+  // Count on between readings; small corrections back are waited out, not shown (see clockSmooth)
+  const now = view && clock ? smooth.current(clock.c, clock.at, view.length) : 0
   const sec = Math.floor(now)
   // Units alive and their value, per team (worked out once a second)
   const units = useMemo(() => {

@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ReplayView } from '@shared/replay/model'
 import { iconRatio, unitIconOf } from '@shared/replay/unitIcons'
 import { playerColors } from './replayColors'
+import { smoothNow } from './clockSmooth'
 
 interface Clock {
   t: number
@@ -79,12 +80,14 @@ export default function KillFeed(): React.JSX.Element | null {
   const [view, setView] = useState<ReplayView | null>(null)
   const clock = useRef<{ c: Clock; at: number } | null>(null)
   const prevT = useRef<number | null>(null)
+  const smooth = useRef(smoothNow())
   const [rows, setRows] = useState<Row[]>([])
   const [, tick] = useState(0)
 
   useEffect(() => {
     const off1 = window.BA.on('replayBar:view', (v) => {
       setView(v)
+      smooth.current = smoothNow()
       prevT.current = null
       setRows([])
     })
@@ -115,7 +118,7 @@ export default function KillFeed(): React.JSX.Element | null {
     if (!view || !clock.current) return
     const { c, at } = clock.current
     // Count on between readings, but never more than 1.5 s past the last one (a pause shows up a second late)
-    const now = Math.min(view.length, c.t + (Math.min(1500, performance.now() - at) / 1000) * c.speed)
+    const now = smooth.current(c, at, view.length)
     const before = prevT.current
     if (before == null) {
       prevT.current = now

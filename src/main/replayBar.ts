@@ -71,6 +71,11 @@ export class ReplayBar {
   /** Since when the clock has read the same (ms), 0 = moving */
   private stillSince = 0
   private ref: { t: number; at: number } | null = null
+  /**
+   * Smoothed replay time: counts on at the measured speed and is only pulled back into the second the clock shows
+   * ([t, t+1)) when it leaves it. Sending the bare whole-second reading made the time jump back and forth.
+   */
+  private est: { t: number; at: number } | null = null
   /** Hidden with F7 */
   private userHidden = false
   /** Broken Arrow in front (null: unknown, so shown) */
@@ -79,6 +84,8 @@ export class ReplayBar {
   private endAfterGone = 0
   private clockSeenAt = 0
   private firstRead = false
+  /** Readings in a row where the digit shapes and the count-on picked different times */
+  private disagree = 0
   /** Last time a reading far from the count-on was logged (keeps the log short) */
   private loggedJump = 0
   /** Fade-in timers per window */
@@ -242,6 +249,7 @@ export class ReplayBar {
     this.speed = 1
     this.lastSpeed = 1
     this.stillSince = 0
+    this.est = null
     this.userHidden = false
     this.endAfterGone = 0
     this.clockSeenAt = 0
@@ -303,11 +311,13 @@ export class ReplayBar {
       const d = this.display()
       // Full size: the clock's digits are small
       const size = { width: Math.round(d.bounds.width * d.scaleFactor), height: Math.round(d.bounds.height * d.scaleFactor) }
+      // The picture is taken about when we ask for it: readings belong to this moment, not to when it arrives
+      const now = Date.now()
       const sources = this.inFront === false ? [] : await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: size })
       const src = sources.find((s) => s.display_id === String(d.id)) || sources[0]
-      const now = Date.now()
-      // Where it should be now, from the last reading
-      const guess = this.last ? Math.min(view.length, this.last.t + ((now - this.last.at) / 1000) * this.speed) : null
+      const estAt = (when: number): number | null => (this.est ? Math.min(view.length, this.est.t + ((when - this.est.at) / 1000) * this.speed) : null)
+      // Where it should be now, from the smoothed time
+      const guess = estAt(now)
       let t: number | null = null
       let exact = false
       // Game in the back: its clock isn't on the screen, so don't look (counts on from the last reading)
@@ -317,13 +327,23 @@ export class ReplayBar {
         const sz = img.getSize()
         const spot = findMarker(bgra, sz)
         if (spot) {
-          // Unclear digits are settled by the time nearest a hint. The hint is the count-on from the last reading,
-          // unless it's far from where the progress bar's marker is: then the marker (a stale count-on after a pause
-          // or alt-tab would otherwise keep picking the wrong digits, reading after reading)
+          // Unclear digits: the best-matching shapes win, unless the count-on picks another close match that carries
+          // on smoothly from the last reading. If the shapes keep disagreeing with the count-on (3 readings in a row),
+          // the count-on is wrong (after a pause or alt-tab): trust the shapes and start again from them.
+          // (The progress bar's marker was tried as a hint and made it worse: its right end isn't found reliably.)
           const byBar = spot.share * view.length
-          const hint = guess != null && Math.abs(guess - byBar) <= 45 ? guess : byBar
-          if (guess != null && hint !== guess && Date.now() - this.loggedJump > 5000) log('INFO', 'replay', `clock hint from the progress bar: count-on ${Math.round(guess)} s, bar ${Math.round(byBar)} s`)
-          const read = readClock(readGlyphs(bgra, sz, spot), hint)
+          const glyphs = readGlyphs(bgra, sz, spot)
+          const bestShape = readClock(glyphs, null)
+          const nearGuess = guess != null ? readClock(glyphs, guess) : bestShape
+          let read = bestShape
+          if (nearGuess != null && bestShape != null && nearGuess !== bestShape) {
+            this.disagree++
+            if (this.disagree < 3 && guess != null && Math.abs(nearGuess - guess) <= 3 + 2 * this.speed) read = nearGuess
+            else if (Date.now() - this.loggedJump > 5000) {
+              this.loggedJump = Date.now()
+              log('INFO', 'replay', `clock shapes say ${bestShape} s, count-on ${Math.round(guess ?? -1)} s: going by the shapes`)
+            }
+          } else this.disagree = 0
           if (read != null && guess != null && Math.abs(read - guess) > 3 && Date.now() - this.loggedJump > 5000) {
             this.loggedJump = Date.now()
             log('INFO', 'replay', `clock read ${read} s, expected ${Math.round(guess)} s (speed ${this.speed}, bar ${Math.round(byBar)} s)`)
@@ -366,22 +386,34 @@ export class ReplayBar {
             if (this.speed === 0 && prev && t > prev.t) this.speed = this.lastSpeed || 1
             this.stillSince = 0
           }
-          // Speed over a few seconds (the clock shows whole seconds); a skip or a jump back starts a new measure
+          // Smoothed time: keep counting on while it agrees with the second shown; pull it back in only when it leaves
+          // that second; a skip or jump starts it again from the reading
+          const e = estAt(now)
+          const far = e == null || Math.abs(e - t) > 3 + 2 * this.speed
+          if (far) this.est = { t: t + 0.5, at: now }
+          else if (e < t) this.est = { t: t + 0.05, at: now }
+          else if (e >= t + 1) this.est = { t: t + 0.95, at: now }
+          else this.est = { t: e, at: now }
+          // Speed over 6+ seconds (the clock shows whole seconds, so short measures round to the wrong step);
+          // a skip or a jump back starts a new measure
           const ref = this.ref
           const s = ref ? (t - ref.t) / Math.max(0.001, (now - ref.at) / 1000) : NaN
           const jumped = prev != null && Math.abs(t - (prev.t + ((now - prev.at) / 1000) * this.speed)) > 3 + 2 * this.speed
           if (!ref || jumped || s < -0.2 || s > 16) this.ref = { t, at: now }
-          else if (now - ref.at >= 3000 && t !== ref.t) {
+          else if (now - ref.at >= 6000 && t !== ref.t) {
+            const was = this.speed
             this.speed = Math.round(s * 4) / 4
             if (this.speed > 0) this.lastSpeed = this.speed
-            if (now - ref.at > 8000) this.ref = { t, at: now }
+            if (this.speed !== was && was !== 0) log('INFO', 'replay', `replay speed ${was} -> ${this.speed}`)
+            if (now - ref.at > 12000) this.ref = { t, at: now }
           }
           this.last = { t, at: now }
         }
-        clock = { t: exact ? t : guess ?? t, exact, speed: this.speed }
+        if (!exact && !this.est) this.est = { t, at: now }
+        clock = { t: estAt(Date.now()) ?? t, exact, speed: this.speed }
       } else if (guess != null) {
-        // Clock hidden: count on from the last reading
-        clock = { t: guess, exact: false, speed: this.speed }
+        // Clock hidden: count on from the smoothed time
+        clock = { t: estAt(Date.now()) ?? guess, exact: false, speed: this.speed }
       } else {
         clock = { t: 0, exact: false, speed: 0 }
       }

@@ -6,6 +6,7 @@ import type { ReplayView } from '@shared/replay/model'
 import { iconRatio, unitIconOf } from '@shared/replay/unitIcons'
 import { setLang, t } from '../lib/i18n'
 import { playerColors } from './replayColors'
+import { smoothNow } from './clockSmooth'
 
 type Clock = { t: number; exact: boolean; speed: number }
 export type PanelId = 0 | 2 | 3 | 4 | 5
@@ -138,17 +139,21 @@ export default function SidePanel(): React.JSX.Element | null {
   const [panel, setPanel] = useState<PanelId>(0)
   const clock = useRef<{ c: Clock; at: number } | null>(null)
   const [sec, setSec] = useState(0)
+  const smooth = useRef(smoothNow())
 
   useEffect(() => {
     void window.BA.getConfig().then((c) => setLang(c?.language))
-    const off1 = window.BA.on('replayBar:view', (v) => setView(v))
+    const off1 = window.BA.on('replayBar:view', (v) => {
+      smooth.current = smoothNow()
+      setView(v)
+    })
     const off2 = window.BA.on('replayBar:clock', (c) => (clock.current = { c, at: performance.now() }))
     const off3 = window.BA.on('replayBar:panel', (p) => setPanel(p as PanelId))
     // Count on between readings (at most 1.5 s past the last one), redraw once a replay second
     const id = setInterval(() => {
       const c = clock.current
       if (!c) return
-      setSec(Math.floor(c.c.t + (Math.min(1500, performance.now() - c.at) / 1000) * c.c.speed))
+      setSec(Math.floor(smooth.current(c.c, c.at, Infinity)))
     }, 250)
     return () => {
       off1()
