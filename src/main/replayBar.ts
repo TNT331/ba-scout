@@ -322,6 +322,8 @@ export class ReplayBar {
       let exact = false
       /** The speed button's badge and play / pause icon, when readable */
       let badge: SpeedRead | null = null
+      /** The clock showed a later second than the last reading */
+      let movedNow = false
       // Game in the back: its clock isn't on the screen, so don't look (counts on from the last reading)
       if (src && this.inFront !== false) {
         const img = src.thumbnail
@@ -376,10 +378,11 @@ export class ReplayBar {
           const prev = this.last
           // Paused: the clock reads the same for longer than one clock second takes at this speed -> stop counting
           // (about 2 s at 1x; slower speeds wait longer so x0.5 isn't mistaken for a pause)
-          if (!badge && prev && t === prev.t) {
+          movedNow = !!prev && t > prev.t
+          if (prev && t === prev.t) {
             if (!this.stillSince) this.stillSince = prev.at
             const pauseAfter = Math.max(1800, 1700 / Math.max(this.speed || this.lastSpeed, 0.25) + 500)
-            if (now - this.stillSince >= pauseAfter && this.speed !== 0) {
+            if (!badge && now - this.stillSince >= pauseAfter && this.speed !== 0) {
               if (this.speed > 0) this.lastSpeed = this.speed
               this.speed = 0
               this.ref = { t, at: now }
@@ -414,7 +417,16 @@ export class ReplayBar {
         }
         // The game's own speed button says how fast it plays and whether it's paused: go by it when readable
         if (badge) {
-          const want = badge.playing ? badge.speed : 0
+          // Paused: the icon says so and the clock didn't move, or the clock has stood still longer than a clock second
+          // takes at this speed (the icon alone was not reliable enough in testing)
+          const stillMs = this.stillSince ? now - this.stillSince : 0
+          const stillLong = stillMs >= Math.max(1800, 1700 / badge.speed + 500)
+          const paused = exact && (stillLong || (!badge.playing && !movedNow))
+          if (exact && paused !== !badge.playing && Date.now() - this.loggedJump > 5000) {
+            this.loggedJump = Date.now()
+            log('INFO', 'replay', `play icon says ${badge.playing ? 'playing' : 'paused'}, clock ${movedNow ? 'moved' : `still ${Math.round(stillMs / 100) / 10} s`}: going by the clock`)
+          }
+          const want = (exact ? !paused : badge.playing) ? badge.speed : 0
           if (want !== this.speed) {
             log('INFO', 'replay', `speed button: ${badge.playing ? 'x' + badge.speed : 'paused'} (was ${this.speed})`)
             if (this.est) this.est = { t: Math.min(view.length, this.est.t + ((now - this.est.at) / 1000) * this.speed), at: now }

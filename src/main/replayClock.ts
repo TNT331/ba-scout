@@ -353,14 +353,22 @@ export function readBadge(bgra: Buffer, size: { width: number; height: number },
     const [R, G, B] = px(x, y)
     return Math.min(R, G, B) > 120 && Math.max(R, G, B) - Math.min(R, G, B) < 40
   }
-  const y = by0 - Math.max(2, Math.round(bh * 0.15))
-  let runs = 0
-  let inRun = false
-  for (let x = bx0; x <= bx1; x++) {
-    const g = y >= 0 && grey(x, y)
-    if (g && !inRun) runs++
-    inRun = g
+  // Several rows above and below the badge vote (one row can be cut by a highlight or the map behind)
+  const off = Math.max(2, Math.round(bh * 0.15))
+  let two = 0
+  let one = 0
+  for (const y of [by0 - off, by0 - off - 1, by1 + off, by1 + off + 1]) {
+    if (y < 0 || y >= size.height) continue
+    let runs = 0
+    let inRun = false
+    for (let x = bx0; x <= bx1; x++) {
+      const g = grey(x, y)
+      if (g && !inRun) runs++
+      inRun = g
+    }
+    if (runs >= 2) two++
+    else if (runs === 1) one++
   }
-  if (runs === 0) return null
-  return { speed, playing: runs >= 2 }
+  if (two === 0 && one === 0) return null
+  return { speed, playing: two > one }
 }
