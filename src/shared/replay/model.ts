@@ -38,6 +38,8 @@ export interface ReplayUnit {
   group: UnitGroup
   /** Cost with its loadout, as the game charged it */
   cost: number
+  /** Loadout choices picked (option IDs). A squad loadout can turn the card into another unit: see unitIconOf */
+  options: number[]
   /** Seconds from the start of the replay (the replay clock) */
   spawn: number
   death: number | null
@@ -131,6 +133,7 @@ export function buildReplay(meta: any, playersFile: any, model: any, mapName: (r
         name: unitNameOf(unitId),
         group: unitGroup(unitId),
         cost: num(u.Cost),
+        options: Array.isArray(u.OptionIds) ? u.OptionIds.map(num) : [],
         spawn: rel(num(u.SpawnTime)),
         death: num(u.DeathTime) > 0 ? rel(num(u.DeathTime)) : null,
         refunded: !!u.WasRefunded,

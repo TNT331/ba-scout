@@ -786,3 +786,65 @@ svg.rb .rb-run.R { animation: rb-run-r 0.5s linear infinite; }
 @keyframes rb-run-l { from { transform: translateX(0); } to { transform: translateX(-10px); } }
 @keyframes rb-run-r { from { transform: translateX(0); } to { transform: translateX(10px); } }
 @media (prefers-reduced-motion: reduce) { svg.rb .rb-run.L, svg.rb .rb-run.R { animation: none; } }
+
+/* Replay kill feed: its own window at the right edge. Sizes follow the window height (720 units = half the screen height) */
+.kf {
+  --u: calc(100vh / 720);
+  --kf-ih: calc(var(--u) * 46);
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: calc(var(--u) * 8);
+  font-family: Inter, system-ui, sans-serif;
+}
+.kf-row {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 12);
+  min-height: calc(var(--u) * 52);
+  padding: calc(var(--u) * 4) calc(var(--u) * 18);
+  background: rgba(9, 13, 19, 0.84);
+  border-radius: calc(var(--u) * 6);
+  animation: kf-in 0.25s ease-out;
+}
+@keyframes kf-in {
+  from {
+    transform: translateX(40%);
+    opacity: 0;
+  }
+}
+.kf-name {
+  font-weight: 600;
+  line-height: 1.1;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+}
+.kf-icon {
+  display: block;
+  flex: none;
+  height: var(--kf-ih);
+  -webkit-mask-size: contain;
+  -webkit-mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+}
+.kf-unit {
+  font-size: calc(var(--u) * 15);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.kf-x {
+  flex: none;
+  width: calc(var(--u) * 26);
+  height: calc(var(--u) * 26);
+}
+@media (prefers-reduced-motion: reduce) {
+  .kf-row {
+    animation: none;
+  }
+}

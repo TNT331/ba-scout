@@ -21,6 +21,15 @@ function barBounds(d: Electron.Display): Electron.Rectangle {
   return { x: Math.round(d.bounds.x + (W - width) / 2), y: d.bounds.y, width, height }
 }
 
+/** Kill feed: right edge, below the game's top-right buttons (about 0.12 of the height down) */
+function feedBounds(d: Electron.Display): Electron.Rectangle {
+  const W = d.bounds.width
+  const H = d.bounds.height
+  const width = Math.round(H * 0.5)
+  const height = Math.round(H * 0.5)
+  return { x: Math.round(d.bounds.x + W - width - H * 0.02), y: Math.round(d.bounds.y + H * 0.122), width, height }
+}
+
 export interface ReplayClock {
   /** Seconds on the replay clock */
   t: number
@@ -32,6 +41,8 @@ export interface ReplayClock {
 
 export class ReplayBar {
   private win: BrowserWindow | null = null
+  /** Kill feed window (right edge) */
+  private feed: BrowserWindow | null = null
   private view: ReplayView | null = null
   private timer: NodeJS.Timeout | null = null
   private busy = false
@@ -76,13 +87,53 @@ export class ReplayBar {
   }
 
   private applyVisible(): void {
-    const win = this.win
-    if (!win || win.isDestroyed()) return
     const show = !this.userHidden && this.inFront !== false
-    if (show && !win.isVisible()) {
-      win.showInactive()
-      win.setAlwaysOnTop(true, 'screen-saver')
-    } else if (!show && win.isVisible()) win.hide()
+    for (const win of [this.win, this.feed]) {
+      if (!win || win.isDestroyed()) continue
+      if (show && !win.isVisible()) {
+        win.showInactive()
+        win.setAlwaysOnTop(true, 'screen-saver')
+      } else if (!show && win.isVisible()) win.hide()
+    }
+  }
+
+  /** A click-through window over the game showing one overlay page */
+  private makeWindow(b: Electron.Rectangle, query: string, title: string, label: string): BrowserWindow {
+    const win = new BrowserWindow({
+      ...b,
+      show: false,
+      frame: false,
+      transparent: true,
+      resizable: false,
+      movable: false,
+      minimizable: false,
+      maximizable: false,
+      fullscreenable: false,
+      skipTaskbar: true,
+      hasShadow: false,
+      focusable: false,
+      alwaysOnTop: true,
+      backgroundColor: '#00000000',
+      title,
+      webPreferences: { preload: join(__dirname, '../preload/index.js'), sandbox: false, contextIsolation: true }
+    })
+    win.setAlwaysOnTop(true, 'screen-saver')
+    win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
+    win.setIgnoreMouseEvents(true)
+    win.webContents.on('did-finish-load', () => {
+      if (this.view) win.webContents.send('replayBar:view', this.view)
+    })
+    if (process.env.ELECTRON_RENDERER_URL) void win.loadURL(process.env.ELECTRON_RENDERER_URL + '/overlay.html?' + query + '=1')
+    else void win.loadFile(join(__dirname, '../renderer/overlay.html'), { query: { [query]: '1' } })
+    win.once('ready-to-show', () => {
+      log('INFO', 'replay', `${label} window ready`, { ...b, gameInFront: this.inFront })
+      this.applyVisible()
+    })
+    win.webContents.on('render-process-gone', (_e, d) => log('WARN', 'replay', `${label} page crashed`, d))
+    win.webContents.on('console-message', (_e, level, message) => {
+      if (level >= 3) log('WARN', 'replay', `${label} page error`, message)
+    })
+    return win
   }
 
   start(view: ReplayView): void {
@@ -94,49 +145,23 @@ export class ReplayBar {
     this.endAfterGone = 0
     this.clockSeenAt = 0
     this.firstRead = false
-    const { x, y, width: w, height: h } = barBounds(this.display())
+    const d = this.display()
+    const bar = barBounds(d)
+    const { width: w, height: h } = bar
     if (!this.win || this.win.isDestroyed()) {
-      const win = new BrowserWindow({
-        x, y, width: w, height: h,
-        show: false,
-        frame: false,
-        transparent: true,
-        resizable: false,
-        movable: false,
-        minimizable: false,
-        maximizable: false,
-        fullscreenable: false,
-        skipTaskbar: true,
-        hasShadow: false,
-        focusable: false,
-        alwaysOnTop: true,
-        backgroundColor: '#00000000',
-        title: 'BA Scout Replay',
-        webPreferences: { preload: join(__dirname, '../preload/index.js'), sandbox: false, contextIsolation: true }
-      })
-      win.setAlwaysOnTop(true, 'screen-saver')
-      win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
-      win.setIgnoreMouseEvents(true)
-      win.webContents.on('did-finish-load', () => {
-        if (this.view) win.webContents.send('replayBar:view', this.view)
-      })
-      if (process.env.ELECTRON_RENDERER_URL) void win.loadURL(process.env.ELECTRON_RENDERER_URL + '/overlay.html?replay=1')
-      else void win.loadFile(join(__dirname, '../renderer/overlay.html'), { query: { replay: '1' } })
-      win.once('ready-to-show', () => {
-        log('INFO', 'replay', 'replay bar window ready', { x, y, w, h, gameInFront: this.inFront })
-        this.applyVisible()
-      })
-      win.webContents.on('render-process-gone', (_e, d) => log('WARN', 'replay', 'replay bar page crashed', d))
-      win.webContents.on('console-message', (_e, level, message) => {
-        if (level >= 3) log('WARN', 'replay', 'replay bar page error', message)
-      })
-      win.on('closed', () => this.stop())
-      this.win = win
+      this.win = this.makeWindow(bar, 'replay', 'BA Scout Replay', 'replay bar')
+      this.win.on('closed', () => this.stop())
     } else {
-      this.win.setBounds({ x, y, width: w, height: h })
+      this.win.setBounds(bar)
       this.win.webContents.send('replayBar:view', view)
-      this.applyVisible()
     }
+    const fb = feedBounds(d)
+    if (!this.feed || this.feed.isDestroyed()) this.feed = this.makeWindow(fb, 'killfeed', 'BA Scout Kill Feed', 'kill feed')
+    else {
+      this.feed.setBounds(fb)
+      this.feed.webContents.send('replayBar:view', view)
+    }
+    this.applyVisible()
     if (!this.timer) this.timer = setInterval(() => void this.tick(), 1000)
     log('INFO', 'replay', `replay bar on for ${view.fid}`, { w, h })
   }
@@ -146,9 +171,12 @@ export class ReplayBar {
     if (this.timer) clearInterval(this.timer)
     this.timer = null
     const win = this.win
+    const feed = this.feed
     this.win = null
+    this.feed = null
     this.view = null
     if (win && !win.isDestroyed()) win.destroy()
+    if (feed && !feed.isDestroyed()) feed.destroy()
   }
 
   private display(): Electron.Display {
@@ -220,6 +248,7 @@ export class ReplayBar {
         clock = { t: 0, exact: false, speed: 0 }
       }
       if (!win.isDestroyed()) win.webContents.send('replayBar:clock', clock)
+      if (this.feed && !this.feed.isDestroyed()) this.feed.webContents.send('replayBar:clock', clock)
     } catch (e) {
       log('WARN', 'replay', 'screen read failed: ' + (e as Error).message)
     } finally {

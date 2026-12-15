@@ -1,3 +1,6 @@
+Replays: kill feed on the right edge - "killer [unit] (crosshair) [unit] victim", newest on top, up to 10, each stays 10 seconds; a jump in the replay clears it
+Replays: kill feed uses the game's own unit icons in each player's colour (colours are team shades for now); infantry squad loadouts show the loadout's own icon (e.g. CAAT Javelin), plus AA/ATGM/support/air loadouts like Spartan Spike, AAVP CATFAE, Tu-160 nuke
+Replays: long player names in the kill feed shrink, then wrap to two lines
 Replays: the top bar is now nearly solid, so the game's own top bar no longer shows through
 Replays: the replay clock is now read on bright backgrounds too (it fell back to guessing and drifted, e.g. kept counting while paused)
 Replays: the Destroyed bar leaves a fading shadow when it drops

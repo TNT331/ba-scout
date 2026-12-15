@@ -2,6 +2,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import Overlay from './Overlay'
 import ReplayBar from './ReplayBar'
+import KillFeed from './KillFeed'
 import ErrorBoundary from '../components/ErrorBoundary'
 import '../styles.css'
 import './overlay.css'
@@ -11,13 +12,15 @@ window.addEventListener('error', (e) => void window.BA?.logError?.(`${e.message}
 window.addEventListener('unhandledrejection', (e) => void window.BA?.logError?.('unhandled: ' + String((e.reason as Error)?.stack || e.reason)))
 
 // The replay bar fills its whole window (the scouting overlay sizes its window to its content instead)
-const replay = new URLSearchParams(location.search).has('replay')
-if (replay) document.body.classList.add('replay-body')
+const query = new URLSearchParams(location.search)
+const replay = query.has('replay')
+const killFeed = query.has('killfeed')
+if (replay || killFeed) document.body.classList.add('replay-body')
 
 createRoot(document.getElementById('root') as HTMLElement).render(
   <StrictMode>
     <ErrorBoundary where="overlay" compact>
-      {replay ? <ReplayBar /> : <Overlay />}
+      {killFeed ? <KillFeed /> : replay ? <ReplayBar /> : <Overlay />}
     </ErrorBoundary>
   </StrictMode>
 )
