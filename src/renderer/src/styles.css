@@ -1087,7 +1087,7 @@ button.prow:hover {
 
 /* After the match: one more column with the score for that game */
 .ptable.post .prow {
-  grid-template-columns: 16px 40px minmax(200px, 1fr) 104px 128px 76px 120px 58px 172px;
+  grid-template-columns: 48px 40px minmax(200px, 1fr) 64px 128px 76px 120px 58px 172px;
 }
 .post-game {
   display: inline-flex;
@@ -1102,7 +1102,7 @@ button.prow:hover {
     gap: 9px;
   }
   .ptable.post .prow {
-    grid-template-columns: 16px 40px minmax(150px, 1fr) 96px 116px 64px 104px 54px 150px;
+    grid-template-columns: 44px 40px minmax(150px, 1fr) 60px 116px 64px 104px 54px 150px;
   }
   .grid2 {
     grid-template-columns: 1fr;
@@ -3739,3 +3739,8 @@ tr:hover .fight-id.compact,
 .prow .expander.gd-chev { width: auto; font-size: 11px; color: var(--dim); }
 .game-winner-note { display: block; font-size: 12px; font-weight: 400; opacity: 0.85; }
 .game-tbl td b { font-weight: 600; }
+
+/* Live rows like the Game page: ▸ before the name, place tag in the first column after a match */
+.prow .pname .gd-chev { font-size: 10px; color: var(--dim); margin-right: 2px; }
+.prow-wrap.open .pname .gd-chev { color: var(--text); }
+.prow .post-place { display: flex; align-items: center; }

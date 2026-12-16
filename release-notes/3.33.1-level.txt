@@ -1,2 +1,2 @@
-# BA Scout 3.33.1 nightly: Game page banner on the Live page after a match. Pre-release on TNT331/ba-scout.
+# BA Scout 3.33.1 nightly: Live rows in the Game page order. Pre-release on TNT331/ba-scout.
 nightly

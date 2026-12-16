@@ -173,10 +173,10 @@ function TeamTable({
       </div>
       <div className={'ptable' + (post ? ' post' : '')} role="table">
         <div className="prow head" role="row">
-          <span />
-          <span title={t("Side they played in their latest game")}>{t("Side")}</span>
+          <span>{post ? '#' : ''}</span>
+          <span title={t("Side they played in their latest game")}>{t("Deck")}</span>
           <span>{t("Player")}</span>
-          {post && <span className="num" title={t('Their score in the match that just ended, 0 to 10 against the others')}>{t('This game')}</span>}
+          {post && <span className="num" title={t('Their score in the match that just ended, 0 to 10 against the others')}>{t('Score')}</span>}
           <span className="num">{t("ELO")}</span>
           <span className="num" title={t("Career win rate")}>{t("Win rate")}</span>
           <span className="num" title={tf('Destruction ÷ losses, games of {n}+ min only', { n: minMinutes })}>K/D</span>
@@ -216,13 +216,15 @@ function Row({
   return (
     <div className={'prow-wrap' + (open ? ' open' : '')}>
       <button type="button" className={'prow' + (card.isMe ? ' me' : '')} role="row" aria-expanded={open} onClick={onToggle} title={open ? 'Hide details' : 'Show details'}>
-        <span className="expander gd-chev" aria-hidden>
-          {open ? '▾' : '▸'}
-        </span>
+        {/* Like the Game page: place first (after a match), then the deck, then ▸ and the name */}
+        <span className="post-place">{post ? <PlaceTag place={post.place} award={post.award} /> : null}</span>
         <span>
           <Flag nation={d.nation} share={card.nation?.usShare} loading={card.nationState === 'loading'} />
         </span>
         <span className="pname">
+          <span className="gd-chev" aria-hidden>
+            {open ? '▾' : '▸'}
+          </span>
           <span className="n" style={{ color: readable(color) }}>
             {card.name || card.id}
           </span>
@@ -245,7 +247,6 @@ function Row({
           <span className="num post-game">
             {post == null ? <span className="dim">—</span> : post.inactive ? <span className="dim">AFK</span> : (
               <>
-                <PlaceTag place={post.place} award={post.award} />
                 <Score v={post.score} />
               </>
             )}
