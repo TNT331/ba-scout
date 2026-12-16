@@ -11,7 +11,8 @@ import { palette, readable, slotColors } from '../lib/colors'
 import { avg, derive, fmtElo, fmtPct, fmtSkill, splitTeams } from '../lib/format'
 import { t, tf, warnText } from '../lib/i18n'
 import { GlobalTag, MarkBox, MarkTag, MarkedBanner, useGlobal, useMark } from '../components/Marks'
-import { PlaceTag, Score, usePostGame, type PostGameRow } from '../components/GameBits'
+import { PlaceTag, ResultRibbon, Score, usePostGameView, type PostGameRow } from '../components/GameBits'
+import { GameBanner } from './GamePage'
 
 const PASS_TEXT: Record<number, string> = {
   1: 'Basic stats',
@@ -35,12 +36,40 @@ export default function LiveMatch(): React.JSX.Element {
   const toggle = (id: string): void => setOpen((o) => (o.includes(id) ? o.filter((x) => x !== id) : [...o, id]))
   const colors = slotColors(cards, palette(config, status))
   // After the match: each player's score for that game, once BATRACE has it
-  const post = usePostGame(over ? query.fid : null)
+  const pg = usePostGameView(over ? query.fid : null)
+  const post = pg?.rows ?? null
+  const meId = status?.me?.id
+  // Once BATRACE has the game: did this live team win? (the game's team that holds one of its players)
+  const wonOf = (cs: typeof cards): boolean | null => {
+    if (!pg || pg.game.winner == null) return null
+    const i = pg.game.teams.findIndex((tm) => tm.some((p) => cs.some((c) => c.id === p.id)))
+    return i < 0 ? null : i === pg.game.winner
+  }
   const tp = { open, toggle, minMinutes: config?.kdMinMinutes || 20, colors, post }
 
   return (
     <div className="page">
-      <header className="page-head">
+      {pg && (
+        // After the match, once BATRACE has it: the Game page's banner (map, length, Replay ID, teams, winner)
+        <>
+          <header className="page-head">
+            <div className="title-row">
+              <span className="tag over">{t('Match over')}</span>
+              <span className="dim small">{t('Kept here until your next match starts. Click a player for recent form, games and units.')}</span>
+            </div>
+            <div className="head-actions">
+              <Button kind="primary" title={t('The same game page as in match history: scores, units, logistics')} onClick={() => useStore.getState().go({ name: 'game', fid: String(query.fid) })}>
+                {t('Game breakdown')}
+              </Button>
+              <Button onClick={() => void window.BA.toggleOverlay()} keys={config?.hotkeys.overlayToggle} disabled={!config?.overlayEnabled}>
+                {t(overlay?.visible ? 'Hide overlay' : 'Show overlay')}
+              </Button>
+            </div>
+          </header>
+          <GameBanner game={pg.game} meId={meId} />
+        </>
+      )}
+      {!pg && <header className="page-head">
         <div>
           <h1>
             {cards.length ? map || t('Current lobby') : t('Live match')}
@@ -68,7 +97,7 @@ export default function LiveMatch(): React.JSX.Element {
           </Button>
           <Button onClick={() => void window.BA.queryRoster(true)} keys="Ctrl+R" disabled={!cards.length && !live}>{t("Scout again")}</Button>
         </div>
-      </header>
+      </header>}
 
       {query.pass != null && (
         <div className="progress" role="progressbar" aria-valuenow={query.done} aria-valuemax={query.total}>
@@ -90,13 +119,13 @@ export default function LiveMatch(): React.JSX.Element {
           {/* Each team is one block: the table, then its breakdown (team opening and warnings, then each player) */}
           {teams.enemy.length > 0 && (
             <div className="team-block enemy">
-              <TeamTable title={t(teams.yourTeam ? 'Enemy team' : 'Team Bravo')} side="enemy" cards={teams.enemy} {...tp} />
+              <TeamTable title={t(teams.yourTeam ? 'Enemy team' : 'Team Bravo')} side="enemy" cards={teams.enemy} won={wonOf(teams.enemy)} {...tp} />
               <Breakdown title={t('Breakdown')} cards={teams.enemy} colors={colors} />
             </div>
           )}
           {teams.yours.length > 0 && (
             <div className="team-block ally">
-              <TeamTable title={t(teams.yourTeam ? 'Your team' : 'Team Alpha')} side="ally" cards={teams.yours} {...tp} />
+              <TeamTable title={t(teams.yourTeam ? 'Your team' : 'Team Alpha')} side="ally" cards={teams.yours} won={wonOf(teams.yours)} {...tp} />
               <Breakdown title={t('Breakdown')} cards={teams.yours} colors={colors} />
             </div>
           )}
@@ -115,8 +144,11 @@ function TeamTable({
   toggle,
   minMinutes,
   colors,
-  post
+  post,
+  won
 }: {
+  /** After the match: this team's result (null: not known) */
+  won?: boolean | null
   title: string
   side: 'ally' | 'enemy' | 'none'
   cards: PlayerCard[]
@@ -132,6 +164,7 @@ function TeamTable({
     <section className={'team game-team ' + side}>
       <div className="game-team-head">
         <span className="game-team-name">{title}</span>
+        {won != null && <ResultRibbon won={won} />}
         <Flag nation={teamFlag(d.map((x) => x.nation))} />
         <span className="game-team-stats">
           <span>{t('Average ELO')} <b>{fmtElo(avg(d.map((x) => x.elo)))}</b></span>

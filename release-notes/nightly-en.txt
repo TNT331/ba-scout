@@ -1,3 +1,4 @@
+Look: after a match, once BATRACE has it, the Live page opens with the Game page's banner (map, length, Replay ID, teams, winner) and each team shows Victory or Broken Arrow like the Game page
 Look: Live, Game and Replays pages share one layout, taken from the Game page. Team blocks have the same heading (name, result, flag, totals on the right) and the same column order (deck, player, then the page's own numbers); a replay opens with the Game page's banner and shows each player's ELO; on Live the "This game" score moved next to the name and rows open with ▸
 Replays: every clock digit now uses the game's own shape (6 and 9 added, plus a second form of 8), so 6 / 8 / 9 / 0 are no longer mixed up
 Replays: clock digits 7 and 8 (and a second form of 3) now use the game's own shapes, so 3 / 8 and 1 / 7 are told apart better; 6 and 9 still use stand-ins

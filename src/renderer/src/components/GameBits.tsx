@@ -120,7 +120,12 @@ export interface PostGameRow {
  * so ask again every minute, up to 10 times
  */
 export function usePostGame(fid: string | null | undefined): Map<string, PostGameRow> | null {
-  const [rows, setRows] = useState<Map<string, PostGameRow> | null>(null)
+  return usePostGameView(fid)?.rows ?? null
+}
+
+/** The same, with the whole game (for the Game page banner on the Live page) */
+export function usePostGameView(fid: string | null | undefined): { rows: Map<string, PostGameRow>; game: GameView } | null {
+  const [rows, setRows] = useState<{ rows: Map<string, PostGameRow>; game: GameView } | null>(null)
   useEffect(() => {
     setRows(null)
     if (!fid) return
@@ -138,7 +143,7 @@ export function usePostGame(fid: string | null | undefined): Map<string, PostGam
         const aw = awards(g)
         const m = new Map<string, PostGameRow>()
         for (const p of [...g.teams[0], ...g.teams[1]]) m.set(p.id, { score: p.score, place: p.place, award: aw.get(p.id) ?? null, inactive: p.inactive })
-        setRows(m)
+        setRows({ rows: m, game: g })
       })
     }
     load()

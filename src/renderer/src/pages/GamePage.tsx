@@ -52,31 +52,7 @@ export default function GamePage({ fid }: { fid: string }): React.JSX.Element {
       </header>
       {error && <p className="warn-text">{error}</p>}
       {!game && !error && <p className="dim">{t('Loading the game…')}</p>}
-      {game && (
-        <section className={'panel game-banner' + (bannerTone(game, meId) ? ' tone-' + bannerTone(game, meId) : '')}>
-          <div>
-            <h1>{game.map || t('Game')}</h1>
-            <p className="sub">
-              {tf('{m} min', { m: game.minutes })}, {ago(game.endTime < 1e12 ? game.endTime * 1000 : game.endTime)}
-            </p>
-            <FightId id={game.fid} />
-          </div>
-          <div className="game-vs">
-            {[0, 1].map((i) => (
-              <span key={i} className={'game-vs-side tone-' + toneOf(game, i as 0 | 1, meId) + (game.winner === i ? ' won' : '')}>
-                <Flag nation={teamNation(game.teams[i])} />
-                <span className="game-vs-name">
-                  {TEAM_NAMES[i]}
-                  <small title={t('Average ELO before this game')}>{fmtElo(avgElo(game.teams[i]))}</small>
-                </span>
-              </span>
-            ))}
-          </div>
-          <div className={'game-winner' + (game.winner == null ? ' none' : '')}>
-            {game.winner == null ? t('Unrated') : tf('{team} wins', { team: TEAM_NAMES[game.winner] })}
-          </div>
-        </section>
-      )}
+      {game && <GameBanner game={game} meId={meId} />}
       {game &&
         game.teams.map((team, i) =>
           team.length ? (
@@ -85,6 +61,35 @@ export default function GamePage({ fid }: { fid: string }): React.JSX.Element {
         )}
       {game && <p className="dim small">{t('Game score: 0 to 10 against the others in this game; place 1 is the MVP. Points spent and zones captured set the base, K/D raises or lowers it, and zones lift a K/D down to 0.8. Under 0.8 counts as trading poorly. Each plane sortie counts fully toward points spent if it won back at least 85% of its value (60% if it flew home), less below that. Low spending with no zones never reaches the top 3, and spending far below your team average costs too. AFK players get no score.')}</p>}
     </div>
+  )
+}
+
+/** The game's banner: map, length, when, Replay ID; the two teams; the winner (also on the Live page after a match) */
+export function GameBanner({ game, meId }: { game: GameView; meId: string | undefined }): React.JSX.Element {
+  return (
+    <section className={'panel game-banner' + (bannerTone(game, meId) ? ' tone-' + bannerTone(game, meId) : '')}>
+      <div>
+        <h1>{game.map || t('Game')}</h1>
+        <p className="sub">
+          {tf('{m} min', { m: game.minutes })}, {ago(game.endTime < 1e12 ? game.endTime * 1000 : game.endTime)}
+        </p>
+        <FightId id={game.fid} />
+      </div>
+      <div className="game-vs">
+        {[0, 1].map((i) => (
+          <span key={i} className={'game-vs-side tone-' + toneOf(game, i as 0 | 1, meId) + (game.winner === i ? ' won' : '')}>
+            <Flag nation={teamNation(game.teams[i])} />
+            <span className="game-vs-name">
+              {TEAM_NAMES[i]}
+              <small title={t('Average ELO before this game')}>{fmtElo(avgElo(game.teams[i]))}</small>
+            </span>
+          </span>
+        ))}
+      </div>
+      <div className={'game-winner' + (game.winner == null ? ' none' : '')}>
+        {game.winner == null ? t('Unrated') : tf('{team} wins', { team: TEAM_NAMES[game.winner] })}
+      </div>
+    </section>
   )
 }
 
