@@ -7,8 +7,8 @@ import { ZONE_STEP } from '@shared/replay/stream'
 import { useStore } from '../store'
 import { Button } from '../components/ui'
 import { Flag } from '../components/PlayerBits'
-import { SpecIcons } from '../components/GameBits'
-import { ago } from '../lib/format'
+import { FightId, ResultRibbon, SpecIcons } from '../components/GameBits'
+import { ago, fmtElo } from '../lib/format'
 import { t, tf } from '../lib/i18n'
 
 const clock = (s: number): string => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
@@ -144,21 +144,29 @@ function ReplayView({ fid }: { fid: string }): React.JSX.Element {
           </Button>
         </div>
       </header>
-      <section className="panel rp-head">
+      {/* Same banner as the Game page: map, length, Replay ID; the teams; the winner */}
+      <section className={'panel game-banner' + (r.winner == null ? '' : r.winner === 0 ? ' tone-alpha' : ' tone-bravo')}>
         <div>
           <h1>{r.map || t('Replay')}</h1>
           <p className="sub">
-            {t('Replay ID')} {r.fid} · {clock(r.length)} · {ago(r.startedAt)}
+            {clock(r.length)}, {ago(r.startedAt)}
           </p>
+          <FightId id={r.fid} />
         </div>
-        <div className="rp-score">
-          <span className="a">{TEAM[0]}</span>
-          <b>{r.score[0]} : {r.score[1]}</b>
-          <span className="b">{TEAM[1]}</span>
+        <div className="game-vs">
+          {[0, 1].map((tm) => (
+            <span key={tm} className={'game-vs-side ' + (tm ? 'tone-bravo' : 'tone-alpha') + (r.winner === tm ? ' won' : '')}>
+              <Flag nation={teamNationOf(r, tm as 0 | 1)} />
+              <span className="game-vs-name">
+                {TEAM[tm]}
+                <small>{r.score[tm]}</small>
+              </span>
+            </span>
+          ))}
         </div>
-        <div className="dim">
+        <div className={'game-winner' + (r.winner == null ? ' none' : '')}>
           {r.winner == null ? t('Unrated') : tf('{team} wins', { team: TEAM[r.winner] })}
-          {gaveUp != null && ' · ' + tf('{team} surrendered', { team: TEAM[gaveUp] })}
+          {gaveUp != null && <small className="game-winner-note">{tf('{team} surrendered', { team: TEAM[gaveUp] })}</small>}
         </div>
       </section>
 
@@ -209,13 +217,35 @@ function ReplayView({ fid }: { fid: string }): React.JSX.Element {
       </section>
 
       {[0, 1].map((tm) => (
-        <section key={tm} className="panel">
-          <h3>{TEAM[tm]}</h3>
-          <table className="tbl">
+        // Same team block as the Game page: name, result, flag, team totals; then Deck, Player, ELO and this page's columns
+        <section key={tm} className={'panel game-team ' + (tm ? 'tone-bravo' : 'tone-alpha')}>
+          <div className="game-team-head">
+            <span className="game-team-name">{TEAM[tm]}</span>
+            {r.winner != null && <ResultRibbon won={r.winner === tm} />}
+            <Flag nation={teamNationOf(r, tm as 0 | 1)} />
+            <span className="game-team-stats">
+              <span>{t('Alive')} <b>{sum(tm as 0 | 1, 'alive')}</b></span>
+              <span>{t('Value on map')} <b>{sum(tm as 0 | 1, 'aliveValue').toLocaleString()}</b></span>
+              <span>{t('Kills')} <b>{sum(tm as 0 | 1, 'kills')}</b></span>
+            </span>
+          </div>
+          <table className="tbl game-tbl">
+            <colgroup>
+              <col style={{ width: 112 }} />
+              <col />
+              <col style={{ width: 104 }} />
+              <col style={{ width: 64 }} />
+              <col style={{ width: 96 }} />
+              <col style={{ width: 76 }} />
+              <col style={{ width: 56 }} />
+              <col style={{ width: 56 }} />
+              {[0, 1, 2].map((k) => <col key={k} style={{ width: 96 }} />)}
+            </colgroup>
             <thead>
               <tr>
-                <th>{t('Player')}</th>
                 <th>{t('Deck')}</th>
+                <th>{t('Player')}</th>
+                <th className="num" title={t('ELO after this game, and the change')}>{t('ELO')}</th>
                 <th className="num" title={t('Units on the map at this moment')}>{t('Alive')}</th>
                 <th className="num" title={t('Cost of their units on the map, loadouts included')}>{t('Value on map')}</th>
                 <th className="num">{t('Deployed')}</th>
@@ -226,21 +256,26 @@ function ReplayView({ fid }: { fid: string }): React.JSX.Element {
                 ))}
               </tr>
             </thead>
-            <tbody>
-              {r.players.map((p, i) => {
-                if (p.team !== tm) return null
-                const a = at.get(p.id)!
-                return (
-                  <tr key={p.id} className={p.deserter ? 'dim' : undefined}>
-                    <td>
-                      {p.name}
-                      {p.deserter && <span className="tag afk">{t('Left')}</span>}
-                    </td>
+            {r.players.map((p, i) => {
+              if (p.team !== tm) return null
+              const a = at.get(p.id)!
+              const delta = p.eloAfter != null && p.eloBefore != null ? p.eloAfter - p.eloBefore : null
+              return (
+                <tbody key={p.id} className={p.deserter ? 'afk' : undefined}>
+                  <tr>
                     <td>
                       <span className="game-deck">
                         <Flag nation={p.country} />
                         <SpecIcons ids={p.specIds} names={p.specs} />
                       </span>
+                    </td>
+                    <td>
+                      <b>{p.name}</b>
+                      {p.deserter && <span className="tag afk">{t('Left')}</span>}
+                    </td>
+                    <td className="num">
+                      {fmtElo(p.eloAfter)}{' '}
+                      {delta != null && <span className={'game-delta ' + (delta >= 0 ? 'up' : 'down')}>{(delta > 0 ? '+' : delta < 0 ? '−' : '') + Math.abs(delta)}</span>}
                     </td>
                     <td className="num">{a.alive}</td>
                     <td className="num">{a.aliveValue.toLocaleString()}</td>
@@ -251,9 +286,9 @@ function ReplayView({ fid }: { fid: string }): React.JSX.Element {
                       <td key={k} className="num dim">{reached[k] ? `${x.n} · ${x.v.toLocaleString()}` : '—'}</td>
                     ))}
                   </tr>
-                )
-              })}
-            </tbody>
+                </tbody>
+              )
+            })}
           </table>
         </section>
       ))}
@@ -282,4 +317,12 @@ function Track({ label, value, step, worth, title }: { label: string; value: num
       {value == null && <span className="dim small">{t('not in this replay')}</span>}
     </div>
   )
+}
+
+/** The faction most of a team played */
+function teamNationOf(r: ReplayView, tm: 0 | 1): 'US' | 'RU' | null {
+  const ps = r.players.filter((p) => p.team === tm)
+  const us = ps.filter((p) => p.country === 'US').length
+  const ru = ps.filter((p) => p.country === 'RU').length
+  return us === 0 && ru === 0 ? null : us >= ru ? 'US' : 'RU'
 }

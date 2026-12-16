@@ -4,7 +4,7 @@ import type { GamePlayer, GameView } from '@shared/ipc'
 import { Button } from '../components/ui'
 import { Flag } from '../components/PlayerBits'
 import { GameDeep } from '../components/GameDeep'
-import { FightId, PlaceTag, Score, SpecIcons, awards, type Award } from '../components/GameBits'
+import { FightId, PlaceTag, ResultRibbon, Score, SpecIcons, awards, type Award } from '../components/GameBits'
 import { useStore } from '../store'
 import { t, tf } from '../lib/i18n'
 import { ago, fmtElo } from '../lib/format'
@@ -265,38 +265,5 @@ function TeamTable({
         ))}
       </table>
     </section>
-  )
-}
-
-/** Victory with a crown, Defeat with an arrow snapped in half */
-function ResultRibbon({ won }: { won: boolean }): React.JSX.Element {
-  return (
-    <span className={'result-ribbon ' + (won ? 'win' : 'loss')}>
-      {won ? (
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          {/* Crown */}
-          <path d="M3 8.5 7.5 12 12 5l4.5 7L21 8.5 19 18H5Z" fill="currentColor" strokeLinejoin="round" />
-          <path d="M5 20h14" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-        </svg>
-      ) : (
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          {/* Head half, tipped up and away from the break */}
-          <g transform="rotate(-24 18 6)">
-            <path d="M22 2 14.6 4l5.4 5.4Z" fill="currentColor" />
-            <path d="M17.6 6.4 14 10" stroke="currentColor" strokeWidth="2.8" />
-            <path d="m12.9 9 1.5 2.3.9-1.4" fill="currentColor" stroke="currentColor" strokeWidth="1" strokeLinejoin="round" />
-          </g>
-          {/* Tail half, dropped and turned the other way: a clear gap in the middle */}
-          <g transform="rotate(28 6 18)">
-            <path d="M9.6 14.4 3.6 20.4" stroke="currentColor" strokeWidth="2.8" />
-            <path d="m10.8 15.4-2.4-1.6 1.6-.8" fill="currentColor" stroke="currentColor" strokeWidth="1" strokeLinejoin="round" />
-            <path d="M6 18 2.2 17M6 18l1 3.8M4.2 19.8 1 19M4.2 19.8l.8 3.2" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-          </g>
-          {/* Splinters */}
-          <path d="M12.6 13.8l1.4.6M11.2 11.6l-.2-1.4" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
-        </svg>
-      )}
-      {t(won ? 'Victory' : 'Broken Arrow')}
-    </span>
   )
 }

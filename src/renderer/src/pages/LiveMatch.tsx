@@ -128,12 +128,14 @@ function TeamTable({
 }): React.JSX.Element {
   const d = cards.map(derive)
   return (
-    <section className={'team ' + side}>
-      <div className="team-head">
-        <h2>{title}</h2>
-        <span className="team-avg">{t("Average ELO")}{' '}<b>{fmtElo(avg(d.map((x) => x.elo)))}</b>
-        </span>
-        <span className="team-avg">{t("Average skill")}{' '}<b>{fmtSkill(avg(d.map((x) => x.skill)))}</b>
+    // Same team block as the Game page: name, flag, team averages on the right
+    <section className={'team game-team ' + side}>
+      <div className="game-team-head">
+        <span className="game-team-name">{title}</span>
+        <Flag nation={teamFlag(d.map((x) => x.nation))} />
+        <span className="game-team-stats">
+          <span>{t('Average ELO')} <b>{fmtElo(avg(d.map((x) => x.elo)))}</b></span>
+          <span>{t('Average skill')} <b>{fmtSkill(avg(d.map((x) => x.skill)))}</b></span>
         </span>
       </div>
       <div className={'ptable' + (post ? ' post' : '')} role="table">
@@ -141,12 +143,12 @@ function TeamTable({
           <span />
           <span title={t("Side they played in their latest game")}>{t("Side")}</span>
           <span>{t("Player")}</span>
+          {post && <span className="num" title={t('Their score in the match that just ended, 0 to 10 against the others')}>{t('This game')}</span>}
           <span className="num">{t("ELO")}</span>
           <span className="num" title={t("Career win rate")}>{t("Win rate")}</span>
           <span className="num" title={tf('Destruction ÷ losses, games of {n}+ min only', { n: minMinutes })}>K/D</span>
           <span className="num" title={tf('Skill for their ELO, 1–10, from their last 30 rated games of {n}+ min', { n: minMinutes })}>{t("Skill")}</span>
           <span title={t("Last 10 games, oldest to newest. Greener = better, redder = worse. Short squares are losses.")}>{t("Last 10")}</span>
-          {post && <span className="num" title={t('Their score in the match that just ended, 0 to 10 against the others')}>{t('This game')}</span>}
         </div>
         {cards.map((c, i) => (
           <Row key={c.id} card={c} d={d[i]} open={open.includes(c.id)} onToggle={() => toggle(c.id)} minMinutes={minMinutes} color={colors.get(c.id)} post={post ? (post.get(c.id) ?? null) : undefined} />
@@ -181,8 +183,8 @@ function Row({
   return (
     <div className={'prow-wrap' + (open ? ' open' : '')}>
       <button type="button" className={'prow' + (card.isMe ? ' me' : '')} role="row" aria-expanded={open} onClick={onToggle} title={open ? 'Hide details' : 'Show details'}>
-        <span className="expander" aria-hidden>
-          {open ? '−' : '+'}
+        <span className="expander gd-chev" aria-hidden>
+          {open ? '▾' : '▸'}
         </span>
         <span>
           <Flag nation={d.nation} share={card.nation?.usShare} loading={card.nationState === 'loading'} />
@@ -206,6 +208,16 @@ function Row({
           {d.loadingBasic && <Spinner />}
           {card.basicState === 'error' && <span className="err">{card.error || 'Not found'}</span>}
         </span>
+        {post !== undefined && (
+          <span className="num post-game">
+            {post == null ? <span className="dim">—</span> : post.inactive ? <span className="dim">AFK</span> : (
+              <>
+                <PlaceTag place={post.place} award={post.award} />
+                <Score v={post.score} />
+              </>
+            )}
+          </span>
+        )}
         <span className="num">
           <EloBlock elo={d.elo} avg={d.eloAvg} change={d.eloChange} />
         </span>
@@ -221,16 +233,6 @@ function Row({
         <span>
           <ResultDots dots={d.dots} mapName={mapNamer(card)} loading={d.loadingBasic} />
         </span>
-        {post !== undefined && (
-          <span className="num post-game">
-            {post == null ? <span className="dim">—</span> : post.inactive ? <span className="dim">AFK</span> : (
-              <>
-                <PlaceTag place={post.place} award={post.award} />
-                <Score v={post.score} />
-              </>
-            )}
-          </span>
-        )}
       </button>
       {open && (
         <div className="prow-drop">
@@ -267,4 +269,11 @@ function Empty({ logFound, toggle }: { logFound: boolean; toggle: string }): Rea
       <p className="dim small">{t("The overlay needs the game in Borderless or Windowed mode.")}</p>
     </div>
   )
+}
+
+/** The flag most of a team played */
+function teamFlag(ns: ('US' | 'RU' | null | undefined)[]): 'US' | 'RU' | null {
+  const us = ns.filter((n) => n === 'US').length
+  const ru = ns.filter((n) => n === 'RU').length
+  return us === 0 && ru === 0 ? null : us >= ru ? 'US' : 'RU'
 }

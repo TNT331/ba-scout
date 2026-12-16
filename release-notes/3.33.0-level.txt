@@ -1,3 +1,2 @@
-# BA Scout 3.33.0 official release, rebuilt in place (wider Lost / Kills panels)
-major
-replace
+# BA Scout 3.33.x nightly: one layout for Live, Game and Replays. Pre-release on TNT331/ba-scout.
+nightly

@@ -1087,7 +1087,7 @@ button.prow:hover {
 
 /* After the match: one more column with the score for that game */
 .ptable.post .prow {
-  grid-template-columns: 16px 40px minmax(200px, 1fr) 128px 76px 120px 58px 172px 104px;
+  grid-template-columns: 16px 40px minmax(200px, 1fr) 104px 128px 76px 120px 58px 172px;
 }
 .post-game {
   display: inline-flex;
@@ -1102,7 +1102,7 @@ button.prow:hover {
     gap: 9px;
   }
   .ptable.post .prow {
-    grid-template-columns: 16px 40px minmax(150px, 1fr) 116px 64px 104px 54px 150px 96px;
+    grid-template-columns: 16px 40px minmax(150px, 1fr) 96px 116px 64px 104px 54px 150px;
   }
   .grid2 {
     grid-template-columns: 1fr;
@@ -3727,3 +3727,15 @@ tr:hover .fight-id.compact,
 .ver-pop ul { margin: 0 0 10px; padding-left: 16px; line-height: 1.5; }
 .ver-pop p { margin: 0 0 10px; }
 .ver-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; border-top: 1px solid var(--line-soft); padding-top: 9px; font-size: 11.5px; }
+
+/* ---------- One look for Live, Game and Replays: team blocks like the Game page */
+.team.game-team { padding: 12px 0 4px; border-radius: 4px; }
+.team.game-team.ally { --tone: var(--ally); border-left-color: var(--ally); }
+.team.game-team.enemy { --tone: var(--enemy); border-left-color: var(--enemy); }
+.team.game-team > .game-team-head { padding: 0 16px 4px; }
+.game-team[class*='tone-'] .game-team-name,
+.team.game-team.ally .game-team-name,
+.team.game-team.enemy .game-team-name { color: var(--tone); }
+.prow .expander.gd-chev { width: auto; font-size: 11px; color: var(--dim); }
+.game-winner-note { display: block; font-size: 12px; font-weight: 400; opacity: 0.85; }
+.game-tbl td b { font-weight: 600; }
