@@ -1,3 +1,4 @@
+Game page: the long game-score explanation under the banner is gone
 Game score: enemy value destroyed now counts (base: 45% points spent, 45% destroyed, 10% for capturing at least one zone); zones no longer lift K/D, and extra captures don't add more
 Game score: zones count up to 3 (about one per phase), and trading under a K/D of 1.0 now costs (fully at 0.7), so heavy spending at a negative trade no longer tops the team
 Fix: when BATRACE sends an empty match list for a player, the profile now still shows their ELO and rated games from their BATRACE profile, and says why form, K/D and units are missing; the log notes each such player

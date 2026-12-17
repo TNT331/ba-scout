@@ -1,2 +1,2 @@
-# BA Scout 3.33.3 nightly: game score counts destroyed, zones only need one capture. Pre-release on TNT331/ba-scout.
+# BA Scout 3.33.3 nightly: game score explanation removed. Pre-release on TNT331/ba-scout.
 nightly
