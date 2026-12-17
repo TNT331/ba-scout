@@ -3788,7 +3788,7 @@ body.winter .sidebar { position: relative; padding-top: 26px; }
   to { opacity: 0.45; filter: brightness(0.8); box-shadow: 0 0 2px 0 var(--c); }
 }
 .brand-mark-wrap { position: relative; display: block; flex: none; }
-.xmas-hat { position: absolute; width: 34px; height: 26px; left: 8px; top: -16px; transform: rotate(10deg); pointer-events: none; }
+.xmas-hat { position: absolute; width: 34px; height: auto; left: 6px; top: -7px; transform: rotate(10deg); pointer-events: none; }
 .xmas-greet { display: block; font: 12px var(--f-ui); color: #9fd3b2; }
 body.winter .nav-item.on {
   position: relative;
