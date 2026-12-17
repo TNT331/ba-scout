@@ -11,16 +11,18 @@ const r1 = (x: number): number => Math.round(x * 10) / 10
 
 /** Game score: points spent sets the base, K/D (lifted by zones) raises or lowers it */
 export const GAME_SCORE = {
-  /** Presence: points spent vs zones captured, each against the most in the game */
+  /** Presence: points spent (against the top spender) and zones captured (up to zoneCap) */
   spent: 0.75,
   zones: 0.25,
-  /** How much the most zones in the game lift log2(K/D) (only at or above minKd) */
+  /** Zones count up to this many (about one per phase); more is back-and-forth, not extra credit */
+  zoneCap: 3,
+  /** How much zoneCap zones lift log2(K/D) (only at or above minKd) */
   zoneLift: 1,
   /** Lowest acceptable K/D: below it zones don't help, the trade counts double and spending
-   * counts less (x (K/D / minKd)^3): big spending at a bad ratio is feeding, not pressure */
-  minKd: 0.8,
-  /** The under-minKd penalty grows over this much K/D (full at 0.7) */
-  minKdSlope: 0.1,
+   * counts less (x (K/D / minKd)^3): spending more to lose more is feeding, not pressure */
+  minKd: 1,
+  /** The under-minKd penalty grows over this much K/D (none at 1.0, full at 0.7) */
+  minKdSlope: 0.3,
   /** Share of zone credit lost under minKd (0.5 = zones count half) */
   zonesUnderMinKd: 0.5,
   /** Trade factor = 1 + this x (log2 K/D + zone lift), kept between 0.2 and 1.8 */
@@ -122,7 +124,6 @@ export function buildGame(fid: string, mi: MatchInfo, mapName: (id?: number) => 
   // Pressure: points spent, with lost plane sorties discounted
   const pr = (p: GamePlayer): number => pressureById.get(p.id) ?? p.spent
   const maxSpent = Math.max(0, ...active.map(pr))
-  const maxZones = Math.max(0, ...active.map((p) => p.zones))
   const teamAvg = (t: number): number => {
     const team = active.filter((p) => p.team === t)
     return team.length ? team.reduce((a, p) => a + pr(p), 0) / team.length : 0
@@ -132,10 +133,10 @@ export function buildGame(fid: string, mi: MatchInfo, mapName: (id?: number) => 
   const noPressure = new Set<GamePlayer>()
   for (const p of active) {
     const sp = maxSpent > 0 ? pr(p) / maxSpent : 0
-    const zn = maxZones > 0 ? p.zones / maxZones : 0
+    const zn = Math.min(p.zones, G.zoneCap) / G.zoneCap
     const kd = p.lost > 0 ? p.destroyed / p.lost : p.destroyed > 0 ? 4 : 1
     const lk = Math.max(-2, Math.min(2, Math.log2(Math.max(kd, 0.05))))
-    // Under minKd the penalty fades in over minKdSlope (no jump at the line): 0 at 0.8, full at 0.7
+    // Under minKd the penalty fades in over minKdSlope (no jump at the line): none at 1.0, full at 0.7
     const pen = Math.max(0, Math.min(1, (G.minKd - kd) / G.minKdSlope))
     const trade = lk + G.zoneLift * zn * (1 - pen) + lk * pen
     const factor = Math.max(0.2, Math.min(1.8, 1 + G.trade * trade))

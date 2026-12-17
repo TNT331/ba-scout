@@ -1,3 +1,4 @@
+Game score: zones count up to 3 (about one per phase), and trading under a K/D of 1.0 now costs (fully at 0.7), so heavy spending at a negative trade no longer tops the team
 Fix: when BATRACE sends an empty match list for a player, the profile now still shows their ELO and rated games from their BATRACE profile, and says why form, K/D and units are missing; the log notes each such player
 Look: Live rows match the Game page: place (MVP, SVP, 4…) first after a match, then the deck, then ▸ and the name, then the score
 Look: after a match, once BATRACE has it, the Live page opens with the Game page's banner (map, length, Replay ID, teams, winner) and each team shows Victory or Broken Arrow like the Game page

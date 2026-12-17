@@ -59,7 +59,7 @@ export default function GamePage({ fid }: { fid: string }): React.JSX.Element {
             <TeamTable key={i} nameColor={gameColors(game, meId, i as 0 | 1)} name={TEAM_NAMES[i]} tone={game.winner == null ? null : toneOf(game, i as 0 | 1, meId)} team={team} won={game.winner == null ? null : game.winner === i} eloNow={eloNow} award={awards(game)} />
           ) : null
         )}
-      {game && <p className="dim small">{t('Game score: 0 to 10 against the others in this game; place 1 is the MVP. Points spent and zones captured set the base, K/D raises or lowers it, and zones lift a K/D down to 0.8. Under 0.8 counts as trading poorly. Each plane sortie counts fully toward points spent if it won back at least 85% of its value (60% if it flew home), less below that. Low spending with no zones never reaches the top 3, and spending far below your team average costs too. AFK players get no score.')}</p>}
+      {game && <p className="dim small">{t('Game score: 0 to 10 against the others in this game; place 1 is the MVP. Points spent and zones captured set the base (zones count up to 3, about one per phase), and K/D raises or lowers it. Under a K/D of 1.0 counts as trading poorly, more so the lower it goes (fully at 0.7): zones help less and spending counts less. Each plane sortie counts fully toward points spent if it won back at least 85% of its value (60% if it flew home), less below that. Low spending with no zones never reaches the top 3, and spending far below your team average costs too. AFK players get no score.')}</p>}
     </div>
   )
 }
