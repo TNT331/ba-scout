@@ -8,7 +8,7 @@ import { Flag, KdValue, ResultDots, SkillBadge, SmurfTag } from '../components/P
 import { mapNamer } from '../components/PlayerDrop'
 import { avg, derive, fmtDelta, fmtElo, fmtPct, fmtSkill, metSummary, splitTeams } from '../lib/format'
 import { demoCards } from '../lib/demo'
-import { winterOn } from '../components/Winter'
+import { Hat, winterOn } from '../components/Winter'
 import { setLang, t, tf, warnText } from '../lib/i18n'
 import { GlobalTag, MarkTag, MarkedBanner } from '../components/Marks'
 import { smurfCheck, wrCls } from '@shared/stats/basic'
@@ -117,7 +117,7 @@ export default function Overlay(): React.JSX.Element {
         </>
       )}
       <div className="ov-head">
-        <span className="ov-brand">{t("BA Scout")}</span>
+        <span className="ov-brand">{winterOn(config?.winterTheme) && <Hat className="ov-hat" />}{t("BA Scout")}</span>
         <span className="ov-map">{preview ? t('Simulated lobby') : query?.map || t(cards.length ? 'Lobby' : 'Waiting for a match')}</span>
         {!preview && cards.length > 0 && query?.endedAt && <span className="ov-over" title={t('Kept here until your next match starts')}>{t('Match over')}</span>}
         {!preview && query?.pass != null && (

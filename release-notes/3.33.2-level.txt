@@ -1,2 +1,2 @@
-# BA Scout 3.33.2 official release (user chose minor, 2026-12-17): holiday look
+# BA Scout 3.33.2 official release (user chose minor, 2026-12-17): holiday look, detailed Santa hat
 minor

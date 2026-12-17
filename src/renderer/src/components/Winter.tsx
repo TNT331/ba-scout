@@ -3,6 +3,7 @@
 import { useEffect, useRef } from 'react'
 import { t } from '../lib/i18n'
 import { useStore } from '../store'
+import hatUrl from '../assets/santa-hat.svg'
 
 /** Mid-December to early January, when the setting is on */
 export function winterOn(setting: boolean | undefined, now = new Date()): boolean {
@@ -123,16 +124,9 @@ export function Lights(): React.JSX.Element {
   )
 }
 
-/** A Santa hat to sit on the logo */
-export function Hat(): React.JSX.Element {
-  return (
-    <svg className="xmas-hat" viewBox="0 0 40 30" aria-hidden>
-      <path d="M6 22 C 9 10, 18 3, 30 6 C 34 7, 36 11, 35 15 C 31 12, 27 12, 26 15 C 25 18, 24 20, 24 22 Z" fill="#d7262e" />
-      <path d="M8 13 C 14 7, 22 5, 30 6" fill="none" stroke="#ff5a5f" strokeWidth="1.2" opacity=".6" />
-      <rect x="3" y="20" width="24" height="6" rx="3" fill="#f4f7fb" />
-      <circle cx="35.5" cy="16" r="3.6" fill="#f4f7fb" />
-    </svg>
-  )
+/** A Santa hat to sit on the logo (velvet with grain, fluffy fur, a floppy tip) */
+export function Hat({ className = 'xmas-hat' }: { className?: string }): React.JSX.Element {
+  return <img className={className} src={hatUrl} alt="" draggable={false} aria-hidden />
 }
 
 /** Greeting under the app name */
