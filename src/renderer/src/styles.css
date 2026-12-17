@@ -3862,3 +3862,72 @@ body.winter .game-banner::before {
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 30'%3E%3Cpath d='M22 15 C 14 4, 4 8, 2 3 C 6 10, 3 14, 8 16 C 5 19, 9 22, 6 26 C 12 22, 17 24, 22 15 Z' fill='%232e8b57'/%3E%3Cpath d='M22 15 C 30 4, 40 8, 42 3 C 38 10, 41 14, 36 16 C 39 19, 35 22, 38 26 C 32 22, 27 24, 22 15 Z' fill='%23257a4a'/%3E%3Ccircle cx='19' cy='17' r='3.2' fill='%23d7262e'/%3E%3Ccircle cx='24.5' cy='18.5' r='3.2' fill='%23c11f27'/%3E%3Ccircle cx='21.5' cy='13.5' r='3.2' fill='%23e0343b'/%3E%3C/svg%3E") center / contain no-repeat;
   opacity: 0.9;
 }
+
+/* Baubles: one hangs from the selected menu item, one from a starred favourite */
+body.winter .nav-item.on::after {
+  content: '';
+  position: absolute;
+  right: 34%;
+  bottom: -19px;
+  width: 11px;
+  height: 18px;
+  pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 22'%3E%3Cline x1='7' y1='0' x2='7' y2='7' stroke='%23c9b27a' stroke-width='.8'/%3E%3Crect x='5' y='6' width='4' height='3' rx='.8' fill='%23d4b452'/%3E%3Ccircle cx='7' cy='14.5' r='6' fill='%23d7262e'/%3E%3Ccircle cx='5' cy='12.5' r='1.8' fill='%23fff' fill-opacity='.45'/%3E%3Cpath d='M1.5 15 Q7 17.5 12.5 15' stroke='%23ffd24a' stroke-width='1' fill='none'/%3E%3C/svg%3E") center / contain no-repeat;
+  transform-origin: 50% 0;
+  animation: xmas-swing 3.5s ease-in-out infinite alternate;
+  z-index: 3;
+}
+body.winter .fav-star.on { position: relative; }
+body.winter .fav-star.on::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  width: 9px;
+  height: 14px;
+  margin-left: -4.5px;
+  pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 22'%3E%3Cline x1='7' y1='0' x2='7' y2='7' stroke='%23c9b27a' stroke-width='.8'/%3E%3Crect x='5' y='6' width='4' height='3' rx='.8' fill='%23d4b452'/%3E%3Ccircle cx='7' cy='14.5' r='6' fill='%23d9a92a'/%3E%3Ccircle cx='5' cy='12.5' r='1.8' fill='%23fff' fill-opacity='.45'/%3E%3Cpath d='M1.5 15 Q7 17.5 12.5 15' stroke='%23fff2b8' stroke-width='1' fill='none'/%3E%3C/svg%3E") center / contain no-repeat;
+  transform-origin: 50% 0;
+  animation: xmas-swing 3s ease-in-out infinite alternate;
+}
+@keyframes xmas-swing { from { transform: rotate(-7deg); } to { transform: rotate(7deg); } }
+/* A thin uneven line of snow on top of the main buttons */
+body.winter .btn.primary { position: relative; }
+body.winter .btn.primary::before {
+  content: '';
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  top: -4px;
+  height: 6px;
+  pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='6' viewBox='0 0 160 6'%3E%3Cpath d='M0 6 L0 4 C 6.0 1.3, 14.0 1.3, 20.0 4 C 26.8 0.7, 35.9 0.7, 42.7 4 C 49.2 0.7, 58.0 0.7, 64.5 4 C 67.7 2.1, 71.9 2.1, 75.0 4 C 82.5 1.6, 92.6 1.6, 100.1 4 C 107.4 3.2, 117.2 3.2, 124.5 4 C 129.8 2.8, 136.8 2.8, 142.0 4 C 147.6 1.8, 155.1 1.8, 160.0 4 L160 6 Z' fill='%23f2f7fd'/%3E%3C/svg%3E") 0 100% / 160px 6px repeat-x;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 12%, #000 85%, transparent 100%);
+  opacity: 0.9;
+}
+/* A snowman peeking up from the bottom-right corner */
+body.winter .content::after {
+  content: '';
+  position: fixed;
+  right: 18px;
+  bottom: -14px;
+  width: 52px;
+  height: 61px;
+  pointer-events: none;
+  z-index: 5;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 70'%3E%3Ccircle cx='30' cy='52' r='18' fill='%23eef4fb'/%3E%3Ccircle cx='30' cy='26' r='12' fill='%23f6f9fd'/%3E%3Ccircle cx='26' cy='24' r='1.6' fill='%231c2430'/%3E%3Ccircle cx='34' cy='24' r='1.6' fill='%231c2430'/%3E%3Cpath d='M30 27 L39 29 L30 30 Z' fill='%23ee8a2b'/%3E%3Cpath d='M23 33 Q30 38 37 33 L38 37 Q30 41 22 37 Z' fill='%23d7262e'/%3E%3Crect x='34' y='35' width='5' height='10' rx='2' fill='%23b91f26'/%3E%3Crect x='20' y='11' width='20' height='3' rx='1' fill='%231c2430'/%3E%3Crect x='23' y='0' width='14' height='12' rx='2' fill='%231c2430'/%3E%3Ccircle cx='30' cy='48' r='1.6' fill='%231c2430'/%3E%3Ccircle cx='30' cy='55' r='1.6' fill='%231c2430'/%3E%3C/svg%3E") center / contain no-repeat;
+  opacity: 0.9;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.35));
+}
+/* Holiday switch at the bottom of the menu */
+.xmas-toggle { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--dim); cursor: pointer; user-select: none; }
+.xmas-toggle input { position: absolute; opacity: 0; pointer-events: none; }
+.xmas-switch { position: relative; width: 30px; height: 16px; border-radius: 8px; background: #3a4352; transition: background 0.2s; flex: none; }
+.xmas-switch::after { content: ''; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: #dfe5ee; transition: transform 0.2s; }
+.xmas-toggle input:checked + .xmas-switch { background: repeating-linear-gradient(-45deg, #e9eef5 0 4px, #c9333a 4px 8px); }
+.xmas-toggle input:checked + .xmas-switch::after { transform: translateX(14px); }
+.xmas-toggle input:focus-visible + .xmas-switch { outline: 2px solid #4f9cf0; outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  body.winter .nav-item.on::after, body.winter .fav-star.on::after { animation: none; }
+}

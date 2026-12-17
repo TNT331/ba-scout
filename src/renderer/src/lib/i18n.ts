@@ -871,6 +871,7 @@ const JA: Record<string, string> = {
   Overview: '概要',
   'Happy holidays': 'ハッピーホリデー',
   'Winter look': '冬の見た目',
+  'Holiday theme': 'ホリデーテーマ',
   'Snow, lights and a Santa hat, in December and early January.': '12月から1月初めまで、雪・イルミネーション・サンタ帽を表示します。',
   "BATRACE has no recent games for this player right now, so form, K/D and units can't be worked out. ELO and rated games are from their BATRACE profile.": 'BATRACE には現在このプレイヤーの最近の試合がないため、調子・K/D・ユニットは算出できません。ELO とレート戦数は BATRACE のプロフィールから表示しています。',
   'Kept here until your next match starts. Click a player for recent form, games and units.': '次の試合が始まるまでここに表示。プレイヤーをクリックすると最近の調子、試合、ユニットを表示します。',

@@ -12,7 +12,7 @@ import Settings from './pages/Settings'
 import Favourites from './pages/Favourites'
 import Setup from './components/Setup'
 import { AccountsDialog, SideMe } from './components/Accounts'
-import { Greeting, Hat, Lights, Snow, winterOn } from './components/Winter'
+import { Greeting, Hat, HolidaySwitch, Lights, Snow, winterOn } from './components/Winter'
 import { UpdateLine, UpdatePanel, VersionLine } from './components/Update'
 import { setLang, t, tf } from './lib/i18n'
 
@@ -210,6 +210,7 @@ function Sidebar(): React.JSX.Element {
             <Light state={c.light} /> {c.text}
           </div>
         ))}
+        <HolidaySwitch />
         <UpdateLine />
         <SideMe />
         <LanguagePicker />

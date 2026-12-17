@@ -8,6 +8,7 @@ import { Flag, KdValue, ResultDots, SkillBadge, SmurfTag } from '../components/P
 import { mapNamer } from '../components/PlayerDrop'
 import { avg, derive, fmtDelta, fmtElo, fmtPct, fmtSkill, metSummary, splitTeams } from '../lib/format'
 import { demoCards } from '../lib/demo'
+import { winterOn } from '../components/Winter'
 import { setLang, t, tf, warnText } from '../lib/i18n'
 import { GlobalTag, MarkTag, MarkedBanner } from '../components/Marks'
 import { smurfCheck, wrCls } from '@shared/stats/basic'
@@ -105,7 +106,7 @@ export default function Overlay(): React.JSX.Element {
   }
 
   return (
-    <div ref={root} className={'ov' + (interactive ? ' interactive' : '')} style={{ ['--ov-bg' as string]: String(bgAlpha) }}>
+    <div ref={root} className={'ov' + (interactive ? ' interactive' : '') + (winterOn(config?.winterTheme) ? ' winter' : '')} style={{ ['--ov-bg' as string]: String(bgAlpha) }}>
       {interactive && (
         <>
           <div className="ov-grip l" onPointerDown={(e) => startResize(e, 'l')} title={t("Drag to resize")} />

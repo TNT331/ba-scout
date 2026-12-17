@@ -2,6 +2,7 @@
 // Falling snow in the left menu (a canvas that never takes clicks), a string of lights, a hat on the logo.
 import { useEffect, useRef } from 'react'
 import { t } from '../lib/i18n'
+import { useStore } from '../store'
 
 /** Mid-December to early January, when the setting is on */
 export function winterOn(setting: boolean | undefined, now = new Date()): boolean {
@@ -137,4 +138,22 @@ export function Hat(): React.JSX.Element {
 /** Greeting under the app name */
 export function Greeting(): React.JSX.Element {
   return <small className="xmas-greet">{t('Happy holidays')} ❄</small>
+}
+
+/** Bottom of the menu, in season only: turn the holiday look on or off */
+export function HolidaySwitch(): React.JSX.Element | null {
+  const config = useStore((s) => s.config)
+  if (!config || !winterOn(true)) return null
+  const on = config.winterTheme !== false
+  return (
+    <label className="xmas-toggle" title={t('Snow, lights and a Santa hat, in December and early January.')}>
+      <span>{t('Holiday theme')}</span>
+      <input
+        type="checkbox"
+        checked={on}
+        onChange={(e) => void window.BA.setConfig({ winterTheme: e.target.checked }).then((c) => useStore.getState().setConfig(c))}
+      />
+      <span className="xmas-switch" aria-hidden />
+    </label>
+  )
 }
