@@ -1,0 +1,7 @@
+Urgent fix: player profiles and scouting when BATRACE has no match list.
+
+- BATRACE currently sends an empty match list for many players. Profiles and the overlay now still show their ELO and rated games from their BATRACE profile, and the profile says why form, K/D and units are missing (instead of looking empty or stuck).
+- Live, Game and Replays pages share one layout: the same team headings (name, result, flag, totals) and the same column order (deck, player, then each page's own numbers).
+- After a match, once BATRACE has it, the Live page opens with the game's banner (map, length, Replay ID, teams, winner) and each team shows Victory or Broken Arrow.
+- Live rows match the Game page: place first after a match, then deck, ▸ and name, then score.
+- A replay opens with the same banner as the Game page and shows each player's ELO.

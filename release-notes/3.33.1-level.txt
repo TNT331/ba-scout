@@ -1,2 +1,2 @@
-# BA Scout 3.33.1 nightly: ELO and rated games from the BATRACE profile when its match list is empty. Pre-release on TNT331/ba-scout.
-nightly
+# BA Scout 3.33.1 official release (user chose major / urgent fix, 2026-12-17)
+major
