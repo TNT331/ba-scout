@@ -146,6 +146,8 @@ export interface CareerInfo {
   winRate: number | null
   kd: number | null
   avgElo: number | null
+  /** Current ELO from player info ("rating"): used when there's no recent game to read it from */
+  elo: number | null
   /** Every key we saw, for the diagnostics log */
   keys: string[]
   /** Which of the above were found, and under which key */
@@ -183,18 +185,19 @@ export function readCareer(info: unknown): CareerInfo {
     return null
   }
   const level = pick('level', ['level', 'lvl', 'accountLevel', 'playerLevel', 'rank_level'])
-  const games = pick('games', ['matchCount', 'matches', 'totalMatches', 'gamesPlayed', 'games', 'battles', 'totalGames', 'rating_games'])
+  const games = pick('games', ['matchCount', 'matches', 'totalMatches', 'gamesPlayed', 'games', 'battles', 'totalGames', 'rating_games', 'ratingGames'])
   let wins = pick('wins', ['wins', 'win', 'victories', 'totalWins', 'winCount'])
   const losses = pick('losses', ['losses', 'loss', 'defeats', 'totalLosses', 'loseCount', 'lossCount'])
   let winRate = pick('winRate', ['winRate', 'winrate', 'win_rate', 'winPercent'])
   const kd = pick('kd', ['kd', 'kdRatio', 'kdr', 'killDeathRatio'])
   const avgElo = pick('avgElo', ['avgRating', 'averageRating', 'avgElo', 'meanRating', 'ratingAvg'])
+  const elo = pick('elo', ['info.rating', 'rating', 'elo', 'currentRating'])
   if (wins != null && games == null && losses != null) found.games = 'wins+losses'
   const g = games ?? (wins != null && losses != null ? wins + losses : null)
   if (winRate != null && winRate <= 1) winRate *= 100
   if (winRate == null && wins != null && g) winRate = (wins / g) * 100
   if (wins == null && winRate != null && g) wins = Math.round((winRate / 100) * g)
-  return { level, games: g, wins, winRate: winRate != null ? Math.round(winRate) : null, kd, avgElo, keys, found }
+  return { level, games: g, wins, winRate: winRate != null ? Math.round(winRate) : null, kd, avgElo, elo, keys, found }
 }
 
 // the row
@@ -238,7 +241,8 @@ export function basicStats(
 
   const basic: BasicStats = {
     level: c?.level ?? opts.level ?? null,
-    elo: rated[0]?.newRating != null ? Math.round(rated[0].newRating) : opts.fallbackElo ?? null,
+    // Newest rated game; else the last ELO we knew; else player info's current rating (BATRACE sometimes has no history)
+    elo: rated[0]?.newRating != null ? Math.round(rated[0].newRating) : opts.fallbackElo ?? (c?.elo != null ? Math.round(c.elo) : null),
     eloAvg: c?.avgElo != null ? Math.round(c.avgElo) : rated.length ? Math.round(rated.reduce((s, g) => s + (g.newRating || 0), 0) / rated.length) : null,
     eloAvgFrom: c?.avgElo != null ? 'career' : rated.length ? 'history' : null,
     eloAvgGames: c?.avgElo != null ? c.games || 0 : rated.length,
@@ -248,7 +252,7 @@ export function basicStats(
         : null,
     winRate: careerWins ? (c?.winRate as number) : rated.length ? Math.round((wins / rated.length) * 100) : null,
     wins: careerWins ? c?.wins ?? Math.round(((c?.winRate as number) / 100) * (c?.games as number)) : wins,
-    games: careerWins ? (c?.games as number) : rated.length,
+    games: careerWins ? (c?.games as number) : rated.length || c?.games || 0,
     winFrom: careerWins ? 'career' : rated.length ? 'history' : null,
     kd: kdOf(kdPool),
     kdGames: kdPool.length,

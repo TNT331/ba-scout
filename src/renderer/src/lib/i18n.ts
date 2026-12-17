@@ -869,6 +869,7 @@ const JA: Record<string, string> = {
   'left': '残り',
   'units': 'ユニット',
   Overview: '概要',
+  "BATRACE has no recent games for this player right now, so form, K/D and units can't be worked out. ELO and rated games are from their BATRACE profile.": 'BATRACE には現在このプレイヤーの最近の試合がないため、調子・K/D・ユニットは算出できません。ELO とレート戦数は BATRACE のプロフィールから表示しています。',
   'Kept here until your next match starts. Click a player for recent form, games and units.': '次の試合が始まるまでここに表示。プレイヤーをクリックすると最近の調子、試合、ユニットを表示します。',
   'UNITS ON MAP': 'マップ上のユニット',
   'VALUE ON MAP': 'マップ上の価値',

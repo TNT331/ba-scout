@@ -358,6 +358,7 @@ export class PlayerService {
         const pics = picKeys(first)
         logOnce('avatar-match', pics.length ? 'INFO' : 'WARN', 'data', pics.length ? 'match player data has picture-like fields' : 'match player data has no avatar / picture field', pics.length ? pics : Object.keys(first))
       }
+      if (!hist.length && career?.games) log('WARN', 'data', `BATRACE sends no match history for ${card.id} but its profile says ${career.games} rated games, ELO ${career.elo != null ? Math.round(career.elo) : '?'}: showing those from the profile`)
       this.computeBasic(card, hist, career)
       this.levelFromCache(card)
       if (card.skillState === 'done') this.recomputeSkill(card, hist)

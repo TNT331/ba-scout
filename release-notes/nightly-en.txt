@@ -1,3 +1,4 @@
+Fix: when BATRACE sends an empty match list for a player, the profile now still shows their ELO and rated games from their BATRACE profile, and says why form, K/D and units are missing; the log notes each such player
 Look: Live rows match the Game page: place (MVP, SVP, 4…) first after a match, then the deck, then ▸ and the name, then the score
 Look: after a match, once BATRACE has it, the Live page opens with the Game page's banner (map, length, Replay ID, teams, winner) and each team shows Victory or Broken Arrow like the Game page
 Look: Live, Game and Replays pages share one layout, taken from the Game page. Team blocks have the same heading (name, result, flag, totals on the right) and the same column order (deck, player, then the page's own numbers); a replay opens with the Game page's banner and shows each player's ELO; on Live the "This game" score moved next to the name and rows open with ▸
