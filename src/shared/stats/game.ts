@@ -9,15 +9,16 @@ import { buildDeep } from './breakdown'
 const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0)
 const r1 = (x: number): number => Math.round(x * 10) / 10
 
-/** Game score: points spent sets the base, K/D (lifted by zones) raises or lowers it */
+/** Game score: points spent and enemy value destroyed set the base, K/D raises or lowers it */
 export const GAME_SCORE = {
-  /** Presence: points spent (against the top spender) and zones captured (up to zoneCap) */
-  spent: 0.75,
-  zones: 0.25,
-  /** Zones count up to this many (about one per phase); more is back-and-forth, not extra credit */
-  zoneCap: 3,
-  /** How much zoneCap zones lift log2(K/D) (only at or above minKd) */
-  zoneLift: 1,
+  /** Base: points spent (against the top spender), value destroyed (against the top destroyer), and zones */
+  spent: 0.45,
+  destroyed: 0.45,
+  zones: 0.1,
+  /** Capturing a zone is what counts: this many give full zone credit (more is back-and-forth) */
+  zoneCap: 1,
+  /** How much zoneCap zones lift log2(K/D) (0: zones don't change how the trade counts) */
+  zoneLift: 0,
   /** Lowest acceptable K/D: below it zones don't help, the trade counts double and spending
    * counts less (x (K/D / minKd)^3): spending more to lose more is feeding, not pressure */
   minKd: 1,
@@ -124,6 +125,7 @@ export function buildGame(fid: string, mi: MatchInfo, mapName: (id?: number) => 
   // Pressure: points spent, with lost plane sorties discounted
   const pr = (p: GamePlayer): number => pressureById.get(p.id) ?? p.spent
   const maxSpent = Math.max(0, ...active.map(pr))
+  const maxDestroyed = Math.max(0, ...active.map((p) => p.destroyed))
   const teamAvg = (t: number): number => {
     const team = active.filter((p) => p.team === t)
     return team.length ? team.reduce((a, p) => a + pr(p), 0) / team.length : 0
@@ -133,6 +135,7 @@ export function buildGame(fid: string, mi: MatchInfo, mapName: (id?: number) => 
   const noPressure = new Set<GamePlayer>()
   for (const p of active) {
     const sp = maxSpent > 0 ? pr(p) / maxSpent : 0
+    const dn = maxDestroyed > 0 ? p.destroyed / maxDestroyed : 0
     const zn = Math.min(p.zones, G.zoneCap) / G.zoneCap
     const kd = p.lost > 0 ? p.destroyed / p.lost : p.destroyed > 0 ? 4 : 1
     const lk = Math.max(-2, Math.min(2, Math.log2(Math.max(kd, 0.05))))
@@ -143,7 +146,7 @@ export function buildGame(fid: string, mi: MatchInfo, mapName: (id?: number) => 
     const spendCredit = sp * (1 - pen * (1 - Math.min(1, kd / G.minKd) ** 3))
     // Zones count half once K/D is fully under the line (fades in with the penalty)
     const zoneCredit = zn * (1 - G.zonesUnderMinKd * pen)
-    let v = (G.spent * spendCredit + G.zones * zoneCredit) * factor
+    let v = (G.spent * spendCredit + G.destroyed * dn + G.zones * zoneCredit) * factor
     const tAvg = avg[p.team]
     if (tAvg > 0 && pr(p) < G.lowTeamSpend * tAvg) v *= pr(p) / (G.lowTeamSpend * tAvg)
     if (sp < G.noPressure && p.zones === 0) noPressure.add(p)
