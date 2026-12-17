@@ -1,0 +1,115 @@
+// Winter / Christmas look for the main window (December to early January, can be turned off in Settings).
+// Falling snow on a canvas that never takes clicks, a string of lights in the sidebar, a hat on the logo.
+import { useEffect, useRef } from 'react'
+import { t } from '../lib/i18n'
+
+/** Mid-December to early January, when the setting is on */
+export function winterOn(setting: boolean | undefined, now = new Date()): boolean {
+  if (setting === false) return false
+  const m = now.getMonth()
+  const d = now.getDate()
+  return m === 11 || (m === 0 && d <= 10)
+}
+
+/** Light falling snow over the whole window (pauses while the window is hidden, a few still flakes for reduced motion) */
+export function Snow(): React.JSX.Element {
+  const ref = useRef<HTMLCanvasElement>(null)
+  useEffect(() => {
+    const cv = ref.current
+    if (!cv) return
+    const ctx = cv.getContext('2d')
+    if (!ctx) return
+    const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    let w = 0
+    let h = 0
+    const dpr = Math.min(2, window.devicePixelRatio || 1)
+    const size = (): void => {
+      w = cv.clientWidth
+      h = cv.clientHeight
+      cv.width = w * dpr
+      cv.height = h * dpr
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+    }
+    size()
+    window.addEventListener('resize', size)
+    const N = still ? 30 : 90
+    const flakes = Array.from({ length: N }, () => ({
+      x: Math.random() * w,
+      y: Math.random() * h,
+      r: 0.8 + Math.random() * 2.2,
+      v: 0.25 + Math.random() * 0.7,
+      sway: Math.random() * Math.PI * 2,
+      a: 0.35 + Math.random() * 0.5
+    }))
+    let raf = 0
+    let last = performance.now()
+    const draw = (now: number): void => {
+      const dt = Math.min(50, now - last) / 16.7
+      last = now
+      ctx.clearRect(0, 0, w, h)
+      for (const f of flakes) {
+        if (!still) {
+          f.y += f.v * dt
+          f.sway += 0.012 * dt
+          f.x += Math.sin(f.sway) * 0.35 * dt
+          if (f.y > h + 4) {
+            f.y = -4
+            f.x = Math.random() * w
+          }
+        }
+        ctx.beginPath()
+        ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2)
+        ctx.fillStyle = `rgba(235, 244, 255, ${f.a})`
+        ctx.fill()
+      }
+      if (!still && !document.hidden) raf = requestAnimationFrame(draw)
+    }
+    const onVis = (): void => {
+      cancelAnimationFrame(raf)
+      if (!document.hidden) {
+        last = performance.now()
+        raf = requestAnimationFrame(draw)
+      }
+    }
+    document.addEventListener('visibilitychange', onVis)
+    raf = requestAnimationFrame(draw)
+    return () => {
+      cancelAnimationFrame(raf)
+      window.removeEventListener('resize', size)
+      document.removeEventListener('visibilitychange', onVis)
+    }
+  }, [])
+  return <canvas ref={ref} className="snow" aria-hidden />
+}
+
+/** A string of twinkling lights for the top of the sidebar */
+export function Lights(): React.JSX.Element {
+  const colors = ['#ff4b4b', '#ffd24a', '#4fd17a', '#4aa8ff', '#ff7ad9']
+  return (
+    <div className="xmas-lights" aria-hidden>
+      <svg viewBox="0 0 208 18" preserveAspectRatio="none" className="xmas-wire">
+        <path d="M0 4 Q 13 12 26 4 T 52 4 T 78 4 T 104 4 T 130 4 T 156 4 T 182 4 T 208 4" fill="none" stroke="#2f3a30" strokeWidth="1.4" />
+      </svg>
+      {Array.from({ length: 8 }, (_, i) => (
+        <i key={i} style={{ left: `${(i + 0.5) * 12.5}%`, ['--c' as string]: colors[i % colors.length], animationDelay: `${(i * 0.37) % 1.6}s` }} />
+      ))}
+    </div>
+  )
+}
+
+/** A Santa hat to sit on the logo */
+export function Hat(): React.JSX.Element {
+  return (
+    <svg className="xmas-hat" viewBox="0 0 40 30" aria-hidden>
+      <path d="M6 22 C 9 10, 18 3, 30 6 C 34 7, 36 11, 35 15 C 31 12, 27 12, 26 15 C 25 18, 24 20, 24 22 Z" fill="#d7262e" />
+      <path d="M8 13 C 14 7, 22 5, 30 6" fill="none" stroke="#ff5a5f" strokeWidth="1.2" opacity=".6" />
+      <rect x="3" y="20" width="24" height="6" rx="3" fill="#f4f7fb" />
+      <circle cx="35.5" cy="16" r="3.6" fill="#f4f7fb" />
+    </svg>
+  )
+}
+
+/** Greeting under the app name */
+export function Greeting(): React.JSX.Element {
+  return <small className="xmas-greet">{t('Happy holidays')} ❄</small>
+}

@@ -12,6 +12,7 @@ import Settings from './pages/Settings'
 import Favourites from './pages/Favourites'
 import Setup from './components/Setup'
 import { AccountsDialog, SideMe } from './components/Accounts'
+import { Greeting, Hat, Lights, Snow, winterOn } from './components/Winter'
 import { UpdateLine, UpdatePanel, VersionLine } from './components/Update'
 import { setLang, t, tf } from './lib/i18n'
 
@@ -96,8 +97,15 @@ export default function App(): React.JSX.Element {
     return () => window.removeEventListener('keydown', onKey)
   }, [go])
 
+  // Winter look (December to early January, Settings can turn it off)
+  const winter = winterOn(useStore((s) => s.config)?.winterTheme)
+  useEffect(() => {
+    document.body.classList.toggle('winter', winter)
+  }, [winter])
+
   return (
     <div className="shell">
+      {winter && <Snow />}
       <Sidebar />
       <main className="content">
         {page.name === 'live' && <LiveMatch />}
@@ -149,13 +157,18 @@ function Sidebar(): React.JSX.Element {
     return { n: c.n, light, text: `${name}: ${what}`, tip }
   })
   const hk = config?.hotkeys
+  const winter = winterOn(config?.winterTheme)
 
   return (
     <aside className="sidebar">
+      {winter && <Lights />}
       <div className="brand">
         {/* Same picture as the app icon (build/icon.svg) */}
-        <img className="brand-mark" src={brandMark} alt="" draggable={false} />
-        <span>{t("BA Scout")}<small>{t("for Broken Arrow")}</small>
+        <span className="brand-mark-wrap">
+          <img className="brand-mark" src={brandMark} alt="" draggable={false} />
+          {winter && <Hat />}
+        </span>
+        <span>{t("BA Scout")}{winter ? <Greeting /> : <small>{t("for Broken Arrow")}</small>}
         </span>
       </div>
       <nav className="nav">

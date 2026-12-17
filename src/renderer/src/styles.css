@@ -3744,3 +3744,92 @@ tr:hover .fight-id.compact,
 .prow .pname .gd-chev { font-size: 10px; color: var(--dim); margin-right: 2px; }
 .prow-wrap.open .pname .gd-chev { color: var(--text); }
 .prow .post-place { display: flex; align-items: center; }
+
+/* ================= Winter / Christmas look (body.winter, December to early January) ================= */
+.snow { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 40; }
+body.winter {
+  --bg: #151b25;
+  --side: #111722;
+  --panel: #1b2330;
+  --raised: #253042;
+  --line: #2f3c50;
+  --line-soft: #253043;
+  --xmas-red: #d7262e;
+  --xmas-green: #2e9e5b;
+}
+/* A cold night sky behind everything */
+body.winter .content {
+  background:
+    radial-gradient(1200px 500px at 85% -10%, rgba(90, 140, 220, 0.12), transparent 60%),
+    radial-gradient(900px 400px at 10% 110%, rgba(46, 158, 91, 0.08), transparent 60%),
+    var(--bg);
+}
+/* Snow resting on top of every panel */
+body.winter .panel { position: relative; }
+body.winter .panel::before {
+  content: '';
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  top: -5px;
+  height: 9px;
+  pointer-events: none;
+  border-radius: 6px 6px 3px 3px;
+  background:
+    radial-gradient(circle at 6px 6px, #eef4fb 5px, transparent 5.5px) 0 0 / 22px 9px repeat-x,
+    radial-gradient(circle at 15px 7px, #e2ebf6 4px, transparent 4.5px) 0 0 / 31px 9px repeat-x,
+    linear-gradient(#eef4fb, #e2ebf6) 0 5px / 100% 4px no-repeat;
+  opacity: 0.9;
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.35));
+}
+/* Sidebar: the lights hang across the top, the selected page gets a candy-cane edge */
+body.winter .sidebar { position: relative; padding-top: 26px; }
+.xmas-lights { position: absolute; top: 2px; left: 12px; right: 12px; height: 22px; pointer-events: none; }
+.xmas-wire { position: absolute; inset: 0 0 auto 0; width: 100%; height: 14px; }
+.xmas-lights i {
+  position: absolute;
+  top: 6px;
+  width: 7px;
+  height: 11px;
+  margin-left: -3.5px;
+  border-radius: 50% 50% 45% 45%;
+  background: var(--c);
+  box-shadow: 0 0 6px 1px var(--c);
+  animation: xmas-twinkle 1.6s ease-in-out infinite alternate;
+}
+.xmas-lights i::before { content: ''; position: absolute; top: -3px; left: 1.5px; width: 4px; height: 3px; background: #3c4a3d; border-radius: 1px; }
+@keyframes xmas-twinkle {
+  from { opacity: 1; filter: brightness(1.15); }
+  to { opacity: 0.45; filter: brightness(0.8); box-shadow: 0 0 2px 0 var(--c); }
+}
+.brand-mark-wrap { position: relative; display: block; flex: none; }
+.xmas-hat { position: absolute; width: 30px; height: 23px; left: 9px; top: -15px; transform: rotate(12deg); pointer-events: none; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.4)); }
+.xmas-greet { display: block; font: 12px var(--f-ui); color: #9fd3b2; }
+body.winter .nav-item.on {
+  position: relative;
+  border-color: #3a4a60;
+  background: linear-gradient(90deg, rgba(215, 38, 46, 0.14), var(--raised) 40%);
+}
+body.winter .nav-item.on::before {
+  content: '';
+  position: absolute;
+  left: -1px;
+  top: 4px;
+  bottom: 4px;
+  width: 4px;
+  border-radius: 2px;
+  background: repeating-linear-gradient(-45deg, #f4f7fb 0 4px, var(--xmas-red) 4px 8px);
+}
+/* Primary buttons in holly red */
+body.winter .btn.primary { background: #b3222a; border-color: #d23a42; }
+body.winter .btn.primary:hover:not(:disabled) { background: #c42a32; border-color: #e0525a; }
+body.winter .btn.primary .kbd { background: #8a1a20; }
+/* Page titles get a little snowflake */
+body.winter .page-head h1::after,
+body.winter .game-banner h1::after { content: ' ❄'; font-size: 0.6em; color: #bfe0ff; vertical-align: 0.35em; }
+/* Candy-cane scrollbars */
+body.winter ::-webkit-scrollbar-thumb { background: repeating-linear-gradient(-45deg, #e9eef5 0 5px, #c9333a 5px 10px); border-radius: 6px; }
+@media (prefers-reduced-motion: reduce) {
+  .xmas-lights i { animation: none; }
+}
+.title-row .tag { flex: none; white-space: nowrap; }

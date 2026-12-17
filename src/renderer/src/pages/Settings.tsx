@@ -74,6 +74,9 @@ export default function Settings(): React.JSX.Element {
         >
           {t('Open with Broken Arrow')}
         </Check>
+        <Check checked={config.winterTheme !== false} onChange={(v) => void save({ winterTheme: v })} hint="Snow, lights and a Santa hat, in December and early January.">
+          {t('Winter look')}
+        </Check>
         <div className="btn-row">
           <Button kind="quiet" onClick={() => void save({ setupDone: false })}>
             {t('Run first-launch setup again')}

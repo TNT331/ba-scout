@@ -48,6 +48,8 @@ export const DEFAULTS: Settings = {
   language: 'en',
   setupDone: false,
   launchWithGame: false,
+  // Snow, lights and a hat in December and early January
+  winterTheme: true,
   windowBounds: { width: 1320, height: 860 },
   settingsVersion: 8
 }

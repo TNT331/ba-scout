@@ -712,6 +712,8 @@ export interface Settings {
   setupDone: boolean
   /** Start hidden with Windows, wait in the tray, open when Broken Arrow starts */
   launchWithGame: boolean
+  /** Winter look in December and early January */
+  winterTheme?: boolean
   /** Bumped when a release changes defaults that existing users should get too */
   settingsVersion: number
 }
