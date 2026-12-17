@@ -28,10 +28,26 @@ export default function GamePage({ fid }: { fid: string }): React.JSX.Element {
     }
   }, [fid])
 
+  return (
+    <div className="page">
+      <header className="page-head">
+        <div className="title-row">
+          <Button kind="quiet" onClick={goBack} keys="Esc">{t('Back')}</Button>
+        </div>
+      </header>
+      {error && <p className="warn-text">{error}</p>}
+      {!game && !error && <p className="dim">{t('Loading the game…')}</p>}
+      {game && <GameBanner game={game} meId={meId} />}
+      {game && <GameTeams game={game} meId={meId} />}
+    </div>
+  )
+}
+
+/** Both teams' tables for one game: score, ELO, destroyed, lost, spent, K/D, zones, a breakdown per player (also on the Live page after a match) */
+export function GameTeams({ game, meId }: { game: GameView; meId: string | undefined }): React.JSX.Element {
   // ELO now for everyone in the game: saved card first, else one history request each (normal pace)
   const [eloNow, setEloNow] = useState<Record<string, number | null>>({})
   useEffect(() => {
-    if (!game) return
     let live = true
     for (const p of [...game.teams[0], ...game.teams[1]]) {
       void window.BA.eloNow(p.id).then((v) => {
@@ -44,22 +60,13 @@ export default function GamePage({ fid }: { fid: string }): React.JSX.Element {
   }, [game])
 
   return (
-    <div className="page">
-      <header className="page-head">
-        <div className="title-row">
-          <Button kind="quiet" onClick={goBack} keys="Esc">{t('Back')}</Button>
-        </div>
-      </header>
-      {error && <p className="warn-text">{error}</p>}
-      {!game && !error && <p className="dim">{t('Loading the game…')}</p>}
-      {game && <GameBanner game={game} meId={meId} />}
-      {game &&
-        game.teams.map((team, i) =>
-          team.length ? (
-            <TeamTable key={i} nameColor={gameColors(game, meId, i as 0 | 1)} name={TEAM_NAMES[i]} tone={game.winner == null ? null : toneOf(game, i as 0 | 1, meId)} team={team} won={game.winner == null ? null : game.winner === i} eloNow={eloNow} award={awards(game)} />
-          ) : null
-        )}
-    </div>
+    <>
+      {game.teams.map((team, i) =>
+        team.length ? (
+          <TeamTable key={i} nameColor={gameColors(game, meId, i as 0 | 1)} name={TEAM_NAMES[i]} tone={game.winner == null ? null : toneOf(game, i as 0 | 1, meId)} team={team} won={game.winner == null ? null : game.winner === i} eloNow={eloNow} award={awards(game)} />
+        ) : null
+      )}
+    </>
   )
 }
 

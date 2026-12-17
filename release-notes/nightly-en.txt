@@ -1,3 +1,4 @@
+Live page after a match: shows the game that just ended (score, ELO change, destroyed, lost, spent, K/D, zones, a breakdown per player) like the Game page; the "Scouting" button switches back to the scouting from before the match
 Game page: the long game-score explanation under the banner is gone
 Game score: enemy value destroyed now counts (base: 45% points spent, 45% destroyed, 10% for capturing at least one zone); zones no longer lift K/D, and extra captures don't add more
 Game score: zones count up to 3 (about one per phase), and trading under a K/D of 1.0 now costs (fully at 0.7), so heavy spending at a negative trade no longer tops the team

@@ -12,7 +12,7 @@ import { avg, derive, fmtElo, fmtPct, fmtSkill, splitTeams } from '../lib/format
 import { t, tf, warnText } from '../lib/i18n'
 import { GlobalTag, MarkBox, MarkTag, MarkedBanner, useGlobal, useMark } from '../components/Marks'
 import { PlaceTag, ResultRibbon, Score, usePostGameView, type PostGameRow } from '../components/GameBits'
-import { GameBanner } from './GamePage'
+import { GameBanner, GameTeams } from './GamePage'
 
 const PASS_TEXT: Record<number, string> = {
   1: 'Basic stats',
@@ -33,6 +33,8 @@ export default function LiveMatch(): React.JSX.Element {
   const over = !!query.endedAt && !live
   const map = query.map || session?.snapshot.current?.map || ''
   const [open, setOpen] = useState<string[]>([])
+  // After a match: the game's own stats (default), or the scouting tables from before the match
+  const [scoutView, setScoutView] = useState(false)
   const toggle = (id: string): void => setOpen((o) => (o.includes(id) ? o.filter((x) => x !== id) : [...o, id]))
   const colors = slotColors(cards, palette(config, status))
   // After the match: each player's score for that game, once BATRACE has it
@@ -55,11 +57,11 @@ export default function LiveMatch(): React.JSX.Element {
           <header className="page-head">
             <div className="title-row">
               <span className="tag over">{t('Match over')}</span>
-              <span className="dim small">{t('Kept here until your next match starts. Click a player for recent form, games and units.')}</span>
+              <span className="dim small">{t('Kept here until your next match starts.')}</span>
             </div>
             <div className="head-actions">
-              <Button kind="primary" title={t('The same game page as in match history: scores, units, logistics')} onClick={() => useStore.getState().go({ name: 'game', fid: String(query.fid) })}>
-                {t('Game breakdown')}
+              <Button kind={scoutView ? 'primary' : undefined} onClick={() => setScoutView((v) => !v)} title={t('Switch between this game’s stats and the scouting from before the match (career, recent form)')}>
+                {t(scoutView ? 'This game' : 'Scouting')}
               </Button>
               <Button onClick={() => void window.BA.toggleOverlay()} keys={config?.hotkeys.overlayToggle} disabled={!config?.overlayEnabled}>
                 {t(overlay?.visible ? 'Hide overlay' : 'Show overlay')}
@@ -111,7 +113,10 @@ export default function LiveMatch(): React.JSX.Element {
         </div>
       )}
 
-      {!cards.length ? (
+      {pg && !scoutView ? (
+        // The match that just ended: every player's stats in it, like the Game page (open a row for their units)
+        <GameTeams game={pg.game} meId={meId} />
+      ) : !cards.length ? (
         <Empty logFound={!!status?.logFound} toggle={config?.hotkeys.overlayToggle || ''} />
       ) : (
         <div className="teams">
