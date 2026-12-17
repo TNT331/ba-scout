@@ -1,5 +1,5 @@
 // Winter / Christmas look for the main window (December to early January, can be turned off in Settings).
-// Falling snow on a canvas that never takes clicks, a string of lights in the sidebar, a hat on the logo.
+// Falling snow in the left menu (a canvas that never takes clicks), a string of lights, a hat on the logo.
 import { useEffect, useRef } from 'react'
 import { t } from '../lib/i18n'
 
@@ -11,7 +11,10 @@ export function winterOn(setting: boolean | undefined, now = new Date()): boolea
   return m === 11 || (m === 0 && d <= 10)
 }
 
-/** Light falling snow over the whole window (pauses while the window is hidden, a few still flakes for reduced motion) */
+/**
+ * Light falling snow over the whole window: soft flakes at three depths (far: small and slow, near: big, blurry
+ * and quick), a slow wind that comes and goes. Pauses while the window is hidden; a few still flakes for reduced motion.
+ */
 export function Snow(): React.JSX.Element {
   const ref = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
@@ -20,6 +23,17 @@ export function Snow(): React.JSX.Element {
     const ctx = cv.getContext('2d')
     if (!ctx) return
     const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    // One soft flake drawn once, then stamped at every size (cheap and round, no hard edge)
+    const sprite = document.createElement('canvas')
+    sprite.width = sprite.height = 32
+    const sc = sprite.getContext('2d')!
+    const grad = sc.createRadialGradient(16, 16, 0, 16, 16, 16)
+    grad.addColorStop(0, 'rgba(255,255,255,1)')
+    grad.addColorStop(0.35, 'rgba(240,246,255,0.85)')
+    grad.addColorStop(1, 'rgba(225,236,255,0)')
+    sc.fillStyle = grad
+    sc.fillRect(0, 0, 32, 32)
+
     let w = 0
     let h = 0
     const dpr = Math.min(2, window.devicePixelRatio || 1)
@@ -31,37 +45,48 @@ export function Snow(): React.JSX.Element {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
     }
     size()
-    window.addEventListener('resize', size)
-    const N = still ? 30 : 90
-    const flakes = Array.from({ length: N }, () => ({
-      x: Math.random() * w,
-      y: Math.random() * h,
-      r: 0.8 + Math.random() * 2.2,
-      v: 0.25 + Math.random() * 0.7,
-      sway: Math.random() * Math.PI * 2,
-      a: 0.35 + Math.random() * 0.5
-    }))
+    // Follow the menu's own size (it can change after the first frame), not just the window's
+    const ro = new ResizeObserver(size)
+    ro.observe(cv)
+    // As many flakes as fit the area (the left menu is narrow): about the same density anywhere
+    const k = Math.max(0.25, Math.min(1, (w * h) / 1_200_000))
+    // depth 0 far, 1 middle, 2 near
+    const layers = [
+      { n: Math.round((still ? 14 : 70) * k), r: [1.2, 2.4], v: [0.15, 0.35], a: [0.25, 0.45], drift: 0.35 },
+      { n: Math.round((still ? 10 : 40) * k), r: [2.4, 4], v: [0.35, 0.7], a: [0.35, 0.6], drift: 0.7 },
+      { n: Math.round((still ? 4 : 12) * k), r: [4, 7], v: [0.8, 1.4], a: [0.12, 0.25], drift: 1.2 }
+    ]
+    const rnd = (r: number[]): number => r[0] + Math.random() * (r[1] - r[0])
+    const flakes = layers.flatMap((L) =>
+      Array.from({ length: L.n }, () => ({ x: Math.random() * Math.max(w, 200), y: Math.random() * Math.max(h, 600), r: rnd(L.r), v: rnd(L.v), a: rnd(L.a), drift: L.drift, sway: Math.random() * 6.3, swaySpeed: 0.006 + Math.random() * 0.014 }))
+    )
+    let wind = 0
+    let windAim = 0
     let raf = 0
     let last = performance.now()
     const draw = (now: number): void => {
       const dt = Math.min(50, now - last) / 16.7
       last = now
+      // The wind changes its mind every few seconds and eases towards it
+      if (Math.random() < 0.004 * dt) windAim = (Math.random() - 0.4) * 1.1
+      wind += (windAim - wind) * 0.01 * dt
       ctx.clearRect(0, 0, w, h)
       for (const f of flakes) {
         if (!still) {
+          f.sway += f.swaySpeed * dt
           f.y += f.v * dt
-          f.sway += 0.012 * dt
-          f.x += Math.sin(f.sway) * 0.35 * dt
-          if (f.y > h + 4) {
-            f.y = -4
+          f.x += (Math.sin(f.sway) * 0.4 + wind) * f.drift * dt
+          if (f.y > h + 10) {
+            f.y = -10
             f.x = Math.random() * w
           }
+          if (f.x > w + 10) f.x = -10
+          else if (f.x < -10) f.x = w + 10
         }
-        ctx.beginPath()
-        ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2)
-        ctx.fillStyle = `rgba(235, 244, 255, ${f.a})`
-        ctx.fill()
+        ctx.globalAlpha = f.a
+        ctx.drawImage(sprite, f.x - f.r, f.y - f.r, f.r * 2, f.r * 2)
       }
+      ctx.globalAlpha = 1
       if (!still && !document.hidden) raf = requestAnimationFrame(draw)
     }
     const onVis = (): void => {
@@ -75,7 +100,7 @@ export function Snow(): React.JSX.Element {
     raf = requestAnimationFrame(draw)
     return () => {
       cancelAnimationFrame(raf)
-      window.removeEventListener('resize', size)
+      ro.disconnect()
       document.removeEventListener('visibilitychange', onVis)
     }
   }, [])

@@ -105,7 +105,6 @@ export default function App(): React.JSX.Element {
 
   return (
     <div className="shell">
-      {winter && <Snow />}
       <Sidebar />
       <main className="content">
         {page.name === 'live' && <LiveMatch />}
@@ -161,6 +160,7 @@ function Sidebar(): React.JSX.Element {
 
   return (
     <aside className="sidebar">
+      {winter && <Snow />}
       {winter && <Lights />}
       <div className="brand">
         {/* Same picture as the app icon (build/icon.svg) */}

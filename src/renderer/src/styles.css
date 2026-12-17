@@ -3746,7 +3746,10 @@ tr:hover .fight-id.compact,
 .prow .post-place { display: flex; align-items: center; }
 
 /* ================= Winter / Christmas look (body.winter, December to early January) ================= */
-.snow { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 40; }
+/* Falling snow only in the left menu (behind its text, never takes clicks) */
+.snow { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; }
+body.winter .sidebar > *:not(.snow) { position: relative; z-index: 1; }
+body.winter .sidebar > .xmas-lights { position: absolute; z-index: 2; }
 body.winter {
   --bg: #151b25;
   --side: #111722;
@@ -3763,24 +3766,6 @@ body.winter .content {
     radial-gradient(1200px 500px at 85% -10%, rgba(90, 140, 220, 0.12), transparent 60%),
     radial-gradient(900px 400px at 10% 110%, rgba(46, 158, 91, 0.08), transparent 60%),
     var(--bg);
-}
-/* Snow resting on top of every panel */
-body.winter .panel { position: relative; }
-body.winter .panel::before {
-  content: '';
-  position: absolute;
-  left: 6px;
-  right: 6px;
-  top: -5px;
-  height: 9px;
-  pointer-events: none;
-  border-radius: 6px 6px 3px 3px;
-  background:
-    radial-gradient(circle at 6px 6px, #eef4fb 5px, transparent 5.5px) 0 0 / 22px 9px repeat-x,
-    radial-gradient(circle at 15px 7px, #e2ebf6 4px, transparent 4.5px) 0 0 / 31px 9px repeat-x,
-    linear-gradient(#eef4fb, #e2ebf6) 0 5px / 100% 4px no-repeat;
-  opacity: 0.9;
-  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.35));
 }
 /* Sidebar: the lights hang across the top, the selected page gets a candy-cane edge */
 body.winter .sidebar { position: relative; padding-top: 26px; }
@@ -3833,3 +3818,47 @@ body.winter ::-webkit-scrollbar-thumb { background: repeating-linear-gradient(-4
   .xmas-lights i { animation: none; }
 }
 .title-row .tag { flex: none; white-space: nowrap; }
+
+/* Icicles hanging from the top of the page (see-through, uneven) */
+body.winter .content { position: relative; }
+body.winter .content::before {
+  content: '';
+  position: sticky;
+  top: 0;
+  display: block;
+  height: 34px;
+  margin: -24px -24px -10px;
+  pointer-events: none;
+  z-index: 5;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='34' viewBox='0 0 600 34'%3E%3Cdefs%3E%3ClinearGradient id='i' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23eaf4ff' stop-opacity='.75'/%3E%3Cstop offset='.6' stop-color='%23bcdcff' stop-opacity='.45'/%3E%3Cstop offset='1' stop-color='%23bcdcff' stop-opacity='0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='600' height='3' fill='%23eaf4ff' fill-opacity='.65'/%3E%3Cpath d='M0.0 0 L8.2 0 L4.5 28.8 Z M22.4 0 L28.1 0 L25.5 10.9 Z M29.7 0 L37.8 0 L34.2 10.4 Z M38.1 0 L43.3 0 L41.0 23.6 Z M45.7 0 L52.1 0 L49.2 7.4 Z M53.9 0 L60.8 0 L57.7 12.0 Z M62.1 0 L68.7 0 L65.7 7.7 Z M140.3 0 L146.6 0 L143.7 9.4 Z M216.6 0 L227.5 0 L222.6 6.8 Z M228.4 0 L237.7 0 L233.5 10.4 Z M260.6 0 L267.3 0 L264.3 18.1 Z M268.0 0 L278.0 0 L273.5 6.4 Z M288.4 0 L295.4 0 L292.3 9.2 Z M299.0 0 L310.8 0 L305.5 9.9 Z M345.5 0 L355.6 0 L351.0 11.4 Z M359.3 0 L366.7 0 L363.4 28.4 Z M366.9 0 L375.4 0 L371.5 24.6 Z M377.8 0 L383.3 0 L380.8 29.9 Z M384.9 0 L395.0 0 L390.5 9.5 Z M397.1 0 L404.3 0 L401.1 6.5 Z M422.5 0 L431.2 0 L427.3 19.5 Z M432.1 0 L440.0 0 L436.4 7.5 Z M441.5 0 L450.6 0 L446.5 16.2 Z M467.7 0 L479.2 0 L474.0 20.1 Z M482.0 0 L492.9 0 L488.0 9.7 Z M495.4 0 L505.1 0 L500.7 7.7 Z M506.7 0 L513.1 0 L510.2 10.6 Z M517.0 0 L522.8 0 L520.2 6.7 Z M525.5 0 L531.9 0 L529.1 8.9 Z M534.1 0 L539.3 0 L537.0 7.4 Z M555.8 0 L565.1 0 L560.9 11.5 Z M588.1 0 L600.0 0 L594.7 11.9 Z ' fill='url%28%23i%29'/%3E%3C/svg%3E") 0 0 / 600px 34px repeat-x;
+  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.25));
+}
+/* Faint frost growing in from a corner of each panel (varies so it never repeats exactly) */
+body.winter .panel::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 120px;
+  height: 120px;
+  pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'%3E%3Cpath d='M0.0 0.0L40.6 18.1 M40.6 18.1L70.7 29.3 M70.7 29.3L91.9 38.4 M91.9 38.4L106.7 45.9 M106.7 45.9L118.3 48.9 M99.3 42.1L106.6 40.6 M55.7 23.7L67.6 15.6 M67.6 15.6L76.3 9.9 M76.3 9.9L83.0 6.6 M72.0 12.8L76.5 13.7 M61.6 19.7L68.0 20.7 M68.0 20.7L72.5 22.2 M20.3 9.1L38.9 1.7 M38.9 1.7L51.6 -5.2 M51.6 -5.2L61.1 -9.4 M61.1 -9.4L68.3 -11.4 M56.3 -7.3L60.6 -5.4 M29.6 5.4L32.4 -3.2 M32.4 -3.2L33.9 -9.5 M33.9 -9.5L35.0 -14.1 M31.0 1.1L29.8 -2.8 M0.0 0.0L52.0 11.1 M52.0 11.1L89.8 17.5 M89.8 17.5L117.4 17.2 M117.4 17.2L137.2 15.0 M137.2 15.0L151.5 15.4 M127.3 16.1L134.2 21.8 M103.6 17.4L110.4 6.9 M110.4 6.9L114.4 -1.0 M26.0 5.6L35.6 27.5 M35.6 27.5L43.4 42.9 M43.4 42.9L46.9 54.8 M46.9 54.8L48.6 63.6 M39.5 35.2L47.2 36.2 M47.2 36.2L52.8 36.7 M43.4 35.7L45.9 38.0 M30.8 16.5L26.0 26.2 M26.0 26.2L23.1 33.4 M23.1 33.4L20.5 38.3 M24.6 29.8L21.5 31.4 M28.4 21.4L23.6 22.2 M23.6 22.2L20.3 23.2 M0.0 0.0L49.2 20.7 M49.2 20.7L86.2 30.8 M86.2 30.8L113.7 33.9 M113.7 33.9L133.5 35.4 M133.5 35.4L147.6 38.0 M123.6 34.7L131.2 29.9 M99.9 32.3L109.4 24.3 M109.4 24.3L115.3 17.6 M104.7 28.3L110.3 28.5 M67.7 25.7L76.2 40.8 M76.2 40.8L81.6 52.0 M81.6 52.0L86.4 59.6 M78.9 46.4L76.9 51.6 M24.6 10.3L32.9 32.8 M32.9 32.8L35.7 49.9 M35.7 49.9L35.4 62.3 M35.4 62.3L33.7 71.1 M34.3 41.4L41.3 44.8 M41.3 44.8L45.8 48.2 M37.8 43.1L41.1 41.8 M28.8 21.6L25.6 31.9 M25.6 31.9L21.7 38.6 M21.7 38.6L18.7 43.4 M23.6 35.3L24.1 38.7 M0.0 0.0L8.6 24.8 M8.6 24.8L13.6 43.0 M13.6 43.0L14.8 56.6 M14.8 56.6L17.8 65.9 M17.8 65.9L20.8 72.3 M16.3 61.2L20.5 62.6 M4.3 12.4L-0.2 23.3 M-0.2 23.3L-2.7 31.4 M-2.7 31.4L-4.1 37.4 M-4.1 37.4L-5.4 41.6 M-1.5 27.4L-5.1 28.7 M2.0 17.9L-3.0 19.6 M-3.0 19.6L-6.3 21.6 M0.0 0.0L40.2 18.4 M40.2 18.4L67.7 34.4 M67.7 34.4L89.5 41.5 M89.5 41.5L105.4 46.0 M105.4 46.0L117.0 48.8 M97.5 43.7L101.9 49.7 M78.6 38.0L82.6 47.5 M82.6 47.5L84.6 54.6 M80.6 42.7L79.5 47.2 M54.0 26.4L68.2 25.2 M68.2 25.2L78.2 22.4 M78.2 22.4L85.3 20.3 M73.2 23.8L76.0 20.1 M61.1 25.8L65.3 30.7 M65.3 30.7L68.8 33.7 M20.1 9.2L28.6 27.2 M28.6 27.2L34.0 40.5 M34.0 40.5L35.8 50.6 M35.8 50.6L36.8 58.0 M34.9 45.5L38.7 48.3 M31.3 33.8L36.9 37.0 M36.9 37.0L41.0 39.3 M24.3 18.2L32.3 22.3 M32.3 22.3L38.0 25.3 M38.0 25.3L41.6 28.2 M28.3 20.2L28.9 24.2 M0.0 0.0L21.7 26.4 M21.7 26.4L37.4 45.2 M37.4 45.2L46.1 60.6 M46.1 60.6L52.8 71.4 M52.8 71.4L56.9 79.7 M49.5 66.0L47.5 71.4 M41.8 52.9L49.7 53.5 M49.7 53.5L55.3 54.9 M45.7 53.2L48.0 50.4 M29.5 35.8L30.2 46.8 M30.2 46.8L29.5 54.7 M29.5 54.7L30.1 60.4 M29.9 50.8L27.0 52.9 M29.9 41.3L33.2 45.0 M33.2 45.0L35.6 47.7 M0.0 0.0L6.2 28.6 M6.2 28.6L6.1 49.7 M6.1 49.7L7.0 64.9 M7.0 64.9L6.1 75.8 M6.1 75.8L4.5 83.5 M6.5 57.3L12.0 61.4 M12.0 61.4L15.9 64.4 M9.3 59.4L12.3 59.3 M6.2 39.2L-1.0 45.3 M-1.0 45.3L-6.6 49.4 M-6.6 49.4L-10.4 52.4 M-3.8 47.4L-4.7 50.3 M2.6 42.3L-1.7 42.6 M-1.7 42.6L-4.7 43.4 M3.1 14.3L13.9 21.9 M13.9 21.9L20.6 28.6 M20.6 28.6L26.2 32.5 M26.2 32.5L30.6 34.7 M23.4 30.6L23.7 33.6 M17.2 25.3L21.5 24.6 M21.5 24.6L24.5 24.6' stroke='%23dff0ff' stroke-width='.8' stroke-linecap='round' fill='none' opacity='.55'/%3E%3C/svg%3E") 0 0 / 120px 120px no-repeat;
+  opacity: 0.35;
+  -webkit-mask-image: radial-gradient(circle at 0 0, #000 30%, transparent 75%);
+}
+body.winter .panel { position: relative; }
+body.winter .panel:nth-of-type(2n)::after { left: auto; right: 0; transform: scaleX(-1); opacity: 0.28; }
+body.winter .panel:nth-of-type(3n)::after { width: 90px; height: 90px; background-size: 90px 90px; opacity: 0.25; }
+/* A sprig of holly on the game banner */
+body.winter .game-banner { position: relative; }
+body.winter .game-banner::before {
+  content: '';
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  width: 44px;
+  height: 30px;
+  pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 30'%3E%3Cpath d='M22 15 C 14 4, 4 8, 2 3 C 6 10, 3 14, 8 16 C 5 19, 9 22, 6 26 C 12 22, 17 24, 22 15 Z' fill='%232e8b57'/%3E%3Cpath d='M22 15 C 30 4, 40 8, 42 3 C 38 10, 41 14, 36 16 C 39 19, 35 22, 38 26 C 32 22, 27 24, 22 15 Z' fill='%23257a4a'/%3E%3Ccircle cx='19' cy='17' r='3.2' fill='%23d7262e'/%3E%3Ccircle cx='24.5' cy='18.5' r='3.2' fill='%23c11f27'/%3E%3Ccircle cx='21.5' cy='13.5' r='3.2' fill='%23e0343b'/%3E%3C/svg%3E") center / contain no-repeat;
+  opacity: 0.9;
+}
