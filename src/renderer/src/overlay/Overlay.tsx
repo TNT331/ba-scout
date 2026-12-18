@@ -12,6 +12,7 @@ import { Hat, winterOn } from '../components/Winter'
 import { setLang, t, tf, warnText } from '../lib/i18n'
 import { GlobalTag, MarkTag, MarkedBanner } from '../components/Marks'
 import { smurfCheck, wrCls } from '@shared/stats/basic'
+import { usePostGameView } from '../components/GameBits'
 
 export default function Overlay(): React.JSX.Element {
   const [query, setQuery] = useState<QueryState | null>(null)
@@ -63,7 +64,15 @@ export default function Overlay(): React.JSX.Element {
   const hk = config?.hotkeys
   const minMinutes = config?.kdMinMinutes || 20
   const colors = slotColors(cards, palette(config, status))
-  const tp = { cols, minMinutes, colors, nations: query?.nations ?? null, interactive }
+  // After the match, once BATRACE has the game: each flag switches to the nation that player actually played
+  const pg = usePostGameView(!preview && query?.endedAt ? query.fid : null)
+  const played = useMemo(() => {
+    if (!pg) return null
+    const m = new Map<string, 'US' | 'RU' | null>()
+    for (const p of [...pg.game.teams[0], ...pg.game.teams[1]]) m.set(p.id, p.side === 'USA' ? 'US' : p.side === 'Russia' ? 'RU' : null)
+    return m
+  }, [pg])
+  const tp = { cols, minMinutes, colors, nations: query?.nations ?? null, interactive, played }
   const showBd = config?.overlayBreakdown !== false && cards.length > 0 && (teams.enemy.length > 0 || teams.yours.length > 0)
   const bdCards = page === 'enemy' && teams.enemy.length ? teams.enemy : teams.yours.length ? teams.yours : teams.enemy
   const bdIsEnemy = bdCards === teams.enemy
@@ -189,7 +198,8 @@ function Team({
   minMinutes,
   colors,
   nations,
-  interactive
+  interactive,
+  played
 }: {
   title: string
   side: 'ally' | 'enemy' | 'none'
@@ -199,6 +209,7 @@ function Team({
   colors: Map<string, string>
   nations: MatchNations | null
   interactive: boolean
+  played: Map<string, 'US' | 'RU' | null> | null
 }): React.JSX.Element {
   const d = cards.map(derive)
   return (
@@ -219,7 +230,7 @@ function Team({
         return (
           <div key={c.id} className="ov-item">
             <div className={'ov-row' + (c.isMe ? ' me' : '')}>
-              {cols.nation && <Flag nation={x.nation} share={c.nation?.usShare} loading={c.nationState === 'loading'} />}
+              {cols.nation && (played?.get(c.id) ? <Flag nation={played.get(c.id)!} title={t('Played this game')} /> : <Flag nation={x.nation} share={c.nation?.usShare} loading={c.nationState === 'loading'} />)}
               {cols.skill && <SkillBadge value={x.skill} tier={x.tier} loading={x.loadingForm} noRated={c.skillState === 'done' && !c.skill} sharpening={c.unitsState === 'loading'} />}
               <span className="ov-name">
                 <span className="n" style={{ color: readable(colors.get(c.id)) }}>

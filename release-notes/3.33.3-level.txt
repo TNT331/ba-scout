@@ -1,2 +1,2 @@
-# BA Scout 3.33.3 nightly: post-game Live page shows the game's own stats. Pre-release on TNT331/ba-scout.
+# BA Scout 3.33.3 nightly: overlay flags switch to the played nation after the match. Pre-release on TNT331/ba-scout.
 nightly

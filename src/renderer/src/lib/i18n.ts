@@ -870,6 +870,7 @@ const JA: Record<string, string> = {
   Overview: '概要',
   'Kept here until your next match starts.': '次の試合が始まるまでここに表示します。',
   'Scouting': 'スカウト',
+  'Played this game': 'この試合で使用',
   'Switch between this game’s stats and the scouting from before the match (career, recent form)': 'この試合の成績と、試合前のスカウト（通算成績・最近の調子）を切り替えます',
   'Happy holidays': 'ハッピーホリデー',
   'Winter look': '冬の見た目',

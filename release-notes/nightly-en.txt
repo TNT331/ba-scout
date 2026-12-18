@@ -1,3 +1,4 @@
+Overlay after a match: once BATRACE has the game, each flag switches to the nation that player actually played
 Live page after a match: shows the game that just ended (score, ELO change, destroyed, lost, spent, K/D, zones, a breakdown per player) like the Game page; the "Scouting" button switches back to the scouting from before the match
 Game page: the long game-score explanation under the banner is gone
 Game score: enemy value destroyed now counts (base: 45% points spent, 45% destroyed, 10% for capturing at least one zone); zones no longer lift K/D, and extra captures don't add more
