@@ -13,6 +13,8 @@ const BASE = process.env.BA_BATRACE_BASE || 'https://bot.batrace.top'
 /** BATRACE access codes (sent as X-Client), from clientIds.ts */
 export { CLIENT_ID, CLIENT_ID_2 }
 
+/** How long an empty match list is trusted before asking again */
+const EMPTY_LIST_TTL_MS = 2 * 60 * 1000
 const CLIENT_HEADERS = (clientId: string): Record<string, string> => ({
   'User-Agent': `BAScout/${APP_VERSION}`,
   'X-Client': clientId
@@ -910,7 +912,7 @@ export class BatraceClient {
   /** Cached GET */
   private get<T>(url: string, key: string, ttl: number, force = false, cache = true): Promise<T> {
     if (!force && cache) {
-      const hit = this.db.cacheGet<T>(key, ttl)
+      const hit = this.cacheHit<T>(key, ttl)
       if (hit !== null) {
         log('INFO', 'api', `cache ${key}`)
         return Promise.resolve(hit)
@@ -963,7 +965,16 @@ export class BatraceClient {
 
   /** Cache only, never a request */
   peek<T>(key: string, ttl: number): T | null {
-    return this.db.cacheGet<T>(key, ttl)
+    return this.cacheHit<T>(key, ttl)
+  }
+
+  /** A cached answer; an empty match list only counts for 2 minutes (BATRACE sometimes sends empty lists for a while, then recovers) */
+  private cacheHit<T>(key: string, ttl: number): T | null {
+    const hit = this.db.cacheGet<T>(key, ttl)
+    if (hit === null || !/^pmh?:/.test(key)) return hit
+    const m = (hit as { matches?: unknown[] } | null)?.matches
+    if (Array.isArray(m) && !m.length && ttl > EMPTY_LIST_TTL_MS) return this.db.cacheGet<T>(key, EMPTY_LIST_TTL_MS)
+    return hit
   }
 
   /** Name search */

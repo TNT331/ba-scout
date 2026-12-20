@@ -1,2 +1,2 @@
-# BA Scout 3.33.3 nightly: overlay info for players with no BATRACE match list. Pre-release on TNT331/ba-scout.
+# BA Scout 3.33.3 nightly: empty match lists cached 2 min only. Pre-release on TNT331/ba-scout.
 nightly

@@ -1,3 +1,4 @@
+Fix: an empty match list from BATRACE is only kept for 2 minutes (was 1 hour), so form, K/D and units come back as soon as BATRACE sends games again
 Fix: players BATRACE sends no match list for (more of them since the game update) now get ELO in the first look, from their profile, instead of after every other step
 Fix: for those players, K/D, win rate, recent-form squares and the nation flag now come from the games in BATRACE's analysis, when it has them (no map or game length for those games)
 Fix: duplicate Japanese translations cleaned up
