@@ -1,2 +1,2 @@
-# BA Scout 3.33.3 nightly: inactive tag, replay overlay setting, no live overlay in replays, scrollbar/window fit, built-in map names. Pre-release on TNT331/ba-scout.
+# BA Scout 3.33.3 nightly: all map ids named. Pre-release on TNT331/ba-scout.
 nightly

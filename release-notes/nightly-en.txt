@@ -1,3 +1,4 @@
+Fix: all 24 maps now show their in-game name in match history, the live page and replays, including the 2 new competitive maps (shown as Nuclear Lenin and Tallinn Fortress for now)
 New: players BATRACE has no recent games for get a grey "Inactive" tag (in the K/D spot on the overlay); hover shows their rank and rated games. If their profile still lists games BATRACE can load, K/D, win rate and nation come from up to 5 of those, marked as old
 New: Settings > "Show the replay overlay": turn it off and replays start with the bar, kill feed and side panels hidden; the overlay hotkey (F7) shows or hides all of it during a replay
 Fix: the live scouting overlay no longer pops up during a replay (also after skipping ahead); Re-scout and the breakdown hotkey do nothing during a replay
