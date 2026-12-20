@@ -5,7 +5,7 @@ import { basicStats, makeDots, readCareer, readGame, type CareerInfo } from '@sh
 import type { MatchEntry } from '@shared/types/batrace'
 import { nationOf, readMatch, unknownUnitIds } from '@shared/units/recent'
 import { log, logOnce } from '../logger'
-import { BlockedError, type AnalysisPlayer, type BatraceClient } from './batrace'
+import { BlockedError, type AnalysisPlayer, type BatraceClient, type TrendPoint } from './batrace'
 import type { Db } from './db'
 import { sampleMatch, storedRaw } from './sampleStore'
 import type { Tracker } from './tracker'
@@ -110,6 +110,31 @@ const LEVEL_FRESH_MS = 3 * 24 * 3600 * 1000
 const LIVE_HISTORY_MS = 10 * 60 * 1000
 
 /** /api/analysis/player → profile */
+/** Their recent games as match-list entries, from the analysis trend (newest first). No map, length or teammates: only their own numbers */
+export function fromTrend(pid: string, points: TrendPoint[]): MatchEntry[] {
+  return points
+    .filter((p) => p && p.matchId != null)
+    .slice()
+    .sort((a, b) => (b.endTime || 0) - (a.endTime || 0))
+    .map((p) => ({
+      matchId: p.matchId,
+      data: {
+        EndTime: p.endTime,
+        Data: {
+          [pid]: {
+            Id: Number(pid),
+            TeamId: 0,
+            OldRating: p.ratingBefore,
+            NewRating: p.ratingAfter,
+            DestructionScore: p.destructionScore ?? 0,
+            LossesScore: p.lossesScore ?? 0,
+            ObjectivesCaptured: p.objectivesCaptured ?? 0
+          }
+        }
+      }
+    })) as MatchEntry[]
+}
+
 export function toInfo(stbid: string, a: AnalysisPlayer): PlayerInfo | null {
   if (!a || typeof a !== 'object' || (a.matchCount == null && !Array.isArray(a.trend?.points))) return null
   registerMapNames(a.mapPerformance)
@@ -258,8 +283,13 @@ export class PlayerService {
     if (opts.live && !opts.force) await this.client.refreshFirstPage(pid, LIVE_HISTORY_MS)
     const cached = !opts.force && (!opts.full || this.client.hasFullHistory(pid)) ? this.client.peekRecentHistory(pid) : null
     const list = cached || (await this.client.recentHistory(pid, { full: false, ...opts }))
-    if (!list.length) logOnce('nohist:' + pid, 'WARN', 'data', `no match history for ${pid}`)
-    return list
+    if (list.length) return list
+    logOnce('nohist:' + pid, 'WARN', 'data', `no match history for ${pid}`)
+    // BATRACE's match list can be empty while its analysis still lists their recent games (seen after the 1.5 game update)
+    const trend = this.client.peek<AnalysisPlayer>('analysis:' + pid, 24 * 3600 * 1000)?.trend?.points
+    if (!trend?.length) return list
+    logOnce('trendhist:' + pid, 'INFO', 'data', `${pid}: no match list, using the ${trend.length} games in BATRACE's analysis instead`)
+    return fromTrend(pid, trend)
   }
 
   /** Level we've seen for this player in the last few days (levels only go up, slowly) */
@@ -316,8 +346,18 @@ export class PlayerService {
     card.basicState = 'loading'
     try {
       const hist = await this.history(card.id, { force, live })
-      const info = force ? null : this.client.peek<Record<string, unknown>>('info:' + card.id, 6 * 3600 * 1000)
+      let info = force ? null : this.client.peek<Record<string, unknown>>('info:' + card.id, 6 * 3600 * 1000)
+      // No match history: their profile (1 request) now, so ELO shows in the first look instead of after every other step
+      if (!info && !hist.length) {
+        try {
+          info = await this.client.playerInfo(card.id, force)
+        } catch (e) {
+          if (e instanceof BlockedError) throw e
+          log('WARN', 'data', `player info failed for ${card.id}`, String((e as Error)?.message || e))
+        }
+      }
       const career = info ? readCareer(info) : null
+      if (career?.level != null) this.saveLevel(card.id, career.level)
       if (career) card.careerState = 'done'
       this.computeBasic(card, hist, career)
       this.levelFromCache(card)
@@ -432,7 +472,15 @@ export class PlayerService {
         log('WARN', 'data', `analysis failed for ${card.id}`, String((e as Error)?.message || e))
       }
       card.infoState = card.info ? 'done' : 'error'
-      this.recomputeSkill(card, await this.history(card.id), analysis)
+      const hist = await this.history(card.id)
+      // Games rebuilt from the analysis: fill K/D, win rate and squares, and let the next step read their nation
+      if (hist.length && !card.basic?.historyGames) {
+        const info = this.client.peek<Record<string, unknown>>('info:' + card.id, 24 * 3600 * 1000)
+        this.computeBasic(card, hist, info ? readCareer(info) : null)
+        this.levelFromCache(card)
+        if (!card.nation?.current) card.nationState = 'idle'
+      }
+      this.recomputeSkill(card, hist, analysis)
       card.skillState = 'done'
     } catch (e) {
       card.skillState = 'error'

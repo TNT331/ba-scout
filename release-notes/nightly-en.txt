@@ -1,3 +1,6 @@
+Fix: players BATRACE sends no match list for (more of them since the game update) now get ELO in the first look, from their profile, instead of after every other step
+Fix: for those players, K/D, win rate, recent-form squares and the nation flag now come from the games in BATRACE's analysis, when it has them (no map or game length for those games)
+Fix: duplicate Japanese translations cleaned up
 Overlay after a match: once BATRACE has the game, each flag switches to the nation that player actually played
 Live page after a match: shows the game that just ended (score, ELO change, destroyed, lost, spent, K/D, zones, a breakdown per player) like the Game page; the "Scouting" button switches back to the scouting from before the match
 Game page: the long game-score explanation under the banner is gone

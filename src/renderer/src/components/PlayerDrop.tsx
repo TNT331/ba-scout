@@ -127,7 +127,7 @@ export default function PlayerDrop({
                     </td>
                     <td className="map">{d.mapId != null ? mapName(d.mapId) : ''}</td>
                     <td className="num dim">
-                      {Math.round(d.minutes)}m{d.early ? '*' : ''}
+                      {d.minutes ? Math.round(d.minutes) + 'm' : '—'}{d.early ? '*' : ''}
                     </td>
                     <td className="num">{fmtKd(d.kd)}</td>
                     <td className={'num ' + (d.eloDelta == null ? '' : d.eloDelta >= 0 ? 'up' : 'down')}>

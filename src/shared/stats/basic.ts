@@ -113,7 +113,8 @@ export function readGame(entry: MatchEntry, pid: string, kdMinMinutes: number): 
     win: rated ? (p.NewRating as number) > (p.OldRating as number) : null,
     victory: vl != null ? VICTORY_LEVELS[vl] ?? null : null,
     minutes: Math.round(minutes * 10) / 10,
-    early: minutes < kdMinMinutes,
+    // No length known (a game rebuilt from BATRACE's analysis trend): can't tell an early surrender, so it counts
+    early: d.TotalPlayTimeInSec == null ? false : minutes < kdMinMinutes,
     kd: D === 0 && L === 0 ? null : L > 0 ? r2(D / L) : null,
     eloDelta: rated ? Math.round((p.NewRating as number) - (p.OldRating as number)) : null,
     perf: null,
