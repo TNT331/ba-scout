@@ -10,7 +10,7 @@ import type { Db } from './db'
 import { sampleMatch, storedRaw } from './sampleStore'
 import type { Tracker } from './tracker'
 import type { MarkStore } from './marks'
-import { gameMapName, isGameMap } from '@shared/maps'
+import { MAP_BY_ID, gameMapName, isGameMap } from '@shared/maps'
 
 // Map id → name
 const MAP_NAMES = new Map<number, string>()
@@ -85,6 +85,7 @@ export function resolveMapId(logName: string | null | undefined): number | null 
 
 export function mapName(id?: number): string {
   if (id == null) return ''
+  if (MAP_BY_ID[Number(id)]) return MAP_BY_ID[Number(id)]
   const raw = MAP_NAMES.get(Number(id))
   return raw ? shownMap(raw) : 'Map #' + id
 }
@@ -98,6 +99,7 @@ export function shownMap(raw: string): string {
 
 /** Name only if we actually know it */
 export function knownMapName(id: number): string | null {
+  if (MAP_BY_ID[Number(id)]) return MAP_BY_ID[Number(id)]
   const raw = MAP_NAMES.get(Number(id))
   return raw ? shownMap(raw) : null
 }
@@ -110,6 +112,12 @@ const LEVEL_FRESH_MS = 3 * 24 * 3600 * 1000
 const LIVE_HISTORY_MS = 10 * 60 * 1000
 
 /** /api/analysis/player → profile */
+/** Leaderboard rank from player info */
+function profileRank(info: unknown): number | null {
+  const r = (info as { info?: { rank?: unknown } } | null)?.info?.rank
+  return typeof r === 'number' && Number.isFinite(r) && r > 0 ? r : null
+}
+
 /** Their recent games as match-list entries, from the analysis trend (newest first). No map, length or teammates: only their own numbers */
 export function fromTrend(pid: string, points: TrendPoint[]): MatchEntry[] {
   return points
@@ -229,6 +237,8 @@ function picKeys(o: unknown, path = '', depth = 0, out: string[] = []): string[]
 }
 
 export class PlayerService {
+  /** Inactive players' old games (found by ID in their profile), this session only */
+  private oldHist = new Map<string, MatchEntry[]>()
   constructor(
     private client: BatraceClient,
     private db: Db,
@@ -287,7 +297,7 @@ export class PlayerService {
     logOnce('nohist:' + pid, 'WARN', 'data', `no match history for ${pid}`)
     // BATRACE's match list can be empty while its analysis still lists their recent games (seen after the 1.5 game update)
     const trend = this.client.peek<AnalysisPlayer>('analysis:' + pid, 24 * 3600 * 1000)?.trend?.points
-    if (!trend?.length) return list
+    if (!trend?.length) return this.oldHist.get(pid) ?? list
     logOnce('trendhist:' + pid, 'INFO', 'data', `${pid}: no match list, using the ${trend.length} games in BATRACE's analysis instead`)
     return fromTrend(pid, trend)
   }
@@ -357,6 +367,7 @@ export class PlayerService {
         }
       }
       const career = info ? readCareer(info) : null
+      if (info) card.rank = profileRank(info)
       if (career?.level != null) this.saveLevel(card.id, career.level)
       if (career) card.careerState = 'done'
       this.computeBasic(card, hist, career)
@@ -383,6 +394,7 @@ export class PlayerService {
       try {
         const info = await this.client.playerInfo(card.id, force)
         career = readCareer(info)
+        card.rank = profileRank(info)
         if (career.level != null) this.saveLevel(card.id, career.level)
         logOnce('career-keys', 'INFO', 'data', 'player info keys seen (first player)', { keys: career.keys, matched: career.found })
         const pics = picKeys(info)
@@ -472,7 +484,12 @@ export class PlayerService {
         log('WARN', 'data', `analysis failed for ${card.id}`, String((e as Error)?.message || e))
       }
       card.infoState = card.info ? 'done' : 'error'
-      const hist = await this.history(card.id)
+      let hist = await this.history(card.id)
+      if (!hist.length) {
+        // Inactive on BATRACE: try the newest games their profile still lists by ID (older ones are gone)
+        hist = await this.loadOldGames(card)
+        card.inactive = true
+      } else if (!this.oldHist.has(card.id)) card.inactive = false
       // Games rebuilt from the analysis: fill K/D, win rate and squares, and let the next step read their nation
       if (hist.length && !card.basic?.historyGames) {
         const info = this.client.peek<Record<string, unknown>>('info:' + card.id, 24 * 3600 * 1000)
@@ -487,6 +504,41 @@ export class PlayerService {
       card.error = String((e as Error)?.message || e)
     }
     return card
+  }
+
+  /** Old games by ID from the profile's last_fights_data (2 tries at most: very old IDs are gone from BATRACE) */
+  private async loadOldGames(card: PlayerCard): Promise<MatchEntry[]> {
+    const have = this.oldHist.get(card.id)
+    if (have) return have
+    const info = this.client.peek<Record<string, unknown>>('info:' + card.id, 24 * 3600 * 1000)
+    const raw = info?.last_fights_data
+    const ids = (Array.isArray(raw) ? raw : [])
+      .map((x) => String(x))
+      .filter((x) => /^\d+$/.test(x))
+      .sort((a, b) => Number(b) - Number(a))
+    const out: MatchEntry[] = []
+    for (const fid of ids.slice(0, 6)) {
+      try {
+        const res = await this.client.matchById(fid)
+        const mi = res?.matchInfo
+        if (mi?.Data && Object.values(mi.Data).some((p) => String(p.Id) === card.id)) out.push({ matchId: fid, data: mi })
+        else if (!out.length) break
+      } catch (e) {
+        if (e instanceof BlockedError) throw e
+        if (!out.length) break
+      }
+      if (out.length >= 5) break
+    }
+    card.oldGames = out.length ? { count: out.length, at: Math.max(...out.map((m) => Number(m.data?.EndTime) || 0)) * 1000 || null } : null
+    log('INFO', 'data', `${card.id}: inactive on BATRACE; ${out.length} old game(s) found from ${ids.length} listed in the profile`)
+    this.oldHist.set(card.id, out)
+    if (out.length) {
+      const career = info ? readCareer(info) : null
+      this.computeBasic(card, out, career)
+      this.levelFromCache(card)
+      if (!card.nation?.current) card.nationState = 'idle'
+    }
+    return out
   }
 
   /** Skill score + coloured squares from history (+ full games on disk) */

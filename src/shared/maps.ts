@@ -37,6 +37,25 @@ const ALIASES: Record<string, string> = {
   riga: 'Riga Airport'
 }
 
+/** BATRACE map id → the game's name. Checked against BATRACE's own names (analysis mapPerformance) and,
+ *  for the new maps, full games whose game log named the map (FID 10197520 NuclearLenin = 26, FID 10197640 Tallinn Fortress = 30) */
+export const MAP_BY_ID: Record<number, string> = {
+  3: 'Baltiisk Peninsula',
+  5: 'Riga Airport',
+  7: 'The Dam',
+  9: 'Chkalovsk Airbase',
+  13: 'Suwalki Gap',
+  14: 'Jelgavas Pils',
+  16: 'Klaipeda Rift',
+  17: 'Ruda Forest',
+  21: 'Chernyakhovsky District',
+  22: 'Ignalina Powerplant',
+  23: 'Kaliningrad',
+  25: 'Kadaga Military Base',
+  27: 'Daugavpils',
+  28: 'Coal Mountain'
+}
+
 /** The game's own name for a map name from BATRACE or the game log; unknown names come back unchanged */
 export function gameMapName(raw: string): string {
   const k = norm(raw)

@@ -28,6 +28,8 @@ export class OverlayController {
   private programmaticMove = false
   /** Size while an edge is being dragged (null = use the saved setting) */
   private liveScale: number | null = null
+  /** True while the game shows a replay: the scouting overlay stays off (preview still works) */
+  blocked: () => boolean = () => false
 
   constructor(
     private config: Config,
@@ -172,7 +174,7 @@ export class OverlayController {
   private applyFront(): void {
     const win = this.win
     if (!win || win.isDestroyed() || !this.visible) return
-    const away = this.inFront === false && !this.preview && !this.interactive
+    const away = (this.inFront === false || this.blocked()) && !this.preview && !this.interactive
     if (away && win.isVisible()) win.hide()
     else if (!away && !win.isVisible()) {
       win.showInactive()
@@ -183,6 +185,7 @@ export class OverlayController {
   /** `autoHide`: hide `overlayAutoHideSec` after `since` (match loading; now if unknown), but stay up at least 30 s */
   show(opts: { autoHide?: boolean; since?: number | null } = {}): void {
     if (!this.config.get('overlayEnabled') && !this.preview) return
+    if (this.blocked() && !this.preview) return
     const win = this.ensure()
     this.resize(this.size.width, this.size.height)
     this.visible = true
@@ -221,6 +224,7 @@ export class OverlayController {
   /** Clickable / draggable vs click-through */
   setInteractive(on?: boolean, emit = true): OverlayState {
     const want = on ?? !this.interactive
+    if (want && this.blocked() && !this.preview) return this.state()
     if (want && !this.visible) this.show()
     const win = this.win
     this.interactive = want && !!win

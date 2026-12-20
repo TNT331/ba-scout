@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import type { PlayerCard, LinkedAccount } from '@shared/ipc'
 import { useStore } from '../store'
 import { Button, Spinner } from '../components/ui'
-import { Flag, LevelTag, ResultDots, SkillBadge } from '../components/PlayerBits'
+import { Flag, InactiveTag, LevelTag, ResultDots, SkillBadge, inactiveText } from '../components/PlayerBits'
 import PlayerDrop, { mapNamer } from '../components/PlayerDrop'
 import { TIERS, ago, derive, fmtElo, fmtKd, fmtPct, metSummary } from '../lib/format'
 import { t, tf } from '../lib/i18n'
@@ -131,9 +131,11 @@ export default function PlayerPage({ id, label }: { id: string; label?: string }
           <Spinner />{' '}{t("Loading player…")}</p>
       )}
 
-      {c && !busy && c.basicState === 'done' && (c.basic?.historyGames ?? 0) === 0 && (c.basic?.games ?? 0) > 0 && (
-        // BATRACE knows the player (rating, rated games) but sends back an empty match list
-        <p className="warn-text">{t("BATRACE has no recent games for this player right now, so form, K/D and units can't be worked out. ELO and rated games are from their BATRACE profile.")}</p>
+      {c && !busy && (c.inactive || (c.basicState === 'done' && (c.basic?.historyGames ?? 0) === 0 && (c.basic?.games ?? 0) > 0)) && (
+        // BATRACE knows the player (rating, rated games) but has no recent games: say so, so an empty page doesn't look broken
+        <p className="inactive-note">
+          <InactiveTag card={{ ...c, inactive: true }} /> {inactiveText(c).split('\n').join(' ')}
+        </p>
       )}
 
       {c && d && (

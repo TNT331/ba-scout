@@ -95,7 +95,11 @@ export class ReplayBar {
   private fades = new Map<BrowserWindow, NodeJS.Timeout>()
 
   /** displayOf: the screen to use (the game's screen when known) */
-  constructor(private displayOf: () => Electron.Display) {}
+  constructor(
+    private displayOf: () => Electron.Display,
+    /** Settings: replay overlay off → it starts hidden (the overlay hotkey still shows it) */
+    private startShown: () => boolean = () => true
+  ) {}
 
   /** The game moved to another screen (or its size changed): move the windows with it */
   relayout(): void {
@@ -254,7 +258,7 @@ export class ReplayBar {
     this.stillSince = 0
     this.est = null
     this.pendingJump = null
-    this.userHidden = false
+    this.userHidden = !this.startShown()
     this.endAfterGone = 0
     this.clockSeenAt = 0
     this.firstRead = false

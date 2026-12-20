@@ -116,11 +116,16 @@ function send<K extends keyof EventMap>(channel: K, payload: EventMap[K]): void 
 
 function createWindow(): void {
   const saved = services?.config.get('windowBounds') || { width: 1320, height: 860 }
+  // Fit the screen it opens on (e.g. 1366x768 at 125% leaves ~1090x610): never bigger than its work area
+  const wa = screen.getPrimaryDisplay().workArea
+  // 1040: narrowest width every page fits without a sideways scrollbar (measured on Live, Player, Game, Search)
+  const minW = Math.min(1040, wa.width)
+  const minH = Math.min(620, wa.height)
   win = new BrowserWindow({
-    width: Math.max(980, Number(saved.width) || 1320),
-    height: Math.max(620, Number(saved.height) || 860),
-    minWidth: 980,
-    minHeight: 620,
+    width: Math.min(wa.width, Math.max(minW, Number(saved.width) || 1320)),
+    height: Math.min(wa.height, Math.max(minH, Number(saved.height) || 860)),
+    minWidth: minW,
+    minHeight: minH,
     show: false,
     autoHideMenuBar: true,
     backgroundColor: '#0f1115',
@@ -288,6 +293,7 @@ function startServices(): Services {
     () => {
       if (!autoPop) return
       autoPop = false
+      if (inReplay()) return
       if (config.get('overlayAutoShow')) {
         log('INFO', 'app', 'basic stats ready, showing overlay')
         overlay.show({ autoHide: true, since: matchLoadedAt })
@@ -541,7 +547,7 @@ function startServices(): Services {
     if (g) return g
     const id = String(config.get('overlayDisplayId') || '')
     return screen.getAllDisplays().find((d) => String(d.id) === id) || screen.getPrimaryDisplay()
-  })
+  }, () => config.get('replayOverlay') !== false)
   focus.onChange((v) => {
     overlay.setGameInFront(v)
     replayBar.setGameInFront(v)
@@ -559,6 +565,9 @@ function startServices(): Services {
   })
   /** The game is showing a downloaded replay (its id), not a live match: no scouting, no overlay pop, not recorded */
   let replayFid: string | null = null
+  /** A replay is on (or its bar is still up while it reloads after a skip): the scouting overlay stays off */
+  const inReplay = (): boolean => !!replayFid || !!replayBar.running()
+  overlay.blocked = inReplay
   /** Checks the match the log shows now; on a replay, turns scouting off for it and shows the replay bar */
   const checkReplay = (): boolean => {
     const cur = parser.snapshot().current
@@ -696,7 +705,8 @@ function startServices(): Services {
     if (queryTimer) clearTimeout(queryTimer)
     queryTimer = setTimeout(() => {
       queryTimer = null
-      if (checkReplay()) return
+      // A replay (or a skip inside one, before its player list is back in the log): don't scout the old lobby
+      if (checkReplay() || inReplay()) return
       queryRoster()
     }, 2000)
   }
@@ -857,6 +867,7 @@ function startServices(): Services {
 
   const hotkeys = new HotkeyManager(() => config.get('hotkeys'), {
     breakdownPage: () => {
+      if (inReplay()) return
       if (!overlay.state().visible) overlay.show()
       send('overlay:breakdownPage', null)
     },
@@ -864,7 +875,9 @@ function startServices(): Services {
     overlayToggle: () => (replayBar.running() ? replayBar.toggleHidden() : overlay.toggle()),
     overlayInteract: () => overlay.setInteractive(),
     showWindow: () => showMain(),
-    refresh: () => queryRoster({ refresh: true })
+    refresh: () => {
+      if (!inReplay()) queryRoster({ refresh: true })
+    }
   })
 
   // You: name + rating in the sidebar (a button to your profile; a switcher with 2+ accounts)

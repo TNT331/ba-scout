@@ -292,6 +292,12 @@ export interface PlayerCard {
   /** Recent units for their current specialization (filled after scouting, or when expanded) */
   units?: RecentUnits | null
   unitsState?: LoadState
+  /** BATRACE leaderboard rank, from their profile */
+  rank?: number | null
+  /** No recent games on BATRACE (empty match list and no analysis): only the profile's ELO, rank, level and rated games are known */
+  inactive?: boolean
+  /** Inactive player whose numbers come from old games found by ID in their profile: how many, and when the newest ended (ms) */
+  oldGames?: { count: number; at: number | null } | null
   /** From search: old profile ELO (fallback only) and account level */
   staleElo?: number | null
   level?: number | null
@@ -714,6 +720,8 @@ export interface Settings {
   launchWithGame: boolean
   /** Winter look in December and early January */
   winterTheme?: boolean
+  /** Replay overlay (bar, kill feed, side panels) shown when a replay starts; the overlay hotkey shows / hides it any time */
+  replayOverlay?: boolean
   /** Bumped when a release changes defaults that existing users should get too */
   settingsVersion: number
 }

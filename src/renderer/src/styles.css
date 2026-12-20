@@ -1565,7 +1565,8 @@ button.prow:hover {
 }
 .drop-grid {
   display: grid;
-  grid-template-columns: minmax(220px, 0.9fr) minmax(360px, 1.6fr) minmax(220px, 1fr);
+  /* Mins shrink in narrow windows (220+360+220 + gaps didn't fit at 1100 px and below) */
+  grid-template-columns: minmax(min(220px, 100%), 0.9fr) minmax(min(300px, 100%), 1.6fr) minmax(min(180px, 100%), 1fr);
   gap: 24px;
   margin-bottom: 14px;
 }
@@ -3827,7 +3828,8 @@ body.winter .content::before {
   top: 0;
   display: block;
   height: 34px;
-  margin: -24px -24px -10px;
+  /* No side margins: .content has no padding, so -24px sides stuck out 24px and gave the page a sideways scrollbar */
+  margin: -24px 0 -10px;
   pointer-events: none;
   z-index: 5;
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='34' viewBox='0 0 600 34'%3E%3Cdefs%3E%3ClinearGradient id='i' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23eaf4ff' stop-opacity='.75'/%3E%3Cstop offset='.6' stop-color='%23bcdcff' stop-opacity='.45'/%3E%3Cstop offset='1' stop-color='%23bcdcff' stop-opacity='0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='600' height='3' fill='%23eaf4ff' fill-opacity='.65'/%3E%3Cpath d='M0.0 0 L8.2 0 L4.5 28.8 Z M22.4 0 L28.1 0 L25.5 10.9 Z M29.7 0 L37.8 0 L34.2 10.4 Z M38.1 0 L43.3 0 L41.0 23.6 Z M45.7 0 L52.1 0 L49.2 7.4 Z M53.9 0 L60.8 0 L57.7 12.0 Z M62.1 0 L68.7 0 L65.7 7.7 Z M140.3 0 L146.6 0 L143.7 9.4 Z M216.6 0 L227.5 0 L222.6 6.8 Z M228.4 0 L237.7 0 L233.5 10.4 Z M260.6 0 L267.3 0 L264.3 18.1 Z M268.0 0 L278.0 0 L273.5 6.4 Z M288.4 0 L295.4 0 L292.3 9.2 Z M299.0 0 L310.8 0 L305.5 9.9 Z M345.5 0 L355.6 0 L351.0 11.4 Z M359.3 0 L366.7 0 L363.4 28.4 Z M366.9 0 L375.4 0 L371.5 24.6 Z M377.8 0 L383.3 0 L380.8 29.9 Z M384.9 0 L395.0 0 L390.5 9.5 Z M397.1 0 L404.3 0 L401.1 6.5 Z M422.5 0 L431.2 0 L427.3 19.5 Z M432.1 0 L440.0 0 L436.4 7.5 Z M441.5 0 L450.6 0 L446.5 16.2 Z M467.7 0 L479.2 0 L474.0 20.1 Z M482.0 0 L492.9 0 L488.0 9.7 Z M495.4 0 L505.1 0 L500.7 7.7 Z M506.7 0 L513.1 0 L510.2 10.6 Z M517.0 0 L522.8 0 L520.2 6.7 Z M525.5 0 L531.9 0 L529.1 8.9 Z M534.1 0 L539.3 0 L537.0 7.4 Z M555.8 0 L565.1 0 L560.9 11.5 Z M588.1 0 L600.0 0 L594.7 11.9 Z ' fill='url%28%23i%29'/%3E%3C/svg%3E") 0 0 / 600px 34px repeat-x;
@@ -3930,4 +3932,18 @@ body.winter .content::after {
 .xmas-toggle input:focus-visible + .xmas-switch { outline: 2px solid #4f9cf0; outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) {
   body.winter .nav-item.on::after, body.winter .fav-star.on::after { animation: none; }
+}
+
+/* Inactive on BATRACE (no recent games) */
+.tag.inactive {
+  border-color: #6f7785;
+  color: #b8c0cc;
+  background: rgba(111, 119, 133, 0.16);
+}
+.inactive-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--dim, #9aa3b2);
+  font-size: 13px;
 }

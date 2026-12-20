@@ -146,6 +146,11 @@ export default function Settings(): React.JSX.Element {
             onChange={(v) => void save({ overlayBreakdown: v })}
             hint="Under the players: each enemy's deck, key units and warnings. The breakdown hotkey flips to your team."
           >{t("Show the team breakdown")}</Check>
+          <Check
+            checked={config.replayOverlay !== false}
+            onChange={(v) => void save({ replayOverlay: v })}
+            hint={tf('Timer bar, kill feed and side panels when you watch a replay. {key} hides or shows all of it during a replay.', { key: config.hotkeys.overlayToggle || 'F7' })}
+          >{t('Show the replay overlay')}</Check>
         </div>
 
         <h4>{t("Overlay columns")}</h4>

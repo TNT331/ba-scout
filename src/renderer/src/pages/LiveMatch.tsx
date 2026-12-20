@@ -3,7 +3,7 @@ import { useState } from 'react'
 import type { PlayerCard } from '@shared/ipc'
 import { useStore } from '../store'
 import { Button, Keys, Spinner } from '../components/ui'
-import { EloBlock, Flag, KdValue, LevelTag, MetTag, ResultDots, SkillBadge, SmurfTag } from '../components/PlayerBits'
+import { EloBlock, Flag, InactiveTag, KdValue, LevelTag, MetTag, ResultDots, SkillBadge, SmurfTag } from '../components/PlayerBits'
 import { smurfCheck, wrCls } from '@shared/stats/basic'
 import PlayerDrop, { mapNamer } from '../components/PlayerDrop'
 import Breakdown, { WarnIcon, latestDeck } from '../components/Breakdown'
@@ -241,6 +241,7 @@ function Row({
           )}
           <LevelTag level={d.level} />
           <SmurfTag flag={smurfCheck(card.basic, card.level)} />
+          <InactiveTag card={card} />
           <GlobalTag g={gmark} name={card.name} />
           {!card.isMe && <MarkTag mark={mark} name={card.name} />}
           {card.isMe && <span className="tag you">{t("You")}</span>}

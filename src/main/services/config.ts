@@ -50,6 +50,8 @@ export const DEFAULTS: Settings = {
   launchWithGame: false,
   // Snow, lights and a hat in December and early January
   winterTheme: true,
+  // Replay overlay on when a replay starts (the overlay hotkey hides / shows all of it)
+  replayOverlay: true,
   windowBounds: { width: 1320, height: 860 },
   settingsVersion: 8
 }

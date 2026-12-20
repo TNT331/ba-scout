@@ -1,5 +1,5 @@
 // Small pieces of a player row, shared by the main window and the overlay
-import type { GameDot, Met } from '@shared/ipc'
+import type { GameDot, Met, PlayerCard } from '@shared/ipc'
 import flagRu from '../assets/game/flag-ru.png'
 import flagUs from '../assets/game/flag-us.png'
 import { ABNORMAL_MIN_GAMES, kdCls, type KdBand, type SmurfFlag } from '@shared/stats/basic'
@@ -107,6 +107,26 @@ export function SmurfTag({ flag, short }: { flag: SmurfFlag | null; short?: bool
       {t(short ? 'Smurf' : 'Smurf?')}
     </span>
   )
+}
+
+/** No recent games on BATRACE: only their profile (ELO, rank, level, rated games), or numbers from a few old games */
+export function InactiveTag({ card, short }: { card: Pick<PlayerCard, 'inactive' | 'oldGames' | 'rank' | 'basic'>; short?: boolean }): React.JSX.Element | null {
+  if (!card.inactive) return null
+  return (
+    <span className={short ? 'ov-inactive' : 'tag inactive'} title={inactiveText(card)}>
+      {t('Inactive')}
+    </span>
+  )
+}
+
+export function inactiveText(card: Pick<PlayerCard, 'oldGames' | 'rank' | 'basic'>): string {
+  const lines = [t('No recent games on BATRACE.')]
+  const prof = [card.rank ? tf('Rank #{n}', { n: card.rank }) : '', card.basic?.games ? tf('{n} rated games', { n: card.basic.games }) : ''].filter(Boolean).join(', ')
+  if (prof) lines.push(prof)
+  if (card.oldGames?.count)
+    lines.push(tf('K/D, win rate and nation are from {n} old games (last played {date}).', { n: card.oldGames.count, date: card.oldGames.at ? new Date(card.oldGames.at).toLocaleDateString() : '?' }))
+  else lines.push(t('Only ELO, rank, level and rated games are known (from their BATRACE profile).'))
+  return lines.join('\n')
 }
 
 export function smurfText(f: SmurfFlag): string {

@@ -4,7 +4,7 @@ import type { MatchNations, AppStatus, OverlayState, PlayerCard, QueryState, Set
 import Breakdown, { WarnIcon, latestDeck } from '../components/Breakdown'
 import { palette, readable, slotColors } from '../lib/colors'
 import { Keys, Spinner } from '../components/ui'
-import { Flag, KdValue, ResultDots, SkillBadge, SmurfTag } from '../components/PlayerBits'
+import { Flag, InactiveTag, KdValue, ResultDots, SkillBadge, SmurfTag } from '../components/PlayerBits'
 import { mapNamer } from '../components/PlayerDrop'
 import { avg, derive, fmtDelta, fmtElo, fmtPct, fmtSkill, metSummary, splitTeams } from '../lib/format'
 import { demoCards } from '../lib/demo'
@@ -238,6 +238,7 @@ function Team({
                 </span>
                 {x.level != null && <span className="ov-lvl">{x.level}</span>}
                 <SmurfTag flag={smurfCheck(c.basic, c.level)} short />
+                {!(cols.kd && x.row.kd == null) && <InactiveTag card={c} short />}
                 <GlobalTag g={c.globalMark} name={c.name} short />
                 {!c.isMe && <MarkTag mark={c.mark} name={c.name} short />}
                 {!!latestDeck(c)?.warnings.filter((w) => w.level === 'high' || w.level === 'med').length && (
@@ -259,7 +260,7 @@ function Team({
               {cols.winRate && <span className={'num ' + wrCls(x.row.winRate)}>{fmtPct(x.row.winRate)}</span>}
               {cols.kd && (
                 <span className="num">
-                  <KdValue kd={x.row.kd} band={x.row.kdBand} games={x.row.kdGames} minMinutes={minMinutes} career={x.kd} compact />
+                  {c.inactive && x.row.kd == null ? <InactiveTag card={c} short /> : <KdValue kd={x.row.kd} band={x.row.kdBand} games={x.row.kdGames} minMinutes={minMinutes} career={x.kd} compact />}
                 </span>
               )}
               {cols.form && <ResultDots dots={x.dots} mapName={mapNamer(c)} />}

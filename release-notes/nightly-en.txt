@@ -1,3 +1,9 @@
+New: players BATRACE has no recent games for get a grey "Inactive" tag (in the K/D spot on the overlay); hover shows their rank and rated games. If their profile still lists games BATRACE can load, K/D, win rate and nation come from up to 5 of those, marked as old
+New: Settings > "Show the replay overlay": turn it off and replays start with the bar, kill feed and side panels hidden; the overlay hotkey (F7) shows or hides all of it during a replay
+Fix: the live scouting overlay no longer pops up during a replay (also after skipping ahead); Re-scout and the breakdown hotkey do nothing during a replay
+Fix: sideways scrollbar since the winter look (the icicle strip stuck out 24px); the player drop-down fits at narrow sizes
+Fix: the window opens no bigger than the screen's work area; smallest width is now 1040 so every page fits
+Fix: map names for BATRACE's map ids built in (14 maps), instead of waiting to learn them
 Fix: an empty match list from BATRACE is only kept for 2 minutes (was 1 hour), so form, K/D and units come back as soon as BATRACE sends games again
 Fix: players BATRACE sends no match list for (more of them since the game update) now get ELO in the first look, from their profile, instead of after every other step
 Fix: for those players, K/D, win rate, recent-form squares and the nation flag now come from the games in BATRACE's analysis, when it has them (no map or game length for those games)
