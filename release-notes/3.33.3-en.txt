@@ -1,0 +1,9 @@
+Fixes for players with missing BATRACE data, map names, replays and the window size.
+
+- Players with no recent games on BATRACE get a grey "Inactive" tag (in the K/D spot on the overlay). Hover for their rank and rated games. Their ELO now shows in the first look.
+- When BATRACE's match list is empty but its analysis still has games, K/D, win rate, form and the nation flag come from those. An empty list is only trusted for 2 minutes, so stats come back as soon as BATRACE does.
+- After a match, the Live page shows that game's stats (score, ELO change, destroyed, lost, spent, K/D, zones). The "Scouting" button switches back. Overlay flags switch to the nation each player actually played.
+- Game score: destroyed value now counts, zones count up to 3, and trading below a K/D of 1.0 costs.
+- All 24 maps show their in-game names, including Nuclear Lenin and Tallinn Fortress.
+- Replays: the scouting overlay no longer pops up during a replay. New setting "Show the replay overlay"; F7 shows or hides all of it during a replay.
+- No more sideways scrollbar from the winter look, and the window always fits your screen.

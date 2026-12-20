@@ -1,2 +1,2 @@
-# BA Scout 3.33.3 nightly: all map ids named. Pre-release on TNT331/ba-scout.
-nightly
+# BA Scout 3.33.3 official release (minor).
+minor
