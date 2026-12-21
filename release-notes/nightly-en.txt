@@ -1,3 +1,4 @@
+Look: replay graph names and the time now sit above the graph (Alpha left, Bravo right, highest first); the description line is gone (still on the drop-down's tooltip)
 Look: replay graph names are in two columns, Alpha and Bravo, highest first, with each value lined up on the right; the time shown sits above them
 New: replay graphs instead of the time strip: army value, units on the map, points spent, value destroyed, value lost or kills over the whole game, for both teams or every player (two drop-downs). Hover for values at any moment, click a name to hide its line, click or drag on the graph to move the scoreboard and tables to that time
 Fix: all 24 maps now show their in-game name in match history, the live page and replays, including the 2 new competitive maps (shown as Nuclear Lenin and Tallinn Fortress for now)

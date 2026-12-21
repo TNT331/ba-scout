@@ -113,7 +113,30 @@ export function ReplayGraphs({ r, time, onTime }: { r: ReplayView; time: number;
           <option value="teams">{t('Teams')}</option>
           <option value="players">{t('Players')}</option>
         </select>
-        <span className="dim small">{t(METRIC_HINT[metric])}</span>
+        <span className="rg-time" title={hover != null ? t('Under the pointer') : t('Replay time')}>{clock(readAt)}</span>
+      </div>
+      {/* Legend: one column per team, highest first, values at the hovered time (or the replay time). Click a name to hide or show its line */}
+      <div className="rg-legend">
+        <div className="rg-cols">
+          {[0, 1].map((tm) => {
+            const mine = lines
+              .map((l, i) => ({ l, tm: by === 'teams' ? i : r.players.find((p) => p.id === l.key)?.team }))
+              .filter((x) => x.tm === tm)
+              .sort((a, b) => (b.l.values[hi] || 0) - (a.l.values[hi] || 0))
+            return (
+              <div key={tm} className={'rg-col ' + (tm ? 'b' : 'a')}>
+                {by === 'players' && <div className="rg-col-h">{tm ? 'Bravo' : 'Alpha'}</div>}
+                {mine.map(({ l }) => (
+                  <button key={l.key} className={'rg-key' + (muted.has(l.key) ? ' off' : '')} onClick={() => setMuted((m) => { const n = new Set(m); if (n.has(l.key)) n.delete(l.key); else n.add(l.key); return n })} title={t('Click to hide or show this line')}>
+                    <i style={{ background: l.color }} />
+                    <span>{l.name}</span>
+                    <b>{k(l.values[hi] || 0)}</b>
+                  </button>
+                ))}
+              </div>
+            )
+          })}
+        </div>
       </div>
       <div className="rg-chart" ref={box}>
         <svg
@@ -159,33 +182,6 @@ export function ReplayGraphs({ r, time, onTime }: { r: ReplayView; time: number;
             <circle key={l.key} cx={x(series.times[hi])} cy={y(l.values[hi] || 0)} r={3} fill={l.color} />
           ))}
         </svg>
-      </div>
-      {/* Legend: one column per team, highest first, values at the hovered time (or the replay time). Click a name to hide or show its line */}
-      <div className="rg-legend">
-        <div className="rg-legend-head">
-          <span>{hover != null ? t('Under the pointer') : t('Replay time')}</span>
-          <b>{clock(readAt)}</b>
-        </div>
-        <div className="rg-cols">
-          {[0, 1].map((tm) => {
-            const mine = lines
-              .map((l, i) => ({ l, tm: by === 'teams' ? i : r.players.find((p) => p.id === l.key)?.team }))
-              .filter((x) => x.tm === tm)
-              .sort((a, b) => (b.l.values[hi] || 0) - (a.l.values[hi] || 0))
-            return (
-              <div key={tm} className={'rg-col ' + (tm ? 'b' : 'a')}>
-                {by === 'players' && <div className="rg-col-h">{tm ? 'Bravo' : 'Alpha'}</div>}
-                {mine.map(({ l }) => (
-                  <button key={l.key} className={'rg-key' + (muted.has(l.key) ? ' off' : '')} onClick={() => setMuted((m) => { const n = new Set(m); if (n.has(l.key)) n.delete(l.key); else n.add(l.key); return n })} title={t('Click to hide or show this line')}>
-                    <i style={{ background: l.color }} />
-                    <span>{l.name}</span>
-                    <b>{k(l.values[hi] || 0)}</b>
-                  </button>
-                ))}
-              </div>
-            )
-          })}
-        </div>
       </div>
     </div>
   )
