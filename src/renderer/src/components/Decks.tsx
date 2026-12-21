@@ -65,30 +65,28 @@ export function DecksPanel({ name }: { name: string }): React.JSX.Element | null
       {!!shown.waiting.length && <p className="dim small">{tf('Waiting for this account to sign in: {list}', { list: shown.waiting.join(', ') })}</p>}
       {note && <p className="ok-text small">{note}</p>}
       {err && <p className="warn-text small">{err}</p>}
-      <div className="deck-grid">
+      <div className="deck-list">
         {shown.decks.map((d) => (
-          <div key={d.file} className={'deck-card' + (d.nation ? ' n-' + d.nation.toLowerCase() : '')}>
-            <div className="deck-top">
-              {d.nation && <Flag nation={d.nation} />}
-              <b className="deck-name" title={d.name}>{d.name}</b>
-            </div>
-            <div className="deck-specs">{!!d.specs.length && <SpecIcons ids={d.specs} names={d.specs.map(specName)} />}</div>
-            <div className="deck-foot">
-              <span className="dim small" title={d.games ? tf('Nation and specs from {n} of your games with this deck', { n: d.games }) : t('Not played yet: nation and specs show after one game')}>
-                {new Date(d.changed).toLocaleDateString()}
-              </span>
+          <div key={d.file} className={'deck-row' + (d.nation ? ' n-' + d.nation.toLowerCase() : '')}>
+            <span className="deck-flag">{d.nation && <Flag nation={d.nation} />}</span>
+            <span className="deck-specs">{!!d.specs.length && <SpecIcons ids={d.specs} names={d.specs.map(specName)} />}</span>
+            <b className="deck-name" title={d.name}>{d.name}</b>
+            <span className="dim small deck-date" title={d.games ? tf('Nation and specs from {n} of your games with this deck', { n: d.games }) : t('Not played yet: nation and specs show after one game')}>
+              {new Date(d.changed).toLocaleDateString()}
+            </span>
+            <span className="deck-act">
               {!!others.length &&
                 (moving === d.file ? (
-                  <span className="deck-to">
+                  <>
                     {others.map((o) => (
                       <Button key={o.id} kind="primary" onClick={() => void send(d, o)}>{tf('To {acc}', { acc: label(o) })}</Button>
                     ))}
                     <Button kind="quiet" onClick={() => setMoving(null)}>{t('Cancel')}</Button>
-                  </span>
+                  </>
                 ) : (
                   <Button kind="quiet" onClick={() => setMoving(d.file)} title={t('Copy this deck to another of your accounts')}>{t('Transfer')}</Button>
                 ))}
-            </div>
+            </span>
           </div>
         ))}
       </div>

@@ -1,2 +1,2 @@
-# BA Scout 3.33.4 nightly: decks on your profile, transfer between accounts. Pre-release on TNT331/ba-scout.
+# BA Scout 3.33.4 nightly: decks as rows. Pre-release on TNT331/ba-scout.
 nightly

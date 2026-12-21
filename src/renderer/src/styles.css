@@ -4103,42 +4103,36 @@ body.winter .content::after {
   color: #8a93a3;
   font-size: 11px;
 }
-.deck-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
-  gap: 8px;
-}
-.deck-card {
+.deck-list {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 10px 12px;
-  border: 1px solid var(--line, #2a2f3a);
-  border-left: 3px solid #4a5160;
-  border-radius: 4px;
-  background: rgba(255, 255, 255, 0.025);
-  min-width: 0;
+  gap: 3px;
 }
-.deck-card.n-us {
+.deck-row {
+  display: grid;
+  grid-template-columns: 34px 70px minmax(0, 1fr) 96px auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 42px;
+  padding: 4px 10px;
+  border-left: 3px solid #4a5160;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.03);
+}
+.deck-row:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+.deck-row.n-us {
   border-left-color: #4c8dff;
 }
-.deck-card.n-ru {
+.deck-row.n-ru {
   border-left-color: #ff5a5a;
 }
-.deck-top {
+.deck-flag {
   display: flex;
   align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-.deck-name {
-  font-size: 14px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .deck-specs {
-  min-height: 28px;
   display: flex;
   align-items: center;
 }
@@ -4146,17 +4140,19 @@ body.winter .content::after {
   width: 28px;
   height: 28px;
 }
-.deck-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  flex-wrap: wrap;
+.deck-name {
+  font-size: 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.deck-to {
+.deck-date {
+  text-align: right;
+}
+.deck-act {
   display: flex;
+  justify-content: flex-end;
   gap: 4px;
-  flex-wrap: wrap;
 }
 .ok-text {
   color: #5fd38a;
