@@ -1,3 +1,4 @@
+Look: deck rows have no team colour edge; only real spec icons show (no text labels)
 Look: decks are a list, one row each (flag, spec icons, name, date, Transfer)
 New: your decks on your own profile page (bottom), per Steam account on this PC, laid out like the game's deck picker: flag, two spec icons and name. Nation and specs come from your past games with each deck (read from your game logs and BATRACE); a deck you haven't played shows just its name. "Transfer" copies a deck to your other account: right away if it's signed in, otherwise the next time you sign in to it
 Look: replay graph names and the time now sit above the graph (Alpha left, Bravo right, highest first); the description line is gone (still on the drop-down's tooltip)

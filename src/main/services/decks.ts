@@ -264,7 +264,8 @@ export class DeckService {
           const cur = known[k] || { nation: null, specs: {}, games: 0, at: 0 }
           cur.nation = r.faction === 2 ? 'US' : r.faction === 1 ? 'RU' : cur.nation
           // Units per spec in this game (readMatch keeps the top 2; count each once per game)
-          for (const s of r.specs) cur.specs[s] = (cur.specs[s] || 0) + 1
+          // Spec 11 is the editor's, not a real spec
+          for (const s of r.specs) if (s !== 11) cur.specs[s] = (cur.specs[s] || 0) + 1
           cur.games++
           cur.at = Math.max(cur.at, r.at || 0)
           known[k] = cur

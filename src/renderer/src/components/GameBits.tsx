@@ -18,6 +18,8 @@ import spec15 from '../assets/game/spec-15.png'
 // The game's specialization badges. US: USMC, Armored, Airborne, Stryker, SOF, Baltic. RU: VDV, Guard Tank, Motorized, Coastal, Defense Forces, Mechanized
 const ICONS: Record<number, string> = { 3: spec3, 4: spec4, 5: spec5, 6: spec6, 13: spec13, 16: spec16, 7: spec7, 8: spec8, 9: spec9, 10: spec10, 12: spec12, 15: spec15 }
 const specIcon = (id: number): string | null => ICONS[id] ?? null
+/** A real spec with its own icon (not the editor's) */
+export const hasSpecIcon = (id: number): boolean => !!ICONS[id]
 
 /** A deck's specializations as the game's own badges; the names are in the tooltip */
 export function SpecIcons({ ids, names }: { ids: number[]; names: string[] }): React.JSX.Element | null {

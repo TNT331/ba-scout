@@ -4115,18 +4115,11 @@ body.winter .content::after {
   gap: 10px;
   min-height: 42px;
   padding: 4px 10px;
-  border-left: 3px solid #4a5160;
   border-radius: 3px;
   background: rgba(255, 255, 255, 0.03);
 }
 .deck-row:hover {
   background: rgba(255, 255, 255, 0.06);
-}
-.deck-row.n-us {
-  border-left-color: #4c8dff;
-}
-.deck-row.n-ru {
-  border-left-color: #ff5a5a;
 }
 .deck-flag {
   display: flex;

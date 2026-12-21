@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react'
 import type { DeckAccount, DeckEntry, DecksState } from '@shared/ipc'
 import { specName } from '@shared/units/recent'
 import { Flag } from './PlayerBits'
-import { SpecIcons } from './GameBits'
+import { SpecIcons, hasSpecIcon } from './GameBits'
 import { Button, Spinner } from './ui'
 import { t, tf } from '../lib/i18n'
 
@@ -67,9 +67,9 @@ export function DecksPanel({ name }: { name: string }): React.JSX.Element | null
       {err && <p className="warn-text small">{err}</p>}
       <div className="deck-list">
         {shown.decks.map((d) => (
-          <div key={d.file} className={'deck-row' + (d.nation ? ' n-' + d.nation.toLowerCase() : '')}>
+          <div key={d.file} className="deck-row">
             <span className="deck-flag">{d.nation && <Flag nation={d.nation} />}</span>
-            <span className="deck-specs">{!!d.specs.length && <SpecIcons ids={d.specs} names={d.specs.map(specName)} />}</span>
+            <span className="deck-specs">{!!d.specs.filter(hasSpecIcon).length && <SpecIcons ids={d.specs.filter(hasSpecIcon)} names={d.specs.filter(hasSpecIcon).map(specName)} />}</span>
             <b className="deck-name" title={d.name}>{d.name}</b>
             <span className="dim small deck-date" title={d.games ? tf('Nation and specs from {n} of your games with this deck', { n: d.games }) : t('Not played yet: nation and specs show after one game')}>
               {new Date(d.changed).toLocaleDateString()}
