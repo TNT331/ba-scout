@@ -4,7 +4,8 @@
 import { useEffect, useState } from 'react'
 import type { DeckAccount, DeckEntry, DecksState } from '@shared/ipc'
 import { specName } from '@shared/units/recent'
-import { unitNameOf } from '@shared/units/threats'
+import { deployedName, unitNameOf } from '@shared/units/threats'
+import { iconRatio, unitIconOf } from '@shared/replay/unitIcons'
 import { Flag } from './PlayerBits'
 import { SpecIcons, hasSpecIcon } from './GameBits'
 import { Button } from './ui'
@@ -100,13 +101,26 @@ export function DecksPanel(): React.JSX.Element | null {
                   {d.cats.map((c) => (
                     <div key={c.cat} className="deck-cat">
                       <div className="deck-cat-h">{t(CAT_LABEL[c.cat] || c.cat)}</div>
-                      {c.units.map((u, i) => (
-                        <div key={i} className="deck-unit">
-                          <span className="deck-unit-n">{unitNameOf(u.id)}</span>
-                          <b>×{u.tran != null && u.tranCount ? u.tranCount : u.count}</b>
-                          {u.tran != null && <small className="dim">{tf('in {t}', { t: unitNameOf(u.tran) })}</small>}
-                        </div>
-                      ))}
+                      <div className="deck-icons">
+                        {c.units.map((u, i) => {
+                          const name = deployedName(u.id, u.opts)
+                          const icon = unitIconOf(u.id, u.opts)
+                          const tIcon = u.tran != null ? unitIconOf(u.tran, u.tranOpts) : null
+                          const n = u.tran != null && u.tranCount ? u.tranCount : u.count
+                          const tip = name + ' ×' + n + (u.tran != null ? ' · ' + tf('in {t}', { t: deployedName(u.tran, u.tranOpts) || unitNameOf(u.tran) }) : '')
+                          return (
+                            <div key={i} className="deck-tile" title={tip}>
+                              {icon ? <UnitIcon file={icon} h={26} /> : <span className="deck-tile-n">{name}</span>}
+                              <b className="deck-tile-c">×{n}</b>
+                              {tIcon && (
+                                <span className="deck-tile-t">
+                                  <UnitIcon file={tIcon} h={14} />
+                                </span>
+                              )}
+                            </div>
+                          )
+                        })}
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -141,4 +155,9 @@ export function DecksPanel(): React.JSX.Element | null {
       )}
     </section>
   )
+}
+
+/** A game unit icon (white silhouette), tinted by CSS */
+function UnitIcon({ file, h }: { file: string; h: number }): React.JSX.Element {
+  return <i className="unit-ico" style={{ height: h, width: Math.round(h * Math.min(3, iconRatio(file))), WebkitMaskImage: `url(unit-icons/${file}.png)`, maskImage: `url(unit-icons/${file}.png)` }} />
 }

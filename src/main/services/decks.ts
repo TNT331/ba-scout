@@ -34,7 +34,7 @@ interface DekFile {
   spec1?: number
   spec2?: number
   country?: number
-  set2?: Record<string, { unitId?: number; count?: number; tranId?: number | null; tranCount?: number | null }[]>
+  set2?: Record<string, { unitId?: number; count?: number; tranId?: number | null; tranCount?: number | null; modList?: { optId?: number }[]; modListTr?: { optId?: number }[] }[]>
 }
 export function readDek(buf: Buffer): DekFile | null {
   try {
@@ -136,7 +136,14 @@ export class DeckService {
             cat: c,
             units: (dek!.set2![c] || [])
               .filter((u) => u.unitId != null)
-              .map((u) => ({ id: Number(u.unitId), count: Number(u.count) || 1, tran: u.tranId != null ? Number(u.tranId) : null, tranCount: u.tranCount != null ? Number(u.tranCount) : null }))
+              .map((u) => ({
+                id: Number(u.unitId),
+                count: Number(u.count) || 1,
+                opts: (u.modList || []).map((m) => Number(m.optId)).filter((x) => x > 0),
+                tran: u.tranId != null ? Number(u.tranId) : null,
+                tranCount: u.tranCount != null ? Number(u.tranCount) : null,
+                tranOpts: (u.modListTr || []).map((m) => Number(m.optId)).filter((x) => x > 0)
+              }))
           }))
           .filter((c) => c.units.length)
         const nation: 'US' | 'RU' | null = dek?.country === 2 ? 'US' : dek?.country === 1 ? 'RU' : null

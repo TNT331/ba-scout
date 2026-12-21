@@ -1,2 +1,2 @@
-# BA Scout 3.33.4 nightly: decks read from the deck files. Pre-release on TNT331/ba-scout.
+# BA Scout 3.33.4 nightly: deck unit icons. Pre-release on TNT331/ba-scout.
 nightly

@@ -4223,7 +4223,7 @@ body.winter .content::after {
 }
 .deck-units {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
   gap: 10px 16px;
   padding: 10px 12px 12px 48px;
   background: rgba(255, 255, 255, 0.02);
@@ -4255,4 +4255,55 @@ body.winter .content::after {
   grid-column: 1 / -1;
   margin-top: -2px;
   font-size: 11px;
+}
+
+.deck-icons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.deck-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 62px;
+  height: 48px;
+  padding: 4px 6px 2px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.05);
+}
+.deck-tile:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+.unit-ico {
+  display: block;
+  background: #d8dee4;
+  -webkit-mask-size: contain;
+  mask-size: contain;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  mask-position: center;
+}
+.deck-tile-c {
+  font-size: 11px;
+  color: #c3cad6;
+  font-variant-numeric: tabular-nums;
+}
+.deck-tile-n {
+  font-size: 10px;
+  text-align: center;
+  line-height: 1.1;
+  max-width: 76px;
+}
+.deck-tile-t {
+  position: absolute;
+  top: 2px;
+  right: 3px;
+  opacity: 0.7;
+}
+.deck-tile-t .unit-ico {
+  background: #9aa3b2;
 }

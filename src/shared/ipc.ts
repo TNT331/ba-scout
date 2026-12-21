@@ -843,7 +843,7 @@ export interface DeckEntry {
   /** The deck file could be read (nation, specs, units) */
   fromFile: boolean
   /** The deck's units by category, from the file */
-  cats: { cat: string; units: { id: number; count: number; tran: number | null; tranCount: number | null }[] }[]
+  cats: { cat: string; units: { id: number; count: number; opts: number[]; tran: number | null; tranCount: number | null; tranOpts: number[] }[] }[]
 }
 export interface DeckAccount {
   /** Steam account id (32-bit) */
