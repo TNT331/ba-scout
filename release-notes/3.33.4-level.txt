@@ -1,2 +1,2 @@
-# BA Scout 3.33.4 nightly: deck cards like the game, account check at launch. Pre-release on TNT331/ba-scout.
+# BA Scout 3.33.4 nightly: deck name from inside the file. Pre-release on TNT331/ba-scout.
 nightly

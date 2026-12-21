@@ -172,7 +172,9 @@ export class DeckService {
           .filter((c) => c.units.length)
         const nation: 'US' | 'RU' | null = dek?.country === 2 ? 'US' : dek?.country === 1 ? 'RU' : null
         const specs = [dek?.spec1, dek?.spec2].filter((x): x is number => typeof x === 'number' && x > 0)
-        return { file: f, name, changed, nation, specs, fromFile: !!dek, cats }
+        // The deck's own name is stored inside the file (the game shows that one); the file name can differ
+        const inner = typeof dek?.name === 'string' && dek.name.trim() ? dek.name.trim() : null
+        return { file: f, name: inner ?? name, changed, nation, specs, fromFile: !!dek, cats }
       })
       .sort((a, b) => b.changed - a.changed)
   }

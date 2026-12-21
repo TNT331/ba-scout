@@ -83,7 +83,7 @@ export function DecksPanel(): React.JSX.Element | null {
               <div className="deck-row" onClick={() => d.cats.length && setOpen(open === k ? null : k)} title={d.cats.length ? t('Click to see the units') : t("This deck file couldn't be read")}>
                 <span className="deck-flag">{d.nation && <Flag nation={d.nation} />}</span>
                 <span className="deck-specs">{!!specs.length && <SpecIcons ids={specs} names={specs.map(specName)} />}</span>
-                <b className="deck-name" title={d.name}>
+                <b className="deck-name" title={d.file.slice(0, -4) !== d.name ? tf('File: {f}', { f: d.file }) : d.name}>
                   {!!d.cats.length && <span className="deck-caret">{open === k ? '▾' : '▸'}</span>}
                   {d.name}
                 </b>

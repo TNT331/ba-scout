@@ -861,6 +861,7 @@ const JA: Record<string, string> = {
   Overview: '概要',
   'Kept here until your next match starts.': '次の試合が始まるまでここに表示します。',
   'Played this game': 'この試合で使用',
+  'File: {f}': 'ファイル: {f}',
   'Click to see the units': 'クリックでユニットを表示',
   "This deck file couldn't be read": 'このデッキファイルを読み込めませんでした',
   'in {t}': '{t}で輸送',
