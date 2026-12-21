@@ -4067,3 +4067,97 @@ body.winter .content::after {
 .rg-key.off span {
   text-decoration: line-through;
 }
+
+/* Your decks (own profile): like the game's deck picker */
+.decks-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.decks-head h3 {
+  margin: 0;
+}
+.decks-accs {
+  display: flex;
+  gap: 4px;
+}
+.decks-acc {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 1px solid var(--line, #2a2f3a);
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.decks-acc.on {
+  background: rgba(76, 141, 255, 0.16);
+  border-color: #4c8dff;
+}
+.decks-acc small {
+  color: #8a93a3;
+  font-size: 11px;
+}
+.deck-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 8px;
+}
+.deck-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--line, #2a2f3a);
+  border-left: 3px solid #4a5160;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.025);
+  min-width: 0;
+}
+.deck-card.n-us {
+  border-left-color: #4c8dff;
+}
+.deck-card.n-ru {
+  border-left-color: #ff5a5a;
+}
+.deck-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.deck-name {
+  font-size: 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.deck-specs {
+  min-height: 28px;
+  display: flex;
+  align-items: center;
+}
+.deck-specs .spec-icons img {
+  width: 28px;
+  height: 28px;
+}
+.deck-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.deck-to {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.ok-text {
+  color: #5fd38a;
+}

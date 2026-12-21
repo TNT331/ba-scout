@@ -32,6 +32,7 @@ import { FocusWatch } from './focusWatch'
 import { readReplay, replayOfMatch } from './services/replays'
 import { HotkeyManager } from './hotkeys'
 import { registerIpc } from './ipc'
+import { DeckService } from './services/decks'
 import { initLog, log, logOnce, setLogInstallId, shortInstallId } from './logger'
 import { AutoLaunch, BACKGROUND_ARG } from './autoLaunch'
 import { Updater } from './update/updater'
@@ -97,6 +98,7 @@ export interface Services {
   /** Live scouting (match or lobby) is running or about to start */
   scoutBusy: () => boolean
   updater: Updater
+  decks: DeckService
 }
 
 const gotLock = app.requestSingleInstanceLock()
@@ -280,6 +282,12 @@ function startServices(): Services {
     () => config.get('secondChannel') !== false,
     () => send('app:status', null)
   )
+  // Your decks per Steam account: nation and specs from past games, copying between accounts
+  const decks = new DeckService(db, client, () => String(config.get('logDir') || ''), dataDir, () => send('decks:changed', null), () => scoutBusy())
+  // Held decks go in once their account signs in; past games are read for nation and specs a little after start, then every 30 min
+  setInterval(() => decks.deliver(), 20_000)
+  setTimeout(() => void decks.scan().catch((e) => log('WARN', 'decks', 'deck scan failed', String(e))), 90_000)
+  setInterval(() => void decks.scan().catch(() => undefined), 30 * 60_000)
   const players = new PlayerService(client, db, tracker, () => ({ kdMinMinutes: Number(config.get('kdMinMinutes')) || 20 }), marks, (pid) => global.get(pid))
   const query = new QueryService(
     players,
@@ -1071,7 +1079,8 @@ function startServices(): Services {
     accountsState,
     accountsChanged: () => send('app:status', null),
     scoutBusy,
-    updater
+    updater,
+    decks
   }
 }
 

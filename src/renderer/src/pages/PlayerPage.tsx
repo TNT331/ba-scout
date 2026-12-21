@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react'
 import type { PlayerCard, LinkedAccount } from '@shared/ipc'
 import { useStore } from '../store'
+import { DecksPanel } from '../components/Decks'
 import { Button, Spinner } from '../components/ui'
 import { Flag, InactiveTag, LevelTag, ResultDots, SkillBadge, inactiveText } from '../components/PlayerBits'
 import PlayerDrop, { mapNamer } from '../components/PlayerDrop'
@@ -255,6 +256,8 @@ export default function PlayerPage({ id, label }: { id: string; label?: string }
           </section>
         </>
       )}
+      {/* Your own profile: your decks on this PC, and copying them to your other accounts */}
+      {c?.isMe && <DecksPanel name={c.name} />}
     </div>
   )
 }

@@ -56,6 +56,9 @@ const api = {
   saveAccounts: (arg: IpcMap['accounts:save'][0]) => invoke('accounts:save', arg),
   accountsLater: () => invoke('accounts:later'),
   setActiveAccount: (id: string | null) => invoke('accounts:setActive', { id }),
+  decks: () => invoke('decks:get'),
+  transferDeck: (arg: IpcMap['decks:transfer'][0]) => invoke('decks:transfer', arg),
+  scanDecks: () => invoke('decks:scan'),
 
   getOverlayState: () => invoke('overlay:state'),
   toggleOverlay: (force?: boolean) => invoke('overlay:toggle', force),

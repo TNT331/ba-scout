@@ -826,6 +826,40 @@ export interface IpcMap {
   'accounts:later': [void, AccountsState]
   /** Sidebar switcher: which account the profile button shows (null: follow the game log) */
   'accounts:setActive': [{ id: string | null }, AccountsState]
+  /** Your decks per Steam account on this PC */
+  'decks:get': [void, DecksState]
+  /** Copy a deck to another account (now if it's signed in, else when it signs in) */
+  'decks:transfer': [{ from: string; file: string; to: string }, DecksState]
+  /** Read past game logs again for decks' nation and specs */
+  'decks:scan': [void, void]
+}
+
+export interface DeckEntry {
+  file: string
+  name: string
+  /** Last changed (ms) */
+  changed: number
+  nation: 'US' | 'RU' | null
+  /** Spec ids, from the units used in games with this deck (empty until it's been played) */
+  specs: number[]
+  /** Games read for nation and specs */
+  games: number
+}
+export interface DeckAccount {
+  /** Steam account id (32-bit) */
+  id: string
+  /** Steam name */
+  persona: string | null
+  /** Signed in to Steam now (its decks are in the game's folder) */
+  active: boolean
+  decks: DeckEntry[]
+  /** Decks copied here, waiting for this account to sign in */
+  waiting: string[]
+}
+export interface DecksState {
+  accounts: DeckAccount[]
+  /** Reading past games for nation and specs */
+  scanning: boolean
 }
 
 /** push events: main → UI */
@@ -855,4 +889,6 @@ export interface EventMap {
   'favs:changed': FavPlayer[]
   /** A second account was seen: ask which is the main */
   'accounts:prompt': AccountsState
+  /** Decks changed (scan progress, a transfer delivered) */
+  'decks:changed': null
 }
