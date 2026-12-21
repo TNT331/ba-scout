@@ -1,3 +1,4 @@
+Decks: nation, both specs and every unit are now read straight from each deck file (format from the open-source BA Deck Editor); click a deck to see its units by category. No more game-log or BATRACE lookups for decks
 Decks: one list for all your accounts, each account in its own colour; Transfer opens a pop-up to pick the account, with a reminder to rename the deck in the editor on that account so it shows in the deck picker. Deck names come from the .dek files; nation and specs from that account's game logs, read in the background on every start at the lowest priority (it waits while anything else asks BATRACE)
 Look: deck rows have no team colour edge; only real spec icons show (no text labels)
 Look: decks are a list, one row each (flag, spec icons, name, date, Transfer)

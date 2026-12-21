@@ -1,17 +1,12 @@
 // Your decks on this PC, per Steam account, and copying one to another account.
-// Deck files (.dek) are encrypted by the game, so nation and specs come from your games instead:
-// the game log says which deck you picked for each match (by name), and BATRACE's data for that match
-// shows the nation and the units used, which give the deck's two specs.
+// Nation, specs and units are read from each deck file (read only).
 import { execFile } from 'node:child_process'
+import { createDecipheriv } from 'node:crypto'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync } from 'node:fs'
-import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
 import type { DeckAccount, DeckEntry, DecksState } from '@shared/ipc'
-import { readMatch } from '@shared/units/recent'
-import type { BatraceClient } from './batrace'
 import type { Db } from './db'
-import { sampleMatch, storedRaw } from './sampleStore'
 import { log } from '../logger'
 
 /** Broken Arrow's Steam app id */
@@ -19,18 +14,6 @@ const APP_ID = '1604270'
 const STEAM64_BASE = 76561197960265728n
 const GAME_DIR = ['SteelBalalaikaStudio', 'BrokenArrow', 'Decks']
 
-interface Known {
-  nation: 'US' | 'RU' | null
-  /** Units deployed per spec, over the games read */
-  specs: Record<string, number>
-  games: number
-  at: number
-}
-interface Played {
-  fid: string
-  deck: string
-  persona: string
-}
 interface Queued {
   to: string
   file: string
@@ -39,20 +22,38 @@ interface Queued {
 }
 
 const norm = (s: string): string => s.trim().toLowerCase()
-const key = (persona: string, deck: string): string => norm(persona) + '|' + deck.trim()
+
+/**
+ * The game's deck file: "fhk3s0g3", a 16-byte IV, then AES-256-CBC JSON {name, spec1, spec2, country, set2: {Category: [slots]}}.
+ * Format as published by the open-source BA Deck Editor (github.com/Mike-iLeech/ba-deck-editor, GPL-3.0). Read only: BA Scout never writes deck files.
+ */
+const DEK_MAGIC = 'fhk3s0g3'
+const DEK_KEY = Buffer.from('09234237536700238099172758697347', 'ascii')
+interface DekFile {
+  name?: string
+  spec1?: number
+  spec2?: number
+  country?: number
+  set2?: Record<string, { unitId?: number; count?: number; tranId?: number | null; tranCount?: number | null }[]>
+}
+export function readDek(buf: Buffer): DekFile | null {
+  try {
+    if (buf.subarray(0, 8).toString('latin1') !== DEK_MAGIC || buf.length < 40) return null
+    const d = createDecipheriv('aes-256-cbc', DEK_KEY, buf.subarray(8, 24))
+    return JSON.parse(Buffer.concat([d.update(buf.subarray(24)), d.final()]).toString('utf8')) as DekFile
+  } catch {
+    return null
+  }
+}
+const CAT_ORDER = ['Recon', 'Infantry', 'GroundCombatVehicles', 'Support', 'Logistic', 'Helicopters', 'Aircrafts']
 
 export class DeckService {
   private steam: string | null = null
-  private scanning = false
 
   constructor(
     private db: Db,
-    private client: BatraceClient,
-    private logDir: () => string,
     private dataDir: string,
-    private onChange: () => void,
-    /** Live scouting running: game lookups wait, so scouting keeps its request budget */
-    private busy: () => boolean = () => false
+    private onChange: () => void
   ) {}
 
   /** The game's Decks folder (the logged-in Steam account's decks) */
@@ -99,14 +100,6 @@ export class DeckService {
     return out
   }
 
-  private known(): Record<string, Known> {
-    try {
-      return JSON.parse(this.db.meta('deckInfo') || '{}')
-    } catch {
-      return {}
-    }
-  }
-
   private queue(): Queued[] {
     try {
       return JSON.parse(this.db.meta('deckQueue') || '[]')
@@ -115,7 +108,7 @@ export class DeckService {
     }
   }
 
-  private readDecks(dir: string, persona: string | null, known: Record<string, Known>): DeckEntry[] {
+  private readDecks(dir: string): DeckEntry[] {
     let files: string[] = []
     try {
       files = readdirSync(dir).filter((f) => f.toLowerCase().endsWith('.dek'))
@@ -131,16 +124,24 @@ export class DeckService {
         } catch {
           /* no date */
         }
-        const k = persona ? known[key(persona, name)] : undefined
-        const nation = k?.nation ?? (/^US_DEFAULT_DECK/i.test(name) ? 'US' : /^RU_DEFAULT_DECK/i.test(name) ? 'RU' : null)
-        const specs = k
-          ? Object.entries(k.specs)
-              .sort((a, b) => b[1] - a[1])
-              .slice(0, 2)
-              .map(([id]) => Number(id))
-              .sort((a, b) => a - b)
-          : []
-        return { file: f, name, changed, nation, specs, games: k?.games ?? 0 }
+        // The file itself first (exact); else what your games with this deck showed
+        let dek: DekFile | null = null
+        try {
+          dek = readDek(readFileSync(join(dir, f)))
+        } catch {
+          dek = null
+        }
+        const cats = CAT_ORDER.filter((c) => dek?.set2?.[c]?.length)
+          .map((c) => ({
+            cat: c,
+            units: (dek!.set2![c] || [])
+              .filter((u) => u.unitId != null)
+              .map((u) => ({ id: Number(u.unitId), count: Number(u.count) || 1, tran: u.tranId != null ? Number(u.tranId) : null, tranCount: u.tranCount != null ? Number(u.tranCount) : null }))
+          }))
+          .filter((c) => c.units.length)
+        const nation: 'US' | 'RU' | null = dek?.country === 2 ? 'US' : dek?.country === 1 ? 'RU' : null
+        const specs = [dek?.spec1, dek?.spec2].filter((x): x is number => typeof x === 'number' && x > 0)
+        return { file: f, name, changed, nation, specs, fromFile: !!dek, cats }
       })
       .sort((a, b) => b.changed - a.changed)
   }
@@ -149,7 +150,6 @@ export class DeckService {
   async state(): Promise<DecksState> {
     const steam = await this.steamRoot()
     const active = this.activeId()
-    const known = this.known()
     const queue = this.queue()
     const names = steam ? this.personas(steam) : new Map<string, string>()
     const ids = new Set<string>()
@@ -169,12 +169,12 @@ export class DeckService {
         id,
         persona,
         active: isActive,
-        decks: this.readDecks(dir, persona, known),
+        decks: this.readDecks(dir),
         waiting: queue.filter((q) => q.to === id).map((q) => q.name)
       }
     })
     accounts.sort((a, b) => Number(b.active) - Number(a.active))
-    return { accounts, scanning: this.scanning }
+    return { accounts }
   }
 
   /** Copy a deck to another account: straight into the game's folder if that account is signed in, else held until it is */
@@ -227,138 +227,6 @@ export class DeckService {
     this.onChange()
   }
 
-  /**
-   * Fill in nation and specs from your past games: every game log on disk says which deck you picked
-   * before each match ("Deck set to: …", then the match id). Up to 3 games per deck are read.
-   */
-  async scan(): Promise<void> {
-    if (this.scanning) return
-    this.scanning = true
-    this.onChange()
-    try {
-      const played = await this.readLogs()
-      const known = this.known()
-      // Newest games first; at most 3 per deck, and only decks still short of 3
-      const byDeck = new Map<string, Played[]>()
-      for (const p of played) {
-        const k = key(p.persona, p.deck)
-        const list = byDeck.get(k) || []
-        if (list.length < 3) byDeck.set(k, [...list, p])
-      }
-      const done = new Set<string>(JSON.parse(this.db.meta('deckFidsRead') || '[]'))
-      for (const [k, list] of byDeck) {
-        for (const p of list) {
-          if (done.has(p.fid)) continue
-          // Lowest priority: only when nothing else is asking BATRACE (scouting, profiles, favourites…)
-          while (this.busy() || this.client.queued() > 0) await new Promise((r) => setTimeout(r, 3000))
-          try {
-            await sampleMatch(this.client, this.db, p.fid)
-          } catch {
-            /* gone from BATRACE: skip */
-          }
-          const mi = storedRaw(this.db, [p.fid])[p.fid]
-          done.add(p.fid)
-          if (!mi) continue
-          const me = Object.values(mi.Data || {}).find((x) => norm(String(x.Name || '')) === norm(p.persona))
-          const r = me ? readMatch(String(me.Id), p.fid, mi) : null
-          if (!r) continue
-          const cur = known[k] || { nation: null, specs: {}, games: 0, at: 0 }
-          cur.nation = r.faction === 2 ? 'US' : r.faction === 1 ? 'RU' : cur.nation
-          // Units per spec in this game (readMatch keeps the top 2; count each once per game)
-          // Spec 11 is the editor's, not a real spec
-          for (const s of r.specs) if (s !== 11) cur.specs[s] = (cur.specs[s] || 0) + 1
-          cur.games++
-          cur.at = Math.max(cur.at, r.at || 0)
-          known[k] = cur
-          this.db.setMeta('deckInfo', JSON.stringify(known))
-          this.onChange()
-        }
-      }
-      this.db.setMeta('deckFidsRead', JSON.stringify([...done].slice(-3000)))
-      log('INFO', 'decks', `deck scan: ${played.length} games in the logs, ${Object.keys(known).length} decks known`)
-    } finally {
-      this.scanning = false
-      this.onChange()
-    }
-  }
-
-  /** (deck, match id, persona) for every match in the game logs, newest first. Each log is read once (cached by name and size) */
-  private async readLogs(): Promise<Played[]> {
-    const dir = this.logDir()
-    let files: string[] = []
-    try {
-      files = readdirSync(dir)
-        .filter((f) => /^Gamelog__.*\.log$/i.test(f))
-        .sort()
-        .reverse()
-    } catch {
-      return []
-    }
-    let cache: Record<string, { size: number; found: Played[] }> = {}
-    try {
-      cache = JSON.parse(this.db.meta('deckLogs') || '{}')
-    } catch {
-      cache = {}
-    }
-    const out: Played[] = []
-    let changed = false
-    for (const f of files) {
-      let size = 0
-      try {
-        size = statSync(join(dir, f)).size
-      } catch {
-        continue
-      }
-      if (cache[f]?.size === size) {
-        out.push(...cache[f].found)
-        continue
-      }
-      let text = ''
-      try {
-        text = await readFile(join(dir, f), 'utf8')
-      } catch {
-        continue
-      }
-      const found = parseLog(text).reverse()
-      cache[f] = { size, found }
-      changed = true
-      out.push(...found)
-      await new Promise((r) => setTimeout(r, 0)) // keep the app responsive
-    }
-    if (changed) this.db.setMeta('deckLogs', JSON.stringify(cache))
-    return out
-  }
-}
-
-/** One game log: the deck picked before each match that got a match id */
-function parseLog(text: string): Played[] {
-  let persona: string | null = null
-  let deck: string | null = null
-  let battleDeck: string | null = null
-  const found: Played[] = []
-  for (const line of text.split(/\r?\n/)) {
-    if (!line.startsWith('Log: ')) continue
-    let m = /^Log: GetPersonaName\s+(.+)$/.exec(line)
-    if (m) {
-      persona = m[1].trim()
-      continue
-    }
-    m = /^Log: Deck set to: (.*)$/.exec(line)
-    if (m) {
-      deck = m[1].trim()
-      continue
-    }
-    if (line.startsWith('Log: Start loading battle')) {
-      battleDeck = deck
-      continue
-    }
-    m = /^Log: FID:(\d+)/.exec(line)
-    if (m && battleDeck && battleDeck !== 'null' && persona) {
-      found.push({ fid: m[1], deck: battleDeck, persona })
-      battleDeck = null
-    }
-  }
-  return found
 }
 
 /** "Name.dek", or "Name (1).dek" … if taken */

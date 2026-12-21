@@ -283,12 +283,9 @@ function startServices(): Services {
     () => send('app:status', null)
   )
   // Your decks per Steam account: nation and specs from past games, copying between accounts
-  const decks = new DeckService(db, client, () => String(config.get('logDir') || ''), dataDir, () => send('decks:changed', null), () => scoutBusy())
-  // Held decks go in once their account signs in; past games are read for nation and specs a little after start, then every 30 min
+  const decks = new DeckService(db, dataDir, () => send('decks:changed', null))
+  // Held decks go in once their account signs in
   setInterval(() => decks.deliver(), 20_000)
-  // Every start, in the background: deck names from the .dek files, nation and specs from that account's game logs (lowest priority)
-  setTimeout(() => void decks.scan().catch((e) => log('WARN', 'decks', 'deck scan failed', String(e))), 30_000)
-  setInterval(() => void decks.scan().catch(() => undefined), 30 * 60_000)
   const players = new PlayerService(client, db, tracker, () => ({ kdMinMinutes: Number(config.get('kdMinMinutes')) || 20 }), marks, (pid) => global.get(pid))
   const query = new QueryService(
     players,

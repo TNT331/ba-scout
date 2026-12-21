@@ -830,8 +830,6 @@ export interface IpcMap {
   'decks:get': [void, DecksState]
   /** Copy a deck to another account (now if it's signed in, else when it signs in) */
   'decks:transfer': [{ from: string; file: string; to: string }, DecksState]
-  /** Read past game logs again for decks' nation and specs */
-  'decks:scan': [void, void]
 }
 
 export interface DeckEntry {
@@ -840,10 +838,12 @@ export interface DeckEntry {
   /** Last changed (ms) */
   changed: number
   nation: 'US' | 'RU' | null
-  /** Spec ids, from the units used in games with this deck (empty until it's been played) */
+  /** Spec ids (battlegroups 1 and 2) */
   specs: number[]
-  /** Games read for nation and specs */
-  games: number
+  /** The deck file could be read (nation, specs, units) */
+  fromFile: boolean
+  /** The deck's units by category, from the file */
+  cats: { cat: string; units: { id: number; count: number; tran: number | null; tranCount: number | null }[] }[]
 }
 export interface DeckAccount {
   /** Steam account id (32-bit) */
@@ -858,8 +858,6 @@ export interface DeckAccount {
 }
 export interface DecksState {
   accounts: DeckAccount[]
-  /** Reading past games for nation and specs */
-  scanning: boolean
 }
 
 /** push events: main → UI */
