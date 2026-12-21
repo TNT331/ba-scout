@@ -861,6 +861,7 @@ const JA: Record<string, string> = {
   Overview: '概要',
   'Kept here until your next match starts.': '次の試合が始まるまでここに表示します。',
   'Played this game': 'この試合で使用',
+  'Under the pointer': 'ポインター位置',
   'Army value (on the map)': '戦力価値（マップ上）',
   'Units on the map': 'マップ上のユニット',
   'Points spent': '使用ポイント',
