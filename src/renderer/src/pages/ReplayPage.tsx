@@ -1,10 +1,11 @@
-// Replays the game downloaded: pick one, read its summary, scrub through it with a time slider.
+// Replays the game downloaded: pick one, read its summary, and scrub through it on its graphs.
 // Version 1: plain tables to check the numbers; the observer-style overlay comes later.
 import { useEffect, useMemo, useState } from 'react'
 import type { ReplayFile, ReplayView } from '@shared/replay/model'
 import { KILL_STEP, PHASE_SEC, phaseOf, replayAt, scoreAt, surrenderedTeam } from '@shared/replay/model'
 import { ZONE_STEP } from '@shared/replay/stream'
 import { useStore } from '../store'
+import { ReplayGraphs } from '../components/ReplayGraphs'
 import { Button } from '../components/ui'
 import { Flag } from '../components/PlayerBits'
 import { FightId, ResultRibbon, SpecIcons } from '../components/GameBits'
@@ -77,22 +78,6 @@ function ReplayView({ fid }: { fid: string }): React.JSX.Element {
   }, [fid])
   const at = useMemo(() => (r ? replayAt(r, time) : null), [r, time])
   const sc = useMemo(() => (r ? scoreAt(r, time) : null), [r, time])
-  // Deploy and loss marks along the slider, one per 30 seconds
-  const strip = useMemo(() => {
-    if (!r) return null
-    const n = Math.ceil(r.length / 30)
-    const dep = [new Array(n).fill(0), new Array(n).fill(0)]
-    const lost = [new Array(n).fill(0), new Array(n).fill(0)]
-    const team = new Map<string, 0 | 1>(r.players.map((p) => [p.id, p.team]))
-    for (const u of r.units) {
-      const tm = team.get(u.owner)
-      if (tm == null) continue
-      dep[tm][Math.min(n - 1, Math.floor(u.spawn / 30))]++
-      if (u.death != null) lost[tm][Math.min(n - 1, Math.floor(u.death / 30))]++
-    }
-    return { n, dep, lost, max: Math.max(1, ...dep.flat(), ...lost.flat()) }
-  }, [r])
-
   if (error)
     return (
       <div className="page">
@@ -100,7 +85,7 @@ function ReplayView({ fid }: { fid: string }): React.JSX.Element {
         <p className="warn-text">{error}</p>
       </div>
     )
-  if (!r || !at || !strip || !sc) return <div className="page"><p className="dim">{t('Reading the replay…')}</p></div>
+  if (!r || !at || !sc) return <div className="page"><p className="dim">{t('Reading the replay…')}</p></div>
 
   const ph = phaseOf(r, time)
   const gaveUp = surrenderedTeam(r)
@@ -175,19 +160,10 @@ function ReplayView({ fid }: { fid: string }): React.JSX.Element {
           <b>{clock(time)}</b>
           <span className="dim">{ph == null ? t('Deployment') : t(PHASES[ph])}</span>
           {gaveUp != null && time >= r.length - 1 && <span className="tag over">{tf('{team} surrendered', { team: TEAM[gaveUp] })}</span>}
-          <input type="range" min={0} max={r.length} step={1} value={time} onChange={(e) => setTime(Number(e.target.value))} aria-label={t('Replay time')} />
-          <span className="dim">{clock(r.length)}</span>
+          <span className="dim">/ {clock(r.length)}</span>
         </div>
-        <div className="rp-strip" title={t('Deployed (up) and lost (down) every 30 seconds')}>
-          {Array.from({ length: strip.n }, (_, i) => (
-            <div key={i} className={'rp-col' + (i * 30 <= time ? ' past' : '')}>
-              <i className="a" style={{ height: (strip.dep[0][i] / strip.max) * 22 + 'px' }} />
-              <i className="b" style={{ height: (strip.dep[1][i] / strip.max) * 22 + 'px' }} />
-              <i className="la" style={{ height: (strip.lost[0][i] / strip.max) * 22 + 'px' }} />
-              <i className="lb" style={{ height: (strip.lost[1][i] / strip.max) * 22 + 'px' }} />
-            </div>
-          ))}
-        </div>
+        {/* Graphs over the whole game (drop-downs pick the number and teams / players); click or drag to set the time */}
+        <ReplayGraphs r={r} time={time} onTime={setTime} />
         <div className="rp-scoreboard">
           {[0, 1].map((tm) => {
             const zone = sc.zones ? sc.zones[tm] : null
