@@ -350,6 +350,11 @@ export class BatraceClient {
   }
 
   /** How many lookups can usefully run at once (scouting runs this many players side by side) */
+  /** Requests waiting or running on any channel (background work waits for 0) */
+  queued(): number {
+    return this.active().reduce((n, c) => n + c.pending, 0)
+  }
+
   parallel(): number {
     return this.active().length
   }

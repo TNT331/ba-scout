@@ -249,7 +249,8 @@ export class DeckService {
       for (const [k, list] of byDeck) {
         for (const p of list) {
           if (done.has(p.fid)) continue
-          while (this.busy()) await new Promise((r) => setTimeout(r, 5000))
+          // Lowest priority: only when nothing else is asking BATRACE (scouting, profiles, favourites…)
+          while (this.busy() || this.client.queued() > 0) await new Promise((r) => setTimeout(r, 3000))
           try {
             await sampleMatch(this.client, this.db, p.fid)
           } catch {

@@ -257,7 +257,7 @@ export default function PlayerPage({ id, label }: { id: string; label?: string }
         </>
       )}
       {/* Your own profile: your decks on this PC, and copying them to your other accounts */}
-      {c?.isMe && <DecksPanel name={c.name} />}
+      {c?.isMe && <DecksPanel />}
     </div>
   )
 }
