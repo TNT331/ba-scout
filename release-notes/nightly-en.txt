@@ -1,3 +1,4 @@
+Decks: a transferred deck gets a new name, like "MARA (2)" (inside the file and as the file name), so it should show up in the deck picker without renaming it in the editor. The original deck is never changed
 Fix: decks show the name stored inside the deck file (what the game shows), not the file name; hover shows the file name when they differ
 Decks: every unit is a same-size card like the game's deck screen (count top left, transport top right, icon, and the unit's name underneath so you can tell variants apart); categories are rows
 New: when Broken Arrow starts on an account BA Scout hasn't seen, it looks the account up by its exact name right away and asks if it's yours then (no game needed first). If several players share that name, it still waits for the first game

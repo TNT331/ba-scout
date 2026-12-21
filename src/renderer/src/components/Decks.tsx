@@ -47,8 +47,8 @@ export function DecksPanel(): React.JSX.Element | null {
       setS(await window.BA.transferDeck({ from: acc.id, file: deck.file, to: to.id }))
       setNote(
         to.active
-          ? tf('"{deck}" copied to {acc}. Open it in the deck editor on {acc} and rename it, so it shows up when you pick a deck.', { deck: deck.name, acc: label(to) })
-          : tf('"{deck}" will be added to {acc} the next time you sign in to it. Then open it in the deck editor and rename it, so it shows up when you pick a deck.', { deck: deck.name, acc: label(to) })
+          ? tf('"{deck}" copied to {acc} with a new name, so it shows up in the deck picker. If it doesn\'t, rename it once in the deck editor.', { deck: deck.name, acc: label(to) })
+          : tf('"{deck}" will be added to {acc} (with a new name) the next time you sign in to it.', { deck: deck.name, acc: label(to) })
       )
     } catch (e) {
       setErr(String((e as Error)?.message || e))
@@ -147,7 +147,7 @@ export function DecksPanel(): React.JSX.Element | null {
                   </button>
                 ))}
             </div>
-            <p className="deck-modal-note">{t('After the transfer, open the deck in the deck editor on that account and rename it. It only shows up in the deck picker after that.')}</p>
+            <p className="deck-modal-note">{t('BA Scout gives the copy a new name, like "MARA (2)", so the game lists it without renaming it in the editor. If it still doesn\'t show up, rename it once in the deck editor.')}</p>
             <div className="deck-modal-foot">
               <Button kind="quiet" onClick={() => setMoving(null)}>{t('Cancel')}</Button>
             </div>

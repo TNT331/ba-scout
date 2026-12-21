@@ -1,8 +1,8 @@
 // Your decks on this PC, per Steam account, and copying one to another account.
 // Nation, specs and units are read from each deck file (read only).
 import { execFile } from 'node:child_process'
-import { createDecipheriv } from 'node:crypto'
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync } from 'node:fs'
+import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto'
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
 import type { DeckAccount, DeckEntry, DecksState } from '@shared/ipc'
@@ -25,7 +25,7 @@ const norm = (s: string): string => s.trim().toLowerCase()
 
 /**
  * The game's deck file: "fhk3s0g3", a 16-byte IV, then AES-256-CBC JSON {name, spec1, spec2, country, set2: {Category: [slots]}}.
- * Format as published by the open-source BA Deck Editor (github.com/Mike-iLeech/ba-deck-editor, GPL-3.0). Read only: BA Scout never writes deck files.
+ * Format as published by the open-source BA Deck Editor (github.com/Mike-iLeech/ba-deck-editor, GPL-3.0). BA Scout only writes a copy it transfers (with a new deck name); originals are never changed.
  */
 const DEK_MAGIC = 'fhk3s0g3'
 const DEK_KEY = Buffer.from('09234237536700238099172758697347', 'ascii')
@@ -44,6 +44,12 @@ export function readDek(buf: Buffer): DekFile | null {
   } catch {
     return null
   }
+}
+/** Same format back: magic, a fresh IV, AES-256-CBC of the JSON as the game writes it (2-space indent, CRLF) */
+function writeDek(obj: unknown): Buffer {
+  const iv = randomBytes(16)
+  const c = createCipheriv('aes-256-cbc', DEK_KEY, iv)
+  return Buffer.concat([Buffer.from(DEK_MAGIC, 'latin1'), iv, c.update(Buffer.from(JSON.stringify(obj, null, 2).replace(/\n/g, '\r\n'), 'utf8')), c.final()])
 }
 const CAT_ORDER = ['Recon', 'Infantry', 'GroundCombatVehicles', 'Support', 'Logistic', 'Helicopters', 'Aircrafts']
 
@@ -219,9 +225,8 @@ export class DeckService {
     if (!existsSync(src)) throw new Error('That deck file is gone')
     const name = basename(file).slice(0, -4)
     if (to === active) {
-      const dest = freeName(this.localDir(), name)
-      copyFileSync(src, dest)
-      log('INFO', 'decks', `copied "${name}" to the signed-in account as ${basename(dest)}`)
+      const put = placeDeck(readFileSync(src), this.localDir(), name)
+      log('INFO', 'decks', `copied "${name}" to the signed-in account as "${put.name}" (${basename(put.dest)})`)
     } else {
       // Held in BA Scout's folder until that account signs in (Steam swaps the Decks folder on sign-in)
       const hold = join(this.dataDir, 'deck-transfers')
@@ -245,10 +250,9 @@ export class DeckService {
       if (x.to !== active) return true
       try {
         if (existsSync(x.file)) {
-          const dest = freeName(this.localDir(), x.name)
-          copyFileSync(x.file, dest)
+          const put = placeDeck(readFileSync(x.file), this.localDir(), x.name)
           unlinkSync(x.file)
-          log('INFO', 'decks', `delivered "${x.name}" to account ${active} as ${basename(dest)}`)
+          log('INFO', 'decks', `delivered "${x.name}" to account ${active} as "${put.name}" (${basename(put.dest)})`)
         }
         return false
       } catch (e) {
@@ -260,6 +264,42 @@ export class DeckService {
     this.onChange()
   }
 
+}
+
+/**
+ * Put a transferred deck into the game's Decks folder under a new name ("Name (2)", "Name (3)"… not used there yet),
+ * set both inside the file and as the file name, so the game lists it without renaming it in the editor.
+ * A file that can't be read is copied as it is.
+ */
+export function placeDeck(srcBuf: Buffer, dir: string, name: string): { dest: string; name: string } {
+  mkdirSync(dir, { recursive: true })
+  const dek = readDek(srcBuf)
+  if (!dek) {
+    const dest = freeName(dir, name)
+    writeFileSync(dest, srcBuf)
+    return { dest, name }
+  }
+  const base = (typeof dek.name === 'string' && dek.name.trim()) || name
+  const taken = new Set<string>()
+  try {
+    for (const f of readdirSync(dir)) {
+      if (!f.toLowerCase().endsWith('.dek')) continue
+      taken.add(f.slice(0, -4).toLowerCase())
+      try {
+        const n = readDek(readFileSync(join(dir, f)))?.name
+        if (typeof n === 'string') taken.add(n.trim().toLowerCase())
+      } catch {
+        /* unreadable: its file name still counts */
+      }
+    }
+  } catch {
+    /* empty folder */
+  }
+  let newName = base
+  for (let i = 2; taken.has(newName.toLowerCase()); i++) newName = `${base} (${i})`
+  const dest = join(dir, newName.replace(/[<>:"/\\|?*]/g, '_') + '.dek')
+  writeFileSync(dest, writeDek({ ...dek, name: newName }))
+  return { dest, name: newName }
 }
 
 /** "Name.dek", or "Name (1).dek" … if taken */
