@@ -49,16 +49,40 @@ const CAT_ORDER = ['Recon', 'Infantry', 'GroundCombatVehicles', 'Support', 'Logi
 
 export class DeckService {
   private steam: string | null = null
+  private base: string | null = null
 
   constructor(
     private db: Db,
+    /** The game's GameLogs folder: its log names the real LocalLow folder (whatever the Windows user name is) */
+    private logDir: () => string,
     private dataDir: string,
     private onChange: () => void
   ) {}
 
-  /** The game's Decks folder (the logged-in Steam account's decks) */
+  /** The game's Decks folder (the logged-in Steam account's decks): as the game log names it, else the usual place */
   localDir(): string {
-    return join(homedir(), 'AppData', 'LocalLow', ...GAME_DIR)
+    if (!this.base) {
+      try {
+        const dir = this.logDir()
+        const last = readdirSync(dir)
+          .filter((f) => /^Gamelog__.*\.log$/i.test(f))
+          .sort()
+          .reverse()
+        for (const f of last.slice(0, 5)) {
+          // "Log: C:/Users/<you>/AppData/LocalLow/SteelBalalaikaStudio/BrokenArrow\storage\….dat"
+          const head = readFileSync(join(dir, f), 'utf8').slice(0, 60_000)
+          const m = /Log: ([A-Za-z]:[\\/][^\r\n]*?SteelBalalaikaStudio[\\/]BrokenArrow)[\\/]storage/.exec(head)
+          if (m && existsSync(m[1])) {
+            this.base = m[1].replace(/\//g, '\\')
+            break
+          }
+        }
+      } catch {
+        /* usual place */
+      }
+      if (!this.base) this.base = join(homedir(), 'AppData', 'LocalLow', 'SteelBalalaikaStudio', 'BrokenArrow')
+    }
+    return join(this.base, 'Decks')
   }
 
   /** Steam account (32-bit id) the local Decks folder belongs to right now */

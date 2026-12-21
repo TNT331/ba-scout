@@ -283,7 +283,7 @@ function startServices(): Services {
     () => send('app:status', null)
   )
   // Your decks per Steam account: nation and specs from past games, copying between accounts
-  const decks = new DeckService(db, dataDir, () => send('decks:changed', null))
+  const decks = new DeckService(db, () => String(config.get('logDir') || ''), dataDir, () => send('decks:changed', null))
   // Held decks go in once their account signs in
   setInterval(() => decks.deliver(), 20_000)
   const players = new PlayerService(client, db, tracker, () => ({ kdMinMinutes: Number(config.get('kdMinMinutes')) || 20 }), marks, (pid) => global.get(pid))
@@ -598,6 +598,9 @@ function startServices(): Services {
   const parser = new LogParser((type, data) => {
     send('session:state', session())
     if (type === 'localName' || type === 'roster') noteAccount()
+    // Broken Arrow just started on a Steam account BA Scout hasn't seen: find it now, so the "is this yours?" question
+    // comes at launch (not after a game) and its decks can be moved right away
+    if (type === 'localName' && !watcher.isHistorical()) void identifyAccount(String(data))
     if (type === 'localName') send('app:status', null)
     if (!watcher.isHistorical()) {
       if (type === 'matchStart') log('INFO', 'log', 'match loading', { map: (data as LogMatch)?.map, scenario: (data as LogMatch)?.scenario })
@@ -901,6 +904,33 @@ function startServices(): Services {
     if (accounts.see(id, name)) send('accounts:prompt', accountsState())
     send('app:status', null)
   }
+  /** A new account's BATRACE id from its exact name (only when exactly one player has that name; else its first game tells) */
+  const identifying = new Set<string>()
+  async function identifyAccount(name: string): Promise<void> {
+    if (!name || localPid(name) || identifying.has(name)) return
+    identifying.add(name)
+    try {
+      const res = await client.searchPlayers(name, 20)
+      const exact = (res?.players || []).filter((p) => String(p.name) === name)
+      if (exact.length !== 1) {
+        log('INFO', 'accounts', `game started on "${name}": ${exact.length} players have that exact name, waiting for its first game to know which`)
+        return
+      }
+      const id = String(exact[0].id)
+      log('INFO', 'accounts', `game started on a new account: "${name}" (${id})`)
+      if (accounts.see(id, name)) send('accounts:prompt', accountsState())
+      send('app:status', null)
+    } catch (e) {
+      log('WARN', 'accounts', `couldn't look up "${name}"`, String((e as Error)?.message || e))
+    } finally {
+      identifying.delete(name)
+    }
+  }
+  // BA Scout started while the game was already open on a new account: same check once the log has been read
+  setTimeout(() => {
+    const n = parser.snapshot().localName
+    if (n) void identifyAccount(n)
+  }, 20_000)
   function accountsState(): AccountsState {
     return accounts.state(currentId(), verified)
   }

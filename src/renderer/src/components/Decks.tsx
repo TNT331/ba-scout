@@ -110,13 +110,14 @@ export function DecksPanel(): React.JSX.Element | null {
                           const tip = name + ' ×' + n + (u.tran != null ? ' · ' + tf('in {t}', { t: deployedName(u.tran, u.tranOpts) || unitNameOf(u.tran) }) : '')
                           return (
                             <div key={i} className="deck-tile" title={tip}>
-                              {icon ? <UnitIcon file={icon} h={26} /> : <span className="deck-tile-n">{name}</span>}
                               <b className="deck-tile-c">×{n}</b>
                               {tIcon && (
                                 <span className="deck-tile-t">
-                                  <UnitIcon file={tIcon} h={14} />
+                                  <UnitIcon file={tIcon} h={12} />
                                 </span>
                               )}
+                              <span className="deck-tile-i">{icon && <UnitIcon file={icon} h={28} />}</span>
+                              <span className="deck-tile-n">{name}</span>
                             </div>
                           )
                         })}

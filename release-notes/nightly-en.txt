@@ -1,3 +1,6 @@
+Decks: every unit is a same-size card like the game's deck screen (count top left, transport top right, icon, and the unit's name underneath so you can tell variants apart); categories are rows
+New: when Broken Arrow starts on an account BA Scout hasn't seen, it looks the account up by its exact name right away and asks if it's yours then (no game needed first). If several players share that name, it still waits for the first game
+Decks: the game's own folder is taken from the game log (works whatever your Windows user name is); account names come from Steam's sign-in list
 Look: a deck's units show as the game's unit icons with the count (transport icon in the corner); hover a unit for its name and transport
 Decks: nation, both specs and every unit are now read straight from each deck file (format from the open-source BA Deck Editor); click a deck to see its units by category. No more game-log or BATRACE lookups for decks
 Decks: one list for all your accounts, each account in its own colour; Transfer opens a pop-up to pick the account, with a reminder to rename the deck in the editor on that account so it shows in the deck picker. Deck names come from the .dek files; nation and specs from that account's game logs, read in the background on every start at the lowest priority (it waits while anything else asks BATRACE)
