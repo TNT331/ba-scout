@@ -173,6 +173,15 @@ export interface UnitAt {
   inForest: boolean
 }
 
+/** Something that makes a sound on the replay map */
+export interface SoundEvent {
+  kind: 'small' | 'gun' | 'arty' | 'launch' | 'boom' | 'hit' | 'kill' | 'smoke'
+  x: number
+  z: number
+  /** 0..1: how big (bigger = longer, deeper) */
+  size: number
+}
+
 export class FrameBuilder {
   private unit = new Map<number, { owner: string; team: 0 | 1; color: [number, number, number]; air: boolean; death: number | null; refunded: boolean; icon: string | null; model: ModelKind; length: number }>()
   /** Last direction each unit faced (kept while it stands still) */
@@ -592,6 +601,63 @@ export class FrameBuilder {
     this.turretAt.set(net, [at, t])
     return at
   }
+  /** Sounds between two times (shots, launches, impacts, hits, kills, smoke), lists sorted by time, built once */
+  private sounds: { t: number; e: SoundEvent }[] | null = null
+  events(t0: number, t1: number): SoundEvent[] {
+    if (!this.sounds) {
+      const l: { t: number; e: SoundEvent }[] = []
+      const p = [0, 0, 0]
+      for (const s of this.shots) {
+        if (isSmoke(s.ammo) || s.kind === 'bomb') continue
+        const tr = this.scene.tracks.get(s.shooter)
+        if (!tr || !trackAt(tr, s.t, p)) continue
+        const kind = s.kind === 'bullet' ? 'small' : s.kind === 'indirect' ? 'arty' : 'gun'
+        l.push({ t: s.t, e: { kind, x: p[0], z: p[2], size: Math.min(1, s.aoe / 15) } })
+      }
+      for (const m of this.scene.missiles) {
+        if (!m.track.t.length) continue
+        l.push({ t: m.track.t[0], e: { kind: 'launch', x: m.track.x[0], z: m.track.z[0], size: 0.5 } })
+        const e = m.track.end ?? m.track.t[m.track.t.length - 1], n = m.track.t.length - 1
+        l.push({ t: e, e: { kind: 'boom', x: m.track.x[n], z: m.track.z[n], size: 0.4 } })
+      }
+      for (const m of this.scorchMarks()) l.push({ t: m.t, e: { kind: 'boom', x: m.x, z: m.z, size: Math.min(1, m.r / 12) } })
+      for (const h of this.hits) {
+        const tr = this.scene.tracks.get(h.net)
+        if (tr && trackAt(tr, h.t, p)) l.push({ t: h.t, e: { kind: 'hit', x: p[0], z: p[2], size: h.k } })
+      }
+      for (const [net, u] of this.unit) {
+        if (u.death == null || u.model.startsWith('inf')) continue
+        const tr = this.scene.tracks.get(net)
+        if (tr && trackAt(tr, Math.min(u.death, (tr.end ?? u.death) - 0.01), p)) l.push({ t: u.death, e: { kind: 'kill', x: p[0], z: p[2], size: 1 } })
+      }
+      for (const [t, net] of this.scene.unitSmoke ?? []) {
+        const tr = this.scene.tracks.get(net)
+        if (tr && trackAt(tr, t, p)) l.push({ t, e: { kind: 'smoke', x: p[0], z: p[2], size: 0.5 } })
+      }
+      l.sort((a, b) => a.t - b.t)
+      this.sounds = l
+    }
+    const l = this.sounds
+    let lo = 0, hi = l.length
+    while (lo < hi) { const m = (lo + hi) >> 1; if (l[m].t <= t0) lo = m + 1; else hi = m }
+    const out: SoundEvent[] = []
+    for (let k = lo; k < l.length && l[k].t <= t1; k++) out.push(l[k].e)
+    return out
+  }
+
+  /** Aircraft on the map now, for the rotor / jet sound: where, and whether it's a helicopter */
+  aircraftAt(t: number): { x: number; z: number; heli: boolean }[] {
+    const out: { x: number; z: number; heli: boolean }[] = []
+    const p = [0, 0, 0]
+    for (const [net, u] of this.unit) {
+      if (!u.air || (u.death != null && t > u.death)) continue
+      const tr = this.scene.tracks.get(net)
+      if (!tr || t < tr.t[0] || t > (tr.end ?? tr.t[tr.t.length - 1]) || !trackAt(tr, t, p)) continue
+      out.push({ x: p[0], z: p[2], heli: isRotor(u.model) })
+    }
+    return out
+  }
+
   /** Where every shell and bomb landed (same flight as drawn), by landing time; worked out once */
   private scorch: { t: number; x: number; y: number; z: number; r: number; seed: number }[] | null = null
   private scorchMarks(): { t: number; x: number; y: number; z: number; r: number; seed: number }[] {

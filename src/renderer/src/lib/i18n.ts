@@ -874,6 +874,8 @@ const JA: Record<string, string> = {
   'Hide the stats': '統計を隠す',
   'Show the stats': '統計を表示',
   'Back 10 s': '10秒戻る',
+  'Mute': 'ミュート',
+  'Sound on': '音を出す',
   'Forward 10 s': '10秒進む',
   'in a tree line': '森の中',
   'Supplies': '補給物資',

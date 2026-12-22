@@ -4,6 +4,7 @@
 import { startTransition, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReplayView } from '@shared/replay/model'
 import { replayStart } from '@shared/replay/model'
+import { ReplaySound } from '../replaymap/sound'
 import type { ReplayScene } from '@shared/replay/scene'
 import { loadMap, mapSlug, type MapData } from '../replaymap/mapData'
 import { MapRenderer, type Camera } from '../replaymap/renderer'
@@ -60,6 +61,24 @@ export function ReplayMap({ fid, r, time, onTime, view, onView, panel, onPanel, 
   const keys = useRef(new Set<string>())
   const camVel = useRef<[number, number]>([0, 0])
   const hover = useRef(false)
+  // Battle sounds (quiet; the mute button's choice is remembered)
+  const sound = useRef<ReplaySound | null>(null)
+  const [muted, setMuted] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('ba.replayMuted') === '1'
+    } catch {
+      return false
+    }
+  })
+  useEffect(() => {
+    try {
+      localStorage.setItem('ba.replayMuted', muted ? '1' : '0')
+    } catch {
+      /* not remembered */
+    }
+    sound.current?.setMuted(muted)
+  }, [muted])
+  useEffect(() => () => sound.current?.dispose(), [])
   // Where a wheel zoom is heading: target distance, and the screen point that stays put
   const zoomTo = useRef<{ dist: number; mx: number; my: number } | null>(null)
   const [map, setMap] = useState<MapData | null>(null)
@@ -284,8 +303,30 @@ export function ReplayMap({ fid, r, time, onTime, view, onView, panel, onPanel, 
     const step = (now: number): void => {
       const dt = (now - last) / 1000
       last = now
-      const next = Math.min(r.length, timeRef.current + dt * speed)
+      const prev = timeRef.current
+      const next = Math.min(r.length, prev + dt * speed)
       timeRef.current = next
+      // Sounds of what happened in this step, if it's on screen (nearer the middle and more zoomed in = louder)
+      const rd = rend.current, el = canvas.current, c = cam.current
+      if (!muted && frames && map && rd && el && c && dt < 1) {
+        if (!sound.current) sound.current = new ReplaySound()
+        const w = el.clientWidth, h = el.clientHeight
+        const zoom = Math.max(0.15, Math.min(1, 2000 / c.dist))
+        const loud = (x: number, z: number): number => {
+          const sp = rd.toScreen(x, map.heightAt(x, z), z)
+          if (!sp || sp[0] < -40 || sp[1] < -40 || sp[0] > w + 40 || sp[1] > h + 40) return 0
+          const d = Math.hypot(sp[0] - w / 2, sp[1] - h / 2) / Math.max(w, h)
+          return zoom * Math.max(0, 1 - d * 1.3)
+        }
+        sound.current.play(frames.events(prev, next), (e) => loud(e.x, e.z), speed)
+        let heli = 0, jet = 0
+        for (const a of frames.aircraftAt(next)) {
+          const v = loud(a.x, a.z)
+          if (a.heli) heli = Math.max(heli, v)
+          else jet = Math.max(jet, v)
+        }
+        sound.current.ambient(heli, jet)
+      }
       dirty.current = true
       if (now - told > 450 || next >= r.length) { told = now; sentRef.current = next; startTransition(() => onTime(next)) }
       if (next >= r.length) setPlaying(false)
@@ -294,10 +335,11 @@ export function ReplayMap({ fid, r, time, onTime, view, onView, panel, onPanel, 
     raf = requestAnimationFrame(step)
     return () => {
       cancelAnimationFrame(raf)
+      sound.current?.ambient(0, 0)
       // Paused: the page gets the exact time it stopped at
       if (sentRef.current !== timeRef.current) { sentRef.current = timeRef.current; onTime(timeRef.current) }
     }
-  }, [playing, speed, r.length, onTime])
+  }, [playing, speed, r.length, onTime, muted, frames, map])
 
   // WASD / arrows move the camera while the pointer is over the map (or in full screen); Shift moves faster
   useEffect(() => {
@@ -442,6 +484,12 @@ export function ReplayMap({ fid, r, time, onTime, view, onView, panel, onPanel, 
         <button className={'rmap-btn' + (mode === '2d' ? ' on' : '')} onClick={() => setMode(mode === '2d' ? '3d' : '2d')} title={t('Top-down or 3D')}>{mode === '2d' ? '2D' : '3D'}</button>
         <button className={'rmap-btn' + (trees ? ' on' : '')} onClick={() => setTrees(!trees)} title={t('Trees')}>🌲</button>
         <button className={'rmap-btn' + (fx ? ' on' : '')} onClick={() => setFx(!fx)} title={t('Shots and impacts')}>✸</button>
+        <button className={'rmap-btn' + (muted ? '' : ' on')} onClick={() => setMuted(!muted)} title={muted ? t('Sound on') : t('Mute')}>
+          <svg viewBox="0 0 16 16" aria-hidden>
+            <path d="M2 6h3l4-3v10l-4-3H2z" fill="currentColor" />
+            {muted ? <path d="M11 6l4 4M15 6l-4 4" stroke="currentColor" strokeWidth="1.4" /> : <path d="M11 5.5q2 2.5 0 5M12.8 4q3.2 4 0 8" fill="none" stroke="currentColor" strokeWidth="1.3" />}
+          </svg>
+        </button>
         <span className="rmap-views" role="group">
           <button className={'rmap-btn' + (view === 'small' ? ' on' : '')} onClick={() => onView('small')} title={t('Small window') + (full ? ' (Esc)' : '')}>
             <svg viewBox="0 0 16 16" aria-hidden><rect x="1.5" y="2.5" width="13" height="11" rx="1.5" fill="none" stroke="currentColor" /><rect x="8.5" y="8.5" width="5" height="4" fill="currentColor" /></svg>
