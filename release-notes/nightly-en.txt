@@ -1,3 +1,14 @@
+Improved: replay map is sharper (map drawn at twice the detail) and runs smoother: trails and missiles follow smooth curves, fewer hitches while playing
+New: move the replay map camera with W A S D or the arrow keys (Shift for faster), with a little weight; turn and tilt with the middle mouse button
+New: spawn points show as the game's map pins (hangar, helicopter, jet) in each side's colour
+New: capture zones show their letter, raised and floating above the zone, in the owner's colour
+New: kill feed shows unit icons and each unit's points, like the replay overlay's
+New: occupied buildings get an outline in the shape of the building, in the colours of the players inside
+New: vehicle smoke screens (35 m, 30 s)
+New: burnt-out vehicles and shell scorch marks stay for the rest of the game
+Improved: the round that killed a unit lands at the moment and place of the kill; units hit by missiles die when the missile arrives
+Improved: shells, rockets and bombs look like shells, rockets and bombs; missiles stay white
+Improved: vehicles turn along their path instead of sliding; shorter trails; units a little more visible
 Fixed: planes on the replay map flew sideways and jumped about; they now point along their flight path and bank into turns
 Improved: replays open at the start, and the time line starts when deployment ends
 Improved: replay map units back to their earlier size; models more see-through
