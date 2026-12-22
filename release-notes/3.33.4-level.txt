@@ -1,2 +1,2 @@
-# BA Scout 3.33.4 nightly: My decks page with remove, 2D unit symbols, 2D small map / 3D big map, play controls on the scoreboard, aircraft height. Pre-release on TNT331/ba-scout.
+# BA Scout 3.33.4 nightly: quiet battle sounds on the replay map, with a remembered mute button. Pre-release on TNT331/ba-scout.
 nightly
