@@ -1,7 +1,7 @@
 // The replay map: the battle from above, in a small window on the Replays page or full screen next to the scoreboard.
 // Our own WebGL map (terrain, buildings, trees, zones, units, shots), drawn from the game's map files and the replay recording.
 // Idea credit: BA-Briefing by JohnJinHM (a browser replay viewer for Broken Arrow).
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { startTransition, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReplayView } from '@shared/replay/model'
 import { replayStart } from '@shared/replay/model'
 import type { ReplayScene } from '@shared/replay/scene'
@@ -11,6 +11,18 @@ import { FrameBuilder, type PileAt, type UnitAt } from '../replaymap/frame'
 import { buildAtlas } from '../replaymap/icons'
 import { t } from '../lib/i18n'
 import { iconRatio, unitIconOf } from '@shared/replay/unitIcons'
+
+const PIN_COL = ['#2f8fff', '#ff3b3b']
+/** Glyphs on the spawn pins, in a 24 x 24 box: a hangar (ground units), a helicopter seen from the front, a jet from above */
+const PIN_GLYPH: Record<'ground' | 'heli' | 'air', string> = {
+  ground: '<path d="M4 18V12.5A8 8 0 0 1 20 12.5V18Z"/><path d="M9 18v-5h6v5" fill="#0b1520"/><path d="M6.2 10.5h11.6M5 13.5h3M16 13.5h3" stroke="#0b1520" stroke-width="1.1" fill="none"/>',
+  heli: '<path d="M3 6.5h18" stroke-width="1.6" stroke="currentColor"/><path d="M11.2 6.5h1.6v2.2h-1.6z"/><path d="M7.5 13a4.5 3.8 0 0 1 9 0v1.6h-9z"/><path d="M5 12h3M16 12h3" stroke="currentColor" stroke-width="1.4"/><path d="M8.5 15.6v2.2M15.5 15.6v2.2M6.5 18.2h11" stroke="currentColor" stroke-width="1.3" fill="none"/>',
+  air: '<path d="M12 3.5l1.4 4.2v3.4l6.6 4.2v1.8l-6.6-2.2v3.6l2.2 1.8v1.3L12 20.4l-3.6 1.2v-1.3l2.2-1.8v-3.6L4 17.1v-1.8l6.6-4.2V7.7z"/>'
+}
+function spawnPin(team: 0 | 1, kind: 'ground' | 'heli' | 'air'): string {
+  const c = PIN_COL[team]
+  return `<i style="color:${c};filter:drop-shadow(0 0 4px ${c}99)"><svg viewBox="0 0 34 46" width="26" height="35"><path d="M17 45 L8.5 28.5 A15 15 0 1 1 25.5 28.5 Z" fill="${c}"/><circle cx="17" cy="16" r="12" fill="#0b1520"/><g transform="translate(5 4)" fill="${c}">${PIN_GLYPH[kind]}</g></svg></i>`
+}
 
 interface KillSide { player: string; unit: string; color: string; icon: string | null; cost: number }
 
@@ -39,6 +51,11 @@ const clock = (s: number): string => `${Math.floor(s / 60)}:${String(Math.floor(
 export function ReplayMap({ fid, r, time, onTime, full, onFull }: { fid: string; r: ReplayView; time: number; onTime: (t: number) => void; full: boolean; onFull: (on: boolean) => void }): React.JSX.Element | null {
   const canvas = useRef<HTMLCanvasElement>(null)
   const labels = useRef<HTMLDivElement>(null)
+  const pins = useRef<HTMLDivElement>(null)
+  // Keys held for moving the camera, and the camera's current speed (m/s, x and z)
+  const keys = useRef(new Set<string>())
+  const camVel = useRef<[number, number]>([0, 0])
+  const hover = useRef(false)
   const [map, setMap] = useState<MapData | null>(null)
   const [scene, setScene] = useState<ReplayScene | null>(null)
   const [err, setErr] = useState<string | null>(null)
@@ -165,9 +182,27 @@ export function ReplayMap({ fid, r, time, onTime, full, onFull }: { fid: string;
 
   // Draw loop: only when something changed
   useEffect(() => {
-    let raf = 0
-    const tick = (): void => {
+    let raf = 0, lastTick = performance.now()
+    const tick = (now: number): void => {
       raf = requestAnimationFrame(tick)
+      // WASD / arrow keys move the camera, with a little weight: it eases into and out of the movement
+      const dtk = Math.min(0.1, Math.max(0, (now - lastTick) / 1000))
+      lastTick = now
+      const c = cam.current, k = keys.current, v = camVel.current
+      const fwd = (k.has('w') || k.has('arrowup') ? 1 : 0) - (k.has('s') || k.has('arrowdown') ? 1 : 0)
+      const side = (k.has('d') || k.has('arrowright') ? 1 : 0) - (k.has('a') || k.has('arrowleft') ? 1 : 0)
+      if (c && (fwd || side || Math.hypot(v[0], v[1]) > 0.5)) {
+        const sp = (c.dist * 0.9 * (k.has('shift') ? 2.2 : 1)) / (Math.hypot(fwd, side) || 1)
+        const sn = Math.sin(c.yaw), co = Math.cos(c.yaw)
+        const tx = (-sn * fwd + co * side) * sp, tz = (-co * fwd - sn * side) * sp
+        const a = 1 - Math.exp(-dtk * 9)
+        v[0] += (tx - v[0]) * a
+        v[1] += (tz - v[1]) * a
+        c.tx += v[0] * dtk
+        c.tz += v[1] * dtk
+        if (!fwd && !side && Math.hypot(v[0], v[1]) <= 0.5) v[0] = v[1] = 0
+        dirty.current = true
+      }
       const rd = rend.current
       if (!rd || !frames || !map || !dirty.current) return
       dirty.current = false
@@ -181,6 +216,19 @@ export function ReplayMap({ fid, r, time, onTime, full, onFull }: { fid: string;
       rd.draw(cam.current, zoneNow, f.marks, f.lines, f.models, f.trails, 36, f.decals, (performance.now() / 1000) * Math.PI * 2 * 1.3)
       shown.current = f.units
       shownPiles.current = f.piles
+      // Spawn points: the game's map pins (hangar = ground, helicopter, jet) in the side's colour, tip on the spot
+      const pinBox = pins.current
+      if (pinBox) {
+        const sps = map.meta.spawns ?? []
+        if (pinBox.children.length !== sps.length) pinBox.innerHTML = sps.map((sp) => spawnPin(sp.team, sp.kind)).join('')
+        sps.forEach((sp, i) => {
+          const el = pinBox.children[i] as HTMLElement
+          const p = rd.toScreen(sp.x, map.heightAt(sp.x, sp.z), sp.z)
+          if (!p) { el.style.display = 'none'; return }
+          el.style.display = ''
+          el.style.transform = `translate(${Math.round(p[0])}px, ${Math.round(p[1])}px) translate(-50%, -100%)`
+        })
+      }
       // Zone names
       const box = labels.current
       if (box) {
@@ -188,13 +236,15 @@ export function ReplayMap({ fid, r, time, onTime, full, onFull }: { fid: string;
         while (box.children.length < zs.length) box.appendChild(document.createElement('span'))
         zs.forEach((z, i) => {
           const el = box.children[i] as HTMLSpanElement
-          const p = rd.toScreen(z.x, map.heightAt(z.x, z.z) + 5, z.z)
+          const p = rd.toScreen(z.x, map.heightAt(z.x, z.z) + 40, z.z)
           if (!p) { el.style.display = 'none'; return }
           el.style.display = ''
-          el.textContent = z.name
+          // Just the zone's letter, big and raised, floating above the zone in its owner's colour
+          const letter = z.name.trim().charAt(0).toUpperCase()
+          if (el.textContent !== letter) { el.textContent = letter; el.title = z.name; el.style.animationDelay = `${-(i * 0.37) % 3}s` }
           const zc = zoneNow[i]
           el.style.color = zc ? `rgb(${Math.round(zc.r * 255)},${Math.round(zc.g * 255)},${Math.round(zc.b * 255)})` : ''
-          el.style.transform = `translate(${Math.round(p[0])}px, ${Math.round(p[1])}px) translate(-50%, -50%)`
+          el.style.translate = `${Math.round(p[0])}px ${Math.round(p[1])}px`
         })
       }
     }
@@ -215,7 +265,7 @@ export function ReplayMap({ fid, r, time, onTime, full, onFull }: { fid: string;
       const next = Math.min(r.length, timeRef.current + dt * speed)
       timeRef.current = next
       dirty.current = true
-      if (now - told > 200 || next >= r.length) { told = now; sentRef.current = next; onTime(next) }
+      if (now - told > 450 || next >= r.length) { told = now; sentRef.current = next; startTransition(() => onTime(next)) }
       if (next >= r.length) setPlaying(false)
       else raf = requestAnimationFrame(step)
     }
@@ -226,6 +276,30 @@ export function ReplayMap({ fid, r, time, onTime, full, onFull }: { fid: string;
       if (sentRef.current !== timeRef.current) { sentRef.current = timeRef.current; onTime(timeRef.current) }
     }
   }, [playing, speed, r.length, onTime])
+
+  // WASD / arrows move the camera while the pointer is over the map (or in full screen); Shift moves faster
+  useEffect(() => {
+    const MOVE = new Set(['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'])
+    const typing = (e: KeyboardEvent): boolean => e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement
+    const down = (e: KeyboardEvent): void => {
+      const k = e.key.toLowerCase()
+      if (k === 'shift') { keys.current.add(k); return }
+      if (!MOVE.has(k) || typing(e) || e.ctrlKey || e.metaKey || e.altKey || !(full || hover.current)) return
+      e.preventDefault()
+      keys.current.add(k)
+      dirty.current = true
+    }
+    const up = (e: KeyboardEvent): void => void keys.current.delete(e.key.toLowerCase())
+    const clear = (): void => keys.current.clear()
+    window.addEventListener('keydown', down)
+    window.addEventListener('keyup', up)
+    window.addEventListener('blur', clear)
+    return () => {
+      window.removeEventListener('keydown', down)
+      window.removeEventListener('keyup', up)
+      window.removeEventListener('blur', clear)
+    }
+  }, [full])
 
   // Esc leaves full screen; Space plays / pauses there
   useEffect(() => {
@@ -238,11 +312,12 @@ export function ReplayMap({ fid, r, time, onTime, full, onFull }: { fid: string;
     return () => window.removeEventListener('keydown', key, true)
   }, [full, onFull])
 
-  // Mouse: left drag pans, right drag (or Shift + left) turns and tilts in 3D, wheel zooms to the pointer
+  // Mouse: left drag pans, middle drag (or Shift + left) turns and tilts in 3D, wheel zooms to the pointer
   const drag = useRef<{ x: number; y: number; turn: boolean } | null>(null)
   const down = (e: React.PointerEvent): void => {
     e.currentTarget.setPointerCapture(e.pointerId)
-    drag.current = { x: e.clientX, y: e.clientY, turn: e.button === 2 || e.shiftKey }
+    if (e.button === 1) e.preventDefault() // no auto-scroll on middle click
+    drag.current = { x: e.clientX, y: e.clientY, turn: e.button === 1 || e.shiftKey }
   }
   const move = (e: React.PointerEvent): void => {
     const d = drag.current
@@ -317,7 +392,8 @@ export function ReplayMap({ fid, r, time, onTime, full, onFull }: { fid: string;
   if (err) return <div className={'rmap small err' + (full ? ' full' : '')}><span className="dim">{err}</span></div>
   return (
     <div className={'rmap' + (full ? ' full' : ' small')}>
-      <canvas ref={canvas} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onPointerLeave={() => setTip(null)} onWheel={wheel} onContextMenu={(e) => e.preventDefault()} />
+      <canvas ref={canvas} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onPointerEnter={() => (hover.current = true)} onPointerLeave={() => { hover.current = false; setTip(null) }} onWheel={wheel} onContextMenu={(e) => e.preventDefault()} onAuxClick={(e) => e.preventDefault()} onMouseDown={(e) => { if (e.button === 1) e.preventDefault() }} />
+      <div className="rmap-pins" ref={pins} />
       <div className="rmap-labels" ref={labels} />
       {feed.length > 0 && (
         <div className="rmap-feed">

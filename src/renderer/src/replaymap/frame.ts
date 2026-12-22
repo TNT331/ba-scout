@@ -87,7 +87,9 @@ export function cleanTrack(tr: UnitTrack, maxSpeed: number): UnitTrack {
   return { net: tr.net, t: Float32Array.from(T), x: Float32Array.from(X), y: Float32Array.from(Y), z: Float32Array.from(Z), end: tr.end }
 }
 
-export function trackAt(tr: UnitTrack, t: number, out: number[]): boolean {
+/** Position at time t, on a smooth curve through the samples. vmax: faster than this (m/s) between two samples is a
+ *  jump (getting out of a vehicle), not movement; missiles pass Infinity */
+export function trackAt(tr: UnitTrack, t: number, out: number[], vmax = 400): boolean {
   const n = tr.t.length
   if (!n || t < tr.t[0]) return false
   if (tr.end != null && t > tr.end) return false
@@ -103,26 +105,27 @@ export function trackAt(tr: UnitTrack, t: number, out: number[]): boolean {
     const dt = tr.t[lo + 1] - tr.t[lo]
     // A jump of hundreds of metres in a moment (getting out of a vehicle): don't slide across the map
     const jump = Math.hypot(tr.x[lo + 1] - tr.x[lo], tr.z[lo + 1] - tr.z[lo])
-    const u = dt > 0 && jump / dt < 400 ? (t - tr.t[lo]) / dt : 0
+    const u = dt > 0 && jump / dt < vmax ? (t - tr.t[lo]) / dt : 0
     out[0] = tr.x[lo] + (tr.x[lo + 1] - tr.x[lo]) * u
     out[1] = tr.y[lo] + (tr.y[lo + 1] - tr.y[lo]) * u
     out[2] = tr.z[lo] + (tr.z[lo + 1] - tr.z[lo]) * u
     // Smooth curve through the samples (Hermite, with each point's speed from its neighbours), so turns are rounded
     // instead of sharp corners. A point where the unit stops or jumps keeps zero speed, so it doesn't overshoot
     if (u > 0 && u < 1 && jump > 0.5) {
-      const tan = (i: number): [number, number] => {
-        if (i <= 0 || i >= n - 1) return [0, 0]
+      const tan = (i: number): [number, number, number] => {
+        if (i <= 0 || i >= n - 1) return [0, 0, 0]
         const a = i - 1, b = i + 1
         const da = Math.hypot(tr.x[i] - tr.x[a], tr.z[i] - tr.z[a]), db = Math.hypot(tr.x[b] - tr.x[i], tr.z[b] - tr.z[i])
         const span = tr.t[b] - tr.t[a]
-        if (da < 0.5 || db < 0.5 || span <= 0 || da / Math.max(tr.t[i] - tr.t[a], 1e-3) > 400 || db / Math.max(tr.t[b] - tr.t[i], 1e-3) > 400) return [0, 0]
-        return [((tr.x[b] - tr.x[a]) / span) * dt, ((tr.z[b] - tr.z[a]) / span) * dt]
+        if (da < 0.5 || db < 0.5 || span <= 0 || da / Math.max(tr.t[i] - tr.t[a], 1e-3) > vmax || db / Math.max(tr.t[b] - tr.t[i], 1e-3) > vmax) return [0, 0, 0]
+        return [((tr.x[b] - tr.x[a]) / span) * dt, ((tr.z[b] - tr.z[a]) / span) * dt, ((tr.y[b] - tr.y[a]) / span) * dt]
       }
       const m0 = tan(lo), m1 = tan(lo + 1)
       const u2 = u * u, u3 = u2 * u
       const h00 = 2 * u3 - 3 * u2 + 1, h10 = u3 - 2 * u2 + u, h01 = -2 * u3 + 3 * u2, h11 = u3 - u2
       out[0] = h00 * tr.x[lo] + h10 * m0[0] + h01 * tr.x[lo + 1] + h11 * m1[0]
       out[2] = h00 * tr.z[lo] + h10 * m0[1] + h01 * tr.z[lo + 1] + h11 * m1[1]
+      if (vmax === Infinity) out[1] = h00 * tr.y[lo] + h10 * m0[2] + h01 * tr.y[lo + 1] + h11 * m1[2]
     }
   } else {
     out[0] = tr.x[lo]; out[1] = tr.y[lo]; out[2] = tr.z[lo]
@@ -163,7 +166,8 @@ export class FrameBuilder {
   private turned = new Map<number, [number, number, number]>()
   /** Icon file → atlas cell, once the atlas is ready */
   iconCell: Map<string, number> | null = null
-  private shots: { t: number; shooter: number; ammo: number; target: number | null; x?: number; y?: number; z?: number; kind: Kind; aoe: number }[]
+  /** hit: when this round killed a unit (the death's time), so impact and death happen together, at the victim */
+  private shots: { t: number; shooter: number; ammo: number; target: number | null; x?: number; y?: number; z?: number; kind: Kind; aoe: number; hit?: number; victim?: number }[]
   private missileOf = new Set<string>()
   playerColor = new Map<string, string>()
   /** Stretches when a unit rode inside a vehicle (it stood still, then jumped to where it got out) */
@@ -202,6 +206,38 @@ export class FrameBuilder {
       if (l) l.push(i)
       else this.shotsBy.set(s.shooter, [i])
     })
+    // Each kill: the killer's round that did it (the last one at the victim before the death; for artillery and bombs,
+    // the last one fired in time to land). Its impact is drawn at the moment of the death, where the victim was
+    for (const d of view.deaths) {
+      if (d.killer == null) continue
+      const l = this.shotsBy.get(d.killer)
+      if (!l) continue
+      let pick = -1
+      for (let k = l.length - 1; k >= 0; k--) {
+        const s = this.shots[l[k]]
+        if (s.t > d.t + 0.05) continue
+        const arc = s.kind === 'indirect' || s.kind === 'bomb'
+        if (d.t - s.t > (arc ? 70 : 4)) break
+        if (s.hit != null || isSmoke(s.ammo)) continue
+        if (s.target === d.victim || (arc && s.target == null)) { pick = l[k]; break }
+        if (pick < 0 && arc) pick = l[k]
+      }
+      if (pick >= 0) { this.shots[pick].hit = d.t; this.shots[pick].victim = d.victim }
+    }
+    // A unit killed by a missile dies when the missile gets there (the death is logged a moment before the hit)
+    for (const m of scene.missiles) {
+      const u = m.target != null ? this.unit.get(m.target) : undefined
+      if (!u || u.death == null) continue
+      const e = m.track.end ?? m.track.t[m.track.t.length - 1]
+      if (e > u.death && e - u.death < 1.5) u.death = e
+    }
+  }
+  /** Where a round lands: at the kill it made (time and place), else our estimate */
+  private landing(s: FrameBuilder['shots'][number], est: number, q: number[]): number {
+    if (s.hit == null) return est
+    const tr = s.victim != null ? this.scene.tracks.get(s.victim) : undefined
+    if (tr && trackAt(tr, Math.min(s.hit, (tr.end ?? s.hit) - 0.01), q)) return Math.max(0.15, s.hit - s.t)
+    return est
   }
 
   /** Every icon this replay can show */
@@ -467,6 +503,37 @@ export class FrameBuilder {
     this.turretAt.set(net, [at, t])
     return at
   }
+  /** Where every shell and bomb landed (same flight as drawn), by landing time; worked out once */
+  private scorch: { t: number; x: number; y: number; z: number; r: number; seed: number }[] | null = null
+  private scorchMarks(): { t: number; x: number; y: number; z: number; r: number; seed: number }[] {
+    if (this.scorch) return this.scorch
+    const out: { t: number; x: number; y: number; z: number; r: number; seed: number }[] = []
+    const p = [0, 0, 0], q = [0, 0, 0]
+    this.shots.forEach((s, i) => {
+      if ((s.kind !== 'indirect' && s.kind !== 'bomb') || isSmoke(s.ammo)) return
+      const st = this.scene.tracks.get(s.shooter)
+      if (!st || !trackAt(st, s.t, p)) return
+      let tx: number, ty: number, tz: number
+      const tt = s.target != null ? this.scene.tracks.get(s.target) : undefined
+      if (s.x != null && s.z != null) { tx = s.x; ty = s.y ?? this.map.heightAt(s.x, s.z); tz = s.z }
+      else if (tt && trackAt(tt, s.t, q)) { tx = q[0]; ty = q[1]; tz = q[2] }
+      else return
+      const u = this.unit.get(s.shooter)
+      const bomb = s.kind === 'bomb'
+      const style = ARTY[this.artyStyle(s.shooter)]
+      const fy = p[1] + (u?.air ? 0 : 2.5)
+      const timeTo = (): number => {
+        const dd = Math.hypot(tx - p[0], tz - p[2])
+        return bomb ? Math.min(60, Math.max(3, Math.sqrt((2 * Math.max(0, fy - ty)) / 9.81), dd / 220)) : Math.min(60, Math.max(4, dd / style.speed))
+      }
+      let flight = timeTo()
+      if (tt && s.x == null && trackAt(tt, s.t + flight, q)) { tx = q[0]; ty = q[1]; tz = q[2]; flight = timeTo() }
+      if (s.hit != null) { const f = this.landing(s, flight, q); if (f !== flight) { flight = f; tx = q[0]; ty = q[1]; tz = q[2] } }
+      out.push({ t: s.t + flight, x: tx, y: ty, z: tz, r: Math.max(s.aoe * 0.55, 2.5), seed: (i * 0.6180339) % 1 })
+    })
+    out.sort((a, b) => a.t - b.t)
+    return (this.scorch = out)
+  }
   /** Index of the building box containing this point (1 m margin), or -1 */
   private buildingAt(x: number, z: number): number {
     const b = this.map.boxes
@@ -554,16 +621,19 @@ export class FrameBuilder {
     }
     const p = [0, 0, 0], q = [0, 0, 0]
     const units = this.units(t)
-    // Wrecks: a cross where a unit died, fading over 20 s
+    // Wrecks: a burnt-out vehicle stays for the rest of the game (smoking for the first 20 s); infantry and aircraft
+    // leave a cross that fades over 20 s
     for (const [net, u] of this.unit) {
-      if (u.death == null || t < u.death || t > u.death + 20) continue
+      if (u.death == null || t < u.death) continue
+      const husk = use3d && !u.air && !u.model.startsWith('inf')
+      if (!husk && t > u.death + 20) continue
       const tr = this.scene.tracks.get(net)
       if (!tr || !trackAt(tr, Math.min(u.death, (tr.end ?? u.death) - 0.01), p)) continue
       if (use3d && !u.air && !u.model.startsWith('inf')) {
         // Burnt-out wreck where it died, smoking for 20 s
         const y = Math.max(p[1], this.map.heightAt(p[0], p[2]) + 0.4), age = t - u.death
         models.push({ kind: u.model, x: p[0], y, z: p[2], yaw: this.turned.get(net)?.[0] ?? this.facing.get(net) ?? 0, pitch: 0, roll: 0.04, r: 0.16, g: 0.15, b: 0.14 })
-        if (opts.effects)
+        if (opts.effects && age < 20)
           for (let k = 0; k < 3; k++) {
             const ph = (t * 0.4 + k / 3 + (net % 89) / 89) % 1
             marks.push({ x: p[0] + Math.sin(ph * 6 + k) * 2, y: y + 3 + ph * 24, z: p[2] + Math.cos(ph * 5 + k) * 2, r: 0.4, g: 0.4, b: 0.42, a: 0.6 * (1 - ph) * (1 - age / 20), size: 24 + ph * 44, shape: 7 })
@@ -573,7 +643,15 @@ export class FrameBuilder {
       if (opts.effects && pa < 1) decal(p[0], p[1], p[2], 0, 8 + 52 * (1 - (1 - pa) ** 1.45), 3, pa, BLAST)
     }
     if (opts.effects) {
-      // Shots fired lately (shells and bombs can still be in the air; their scorch marks stay a minute)
+      // Scorch marks of every shell and bomb that has landed so far: they stay for the rest of the game, fading to
+      // a faint mark over the first minute
+      const sc = this.scorchMarks()
+      for (let k = 0; k < sc.length && sc[k].t <= t; k++) {
+        const m = sc[k]
+        if (t - m.t < SCORCH_S * 0.45) continue // still drawn below, with its blast
+        decal(m.x, m.y, m.z, m.r, 3, 2, 0.45, [m.seed, 0, 0])
+      }
+      // Shots fired lately (shells and bombs can still be in the air)
       let lo = 0, hi = this.shots.length
       while (lo < hi) {
         const m = (lo + hi) >> 1
@@ -583,9 +661,11 @@ export class FrameBuilder {
       for (let i = lo; i < this.shots.length && this.shots[i].t <= t; i++) {
         const s = this.shots[i]
         const age = t - s.t
-        if (age > 3 && s.kind !== 'indirect' && s.kind !== 'bomb') continue
+        if (age > (s.hit != null ? Math.max(3, s.hit - s.t + 2) : 3) && s.kind !== 'indirect' && s.kind !== 'bomb') continue
         const st = this.scene.tracks.get(s.shooter)
         if (!st || !trackAt(st, s.t, p)) continue
+        // Fired from the shooter as drawn (ground units sit on the terrain)
+        if (!this.unit.get(s.shooter)?.air) p[1] = Math.max(p[1], this.map.heightAt(p[0], p[2]) + 0.4)
         let tx: number, ty: number, tz: number
         const tt = s.target != null ? this.scene.tracks.get(s.target) : undefined
         if (s.x != null && s.z != null) { tx = s.x; ty = s.y ?? this.map.heightAt(s.x, s.z); tz = s.z }
@@ -617,9 +697,10 @@ export class FrameBuilder {
             return bomb ? Math.min(60, Math.max(3, Math.sqrt((2 * Math.max(0, fy - ty)) / 9.81), dd / 220)) : Math.min(60, Math.max(4, dd / style.speed))
           }
           let flight = timeTo()
-          // A round fired at a unit lands where that unit is when it arrives
+          // A round fired at a unit lands where that unit is when it arrives; one that killed lands on the kill
           if (tt && s.x == null && trackAt(tt, s.t + flight, q)) { tx = q[0]; ty = q[1]; tz = q[2]; flight = timeTo() }
-          if (age > flight + SCORCH_S) continue
+          if (s.hit != null) { const f = this.landing(s, flight, q); if (f !== flight) { flight = f; tx = q[0]; ty = q[1]; tz = q[2] } }
+          if (age > flight + SCORCH_S * 0.45 && (isSmoke(s.ammo) ? age > flight + 45 : true)) continue
           const dd = Math.hypot(tx - p[0], tz - p[2])
           const apex = bomb ? 0 : dd * style.apex
           const at = (g: number): number[] => {
@@ -658,13 +739,15 @@ export class FrameBuilder {
               else decal(tx, ty, tz, Math.max(s.aoe, 2), 6, 1, ia / BLAST_S, BLAST)
             }
             if (ia < 0.25) marks.push({ x: tx, y: ty + 2, z: tz, r: 1, g: 0.8, b: 0.5, a: 1 - ia / 0.25, size: 22, shape: 5 })
-            decal(tx, ty, tz, Math.max(s.aoe * 0.55, 2.5), 3, 2, ia / SCORCH_S, [((i * 0.6180339) % 1), 0, 0])
+            if (ia < SCORCH_S * 0.45) decal(tx, ty, tz, Math.max(s.aoe * 0.55, 2.5), 3, 2, ia / SCORCH_S, [((i * 0.6180339) % 1), 0, 0])
           }
           continue
         }
         // Direct fire: a short streak that travels from the shooter to the target
         const speed = s.kind === 'bullet' ? 1100 : s.kind === 'rocket' ? 600 : 1500
-        const flight = Math.max(0.12, d / speed)
+        let flight = Math.max(0.12, d / speed)
+        // The round that killed arrives at the moment of the death, at the victim
+        if (s.hit != null) { const f = this.landing(s, flight, q); if (f !== flight) { flight = f; tx = q[0]; ty = q[1]; tz = q[2] } }
         if (age > flight + BLAST_S) continue
         const f0 = Math.max(0, (age - 0.08) / flight), f1 = Math.min(1, age / flight)
         if (f0 < 1)
@@ -698,10 +781,10 @@ export class FrameBuilder {
         const c = own ? own.color : NEUTRAL
         const ended = t > (tr.end ?? Infinity)
         if (ended) {
-          trackAt(tr, tr.end! - 0.01, p)
+          trackAt(tr, tr.end! - 0.01, p, Infinity)
           if (t - tr.end! < BLAST_S) decal(p[0], p[1], p[2], Math.max(Number(AMMO[String(m.ammo)]?.[10]) || 0, 2), 6, 1, (t - tr.end!) / BLAST_S, BLAST)
           if (!use3d || t - tr.end! > TRAIL_LINGER) continue
-        } else if (!trackAt(tr, t, p)) continue
+        } else if (!trackAt(tr, t, p, Infinity)) continue
         if (use3d) {
           // Missile model of its class along its real flight, with a glowing smoke trail of the last 3 s. After it
           // hits, the smoke trail stays a moment and fades out
@@ -709,26 +792,26 @@ export class FrameBuilder {
           const tNow = ended ? tr.end! - 0.01 : t
           const fade = ended ? 1 - (t - tr.end!) / TRAIL_LINGER : 1
           if (!ended) {
-            trackAt(tr, Math.max(tr.t[0], t - 0.1), q)
+            trackAt(tr, Math.max(tr.t[0], t - 0.05), q, Infinity)
             shell(cl.kind, p[0], p[1], p[2], p[0] - q[0], p[1] - q[1], p[2] - q[2], cl.scale, cl.col)
           }
           const pts: number[] = [p[0], p[1], p[2]]
           // At most 400 m long: very fast missiles (long-range SAMs) would otherwise draw kilometres
           let len = 0
-          for (let k = 1; k <= 15; k++) {
-            if (!trackAt(tr, tNow - k * 0.2, q)) break
+          for (let k = 1; k <= 60; k++) {
+            if (!trackAt(tr, tNow - k * 0.05, q, Infinity)) break
             const n = pts.length
             len += Math.hypot(q[0] - pts[n - 3], q[1] - pts[n - 2], q[2] - pts[n - 1])
             if (len > 400) break
             pts.push(q[0], q[1], q[2])
           }
           trails.push({ pts, r: 0.85, g: 0.86, b: 0.88, a: 0.55 * fade, width: 2.5 })
-          if (!ended) trails.push({ pts: pts.slice(0, 9), r: 1, g: 0.75, b: 0.4, a: 0.9, width: 1.5 })
+          if (!ended) trails.push({ pts: pts.slice(0, 30), r: 1, g: 0.75, b: 0.4, a: 0.9, width: 1.5 })
           continue
         }
         let prev = [p[0], p[1], p[2]]
         for (let k = 1; k <= 5; k++) {
-          if (!trackAt(tr, t - k * 0.3, q)) break
+          if (!trackAt(tr, t - k * 0.3, q, Infinity)) break
           lines.push({ x0: prev[0], y0: prev[1], z0: prev[2], x1: q[0], y1: q[1], z1: q[2], r: c[0], g: c[1], b: c[2], a: 0.8 - k * 0.14 })
           prev = [q[0], q[1], q[2]]
         }
@@ -801,9 +884,12 @@ export class FrameBuilder {
         const jet = isJet(info.model)
         const back = info.air ? (jet ? 5 : 6) : 12
         const maxLen = info.air ? 1200 : 400
-        const dt = info.air ? 0.25 : 1 // aircraft: fine steps so curves stay round
-        for (let k = 1; k <= back / dt; k++) {
-          if (!trackAt(tr, t - k * dt, q)) break
+        // Points on a fixed time grid (not "now minus k"), so the trail doesn't wriggle as time moves; fine steps keep
+        // curves round
+        const dt = info.air ? 0.2 : 0.5
+        const g0 = Math.floor(t / dt) * dt
+        for (let k = 0; k < back / dt; k++) {
+          if (!trackAt(tr, g0 - k * dt, q)) break
           const n = pts.length
           const step = Math.hypot(q[0] - pts[n - 3], q[2] - pts[n - 1])
           if (step > (info.air ? 700 * dt : 150)) break // got out of a vehicle: not a drive
@@ -858,7 +944,7 @@ export class FrameBuilder {
           decal(s.x, s.y, s.z, 25, 40, 1, age / 1.4, [1, 0.45, 0.15])
           if (age < 0.3) marks.push({ x: s.x, y: s.y + 2, z: s.z, r: 1, g: 0.8, b: 0.5, a: 1 - age / 0.3, size: 30, shape: 5 })
         }
-        if (s.destroyed && opts.effects && age < SCORCH_S) decal(s.x, s.y, s.z, 8, 4, 2, age / SCORCH_S, [(s.net * 0.37) % 1, 0, 0])
+        if (s.destroyed && opts.effects) decal(s.x, s.y, s.z, 8, 4, 2, Math.min(0.45, age / SCORCH_S), [(s.net * 0.37) % 1, 0, 0])
         continue
       }
       let kg = s.stock[0]?.[1] ?? 0
@@ -894,11 +980,7 @@ export class FrameBuilder {
         const c = this.unit.get(m.gun)?.color ?? NEUTRAL
         decals.push({ x: m.x, y: this.map.heightAt(m.x, m.z), z: m.z, radius: m.radius, minPx: 10, type: m.type, p: m.k, yaw: m.yaw, r: c[0] * 0.35 + 0.55, g: c[1] * 0.35 + 0.55, b: c[2] * 0.35 + 0.58 })
       }
-    // Spawn points: chevron for ground, H for helicopters, a plane for aircraft, in the side's colour, facing into the map
-    for (const sp of this.map.meta.spawns ?? []) {
-      const c = TEAM_RGB[sp.team]
-      decals.push({ x: sp.x, y: this.map.heightAt(sp.x, sp.z), z: sp.z, radius: 0, minPx: 13, type: 6, p: sp.kind === 'ground' ? 0 : sp.kind === 'heli' ? 1 : 2, yaw: sp.yaw, r: c[0], g: c[1], b: c[2] })
-    }
+    // Spawn points are drawn as map pins by ReplayMap (like the game's)
     return { marks, lines, units, models, trails, decals, piles, held }
   }
 

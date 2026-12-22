@@ -4443,21 +4443,51 @@ body.winter .content::after {
   place-items: center;
   color: var(--dim);
 }
+.rmap-pins {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.rmap-pins i {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: block;
+  line-height: 0;
+}
 .rmap-labels {
   position: absolute;
   inset: 0;
   pointer-events: none;
 }
+/* Zone letters: raised (stacked shadows give the letter depth), glowing, slowly floating up and down */
 .rmap-labels span {
   position: absolute;
   left: 0;
   top: 0;
-  color: #fff;
-  font: 600 12px var(--f-head);
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
-  text-shadow: 0 0 6px rgba(0, 0, 0, 0.9), 0 1px 2px #000;
+  color: #e9eef2;
+  font: 800 30px/1 var(--f-head);
+  transform: translate(-50%, -50%);
+  text-shadow:
+    0 1px 0 color-mix(in srgb, currentColor 55%, #000),
+    0 2px 0 color-mix(in srgb, currentColor 45%, #000),
+    0 3px 0 color-mix(in srgb, currentColor 35%, #000),
+    0 4px 0 color-mix(in srgb, currentColor 25%, #000),
+    0 6px 6px rgba(0, 0, 0, 0.55),
+    0 0 14px color-mix(in srgb, currentColor 55%, transparent);
+  animation: rmap-float 3s ease-in-out infinite;
   white-space: nowrap;
+}
+@keyframes rmap-float {
+  50% {
+    transform: translate(-50%, calc(-50% - 6px));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rmap-labels span {
+    animation: none;
+  }
 }
 .rmap-bar {
   position: absolute;

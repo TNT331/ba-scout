@@ -5,7 +5,7 @@ Run on files copied from the game folder (StreamingAssets): the map's MapSetting
   ground.png  ground height, 16-bit split into R (high) and G (low) bytes, 1 px = 12 m
   bld.png     building height above ground in metres (0 = none), 1 px = 3 m
   buildings.bin  the same buildings as rotated boxes: uint32 count, then per box float32 cx, cz, w, d, yaw, height
-  color.webp  our own map style (ground types + hill shading), 1 px = 3 m
+  color.webp  our own map style (ground types + hill shading), 1 px = 1.5 m (drawn at twice the bake's resolution)
 Image row 0 is z = 0 (the game's Z), column 0 is x = 0."""
 import sys, os, json, math, glob
 import numpy as np
@@ -20,6 +20,33 @@ GROUND = {1: 'ground', 2: 'forest', 3: 'building', 4: 'rare', 5: 'water', 6: 'ro
 STYLE = {  # our night palette (navy ground, lighter roads), so coloured units and zone outlines stand out
     'ground': (30, 38, 52), 'forest': (20, 44, 36), 'building': (58, 70, 88), 'rare': (40, 46, 58),
     'water': (16, 30, 52), 'road': (54, 67, 88), 'sand': (44, 48, 50), 'paved': (46, 56, 72), 'bridge': (64, 76, 96)}
+
+UPSCALE = 2  # color.webp at 1.5 m per pixel: ground types redrawn with smooth edges, hill shading from a smooth height
+# Thin features (roads, bridges) would melt into the ground when the edges are smoothed: they count for more
+WEIGHT = {'road': 1.9, 'bridge': 2.0, 'paved': 1.4, 'building': 1.5, 'water': 1.2}
+
+def paint(gt, ground, size, k):
+    """Our own colouring at k times the bake's resolution: ground type palette with smooth (not blocky) edges,
+    hill shading, darker forest edges"""
+    H, W = gt.shape
+    best = np.full((H * k, W * k), -1.0, 'f4'); lab = np.zeros((H * k, W * k), 'u1')
+    names = ['ground'] + [n for n in dict.fromkeys(GROUND.values()) if n != 'ground']
+    for li, name in enumerate(names):
+        ids = [g for g, n in GROUND.items() if n == name]
+        m = np.isin(gt, ids) if name != 'ground' else ~np.isin(gt, [g for g in GROUND if GROUND[g] != 'ground'])
+        if not m.any(): continue
+        v = ndimage.zoom(ndimage.gaussian_filter(m.astype('f4'), 0.6), k, order=1) * WEIGHT.get(name, 1.0)
+        up = v > best; best[up] = v[up]; lab[up] = li
+    pal = np.array([STYLE[n] for n in names], 'f4')
+    col = pal[lab]
+    g = ndimage.zoom(ground, k, order=3)
+    px = size[0] / (W * k)
+    gy, gx = np.gradient(ndimage.gaussian_filter(g, 1.0), px)
+    col *= np.clip(1 + (-gx * 0.7 - gy * 0.7) * 1.4, 0.7, 1.3)[..., None]
+    forest = lab == names.index('forest')
+    edge = ndimage.binary_dilation(forest, iterations=k) & ~forest
+    col[edge] *= 0.8
+    return np.clip(col, 0, 255).astype('u1')
 
 def find_settings(bundle_path):
     b = read_bundle(open(bundle_path, 'rb').read())
@@ -180,16 +207,8 @@ def build(slug, scene, bundle_path, mission_path, out_root):
     Image.fromarray(np.rint(bh).astype('u1')).save(os.path.join(out, 'bld.png'), optimize=True)
     save_boxes(boxes_of(bh, size), out)
     save_forest(gt == 2, out)
-    # Our own colouring: ground type palette, hill shading from the ground height, darker forest edges
-    col = np.zeros((H, W, 3), 'f4'); col[:] = STYLE['ground']
-    for gid, name in GROUND.items(): col[gt == gid] = STYLE[name]
-    px = size[0] / W
-    gy, gx = np.gradient(ground, px)
-    shade = np.clip(1 + (-gx * 0.7 - gy * 0.7) * 1.4, 0.7, 1.3)[..., None]
-    col *= shade
-    edge = ndimage.binary_dilation(gt == 2) & ~(gt == 2)
-    col[edge] *= 0.8
-    Image.fromarray(np.clip(col, 0, 255).astype('u1')).save(os.path.join(out, 'color.webp'), quality=82, method=6)
+    col = paint(gt, ground, size, UPSCALE)
+    Image.fromarray(col).save(os.path.join(out, 'color.webp'), quality=86, method=6)
     meta = {'scene': scene, 'size': size, 'grid': [gw, gh], 'tex': [W, H], 'hmin': round(hmin, 2),
             'zones': zones_of(read_mission(mission_path)) if mission_path else [],
             'spawns': spawns_of(read_mission(mission_path)) if mission_path else []}
