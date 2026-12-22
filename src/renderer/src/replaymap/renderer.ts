@@ -1,7 +1,8 @@
 // The replay map renderer (WebGL2, no libraries): terrain with our map colours, buildings, trees, zones,
 // units, tracers, shells and impact rings. Draws one frame for a given replay time and camera.
 import { attrib, buffer, program, texture } from './gl'
-import { invert, lookAt, mul, perspective, project, type Mat4 } from './math'
+import { invert, lookAt, mul, ortho, perspective, project, type Mat4 } from './math'
+import { MODELS, type ModelKind } from './models'
 import { buildingMesh, terrainMesh, treeInstances, type MapData } from './mapData'
 
 export interface Camera {
@@ -13,6 +14,34 @@ export interface Camera {
   /** Turn around the point (radians) and tilt: 90° looks straight down */
   yaw: number
   pitch: number
+  /** Flat (orthographic, no perspective) like a map, or perspective */
+  ortho?: boolean
+}
+
+/** A 3D model to draw: where, which way it faces (yaw from +z towards +x), nose up/down, colour */
+export interface ModelDraw {
+  kind: ModelKind
+  x: number
+  y: number
+  z: number
+  yaw: number
+  pitch: number
+  r: number
+  g: number
+  b: number
+  /** Extra size factor (1 = normal) */
+  scale?: number
+}
+
+/** A wide line in screen pixels (trails, tracers) */
+export interface Trail {
+  pts: number[]
+  r: number
+  g: number
+  b: number
+  /** Opacity at the newest point; fades to 0 at the oldest */
+  a: number
+  width: number
 }
 
 /** A dot to draw: map position, colour, size in pixels, shape */
@@ -78,9 +107,12 @@ void main(){
     vec2 e = u_zr[i].zw - abs(q);
     float m = u_zrot[i].z > 0.5 ? u_zr[i].z - length(d) : min(e.x, e.y);
     float inside = step(0.0, m);
-    float edge = inside * (1.0 - smoothstep(0.0, u_px * 2.5, m));
-    c = mix(c, u_zc[i], inside * 0.22);
-    c = mix(c, u_zc[i] * 1.15, edge * 0.95);
+    // Crisp bright edge, a soft glow on both sides of it, and a faint fill
+    float core = 1.0 - smoothstep(u_px * 1.2, u_px * 2.2, abs(m));
+    float glow = 1.0 - smoothstep(0.0, u_px * 9.0, abs(m));
+    c = mix(c, u_zc[i] * 0.55 + c * 0.45, inside * 0.35);
+    c += u_zc[i] * glow * glow * 0.35;
+    c = mix(c, min(vec3(1.0), u_zc[i] * 1.25 + 0.08), core);
   }
   o = vec4(c, 1.0);
 }`
@@ -90,7 +122,7 @@ uniform mat4 u_mvp; out vec3 v_n; out float v_s; out float v_h;
 void main(){ v_n = a_nrm; v_s = a_shade; v_h = a_pos.y; gl_Position = u_mvp * vec4(a_pos, 1.0); }`
 const BLD_FS = `
 in vec3 v_n; in float v_s; in float v_h; uniform vec3 u_sun; out vec4 o;
-void main(){ float l = 0.55 + 0.5 * max(dot(v_n, u_sun), 0.0); o = vec4(vec3(0.58, 0.6, 0.64) * v_s * l, 1.0); }`
+void main(){ float l = 0.55 + 0.5 * max(dot(v_n, u_sun), 0.0); o = vec4(vec3(0.27, 0.32, 0.4) * v_s * l, 1.0); }`
 const TREE_VS = `
 in vec3 a_pos; in vec4 a_inst;
 uniform mat4 u_mvp; uniform float u_scale; out float v_l; out float v_k;
@@ -103,7 +135,7 @@ void main(){
 }`
 const TREE_FS = `
 in float v_l; in float v_k; out vec4 o;
-void main(){ vec3 c = mix(vec3(0.13, 0.27, 0.15), vec3(0.2, 0.36, 0.17), v_k); o = vec4(c * v_l, 1.0); }`
+void main(){ vec3 c = mix(vec3(0.07, 0.2, 0.14), vec3(0.11, 0.27, 0.16), v_k); o = vec4(c * v_l, 1.0); }`
 const MARK_VS = `
 in vec3 a_pos; in vec4 a_col; in vec3 a_sz;
 uniform mat4 u_mvp; uniform float u_dpr; out vec4 v_col; flat out float v_shape; flat out float v_icon;
@@ -127,6 +159,37 @@ void main(){
   if (a < 0.01) discard;
   o = vec4(c, v_col.a * a);
 }`
+const MODEL_VS = `
+in vec3 a_pos; in vec3 a_nrm; in float a_acc; in vec4 a_i0; in vec4 a_i1; in vec3 a_ic;
+uniform mat4 u_mvp; out vec3 v_n; out float v_acc; out vec3 v_c;
+void main(){
+  float cy = cos(a_i0.w), sy = sin(a_i0.w), cp = cos(a_i1.x), sp = sin(a_i1.x), s = a_i1.y;
+  vec3 p = a_pos * s; vec3 n = a_nrm;
+  // pitch about x (nose up), then yaw about y
+  p = vec3(p.x, p.y * cp + p.z * sp, -p.y * sp + p.z * cp); n = vec3(n.x, n.y * cp + n.z * sp, -n.y * sp + n.z * cp);
+  p = vec3(p.x * cy + p.z * sy, p.y, -p.x * sy + p.z * cy); n = vec3(n.x * cy + n.z * sy, n.y, -n.x * sy + n.z * cy);
+  v_n = n; v_acc = a_acc; v_c = a_ic;
+  gl_Position = u_mvp * vec4(p + a_i0.xyz, 1.0);
+}`
+const MODEL_FS = `
+in vec3 v_n; in float v_acc; in vec3 v_c; uniform vec3 u_sun; uniform float u_alpha; out vec4 o;
+void main(){
+  float l = 0.5 + 0.6 * abs(dot(normalize(v_n), u_sun));
+  vec3 c = v_acc < -0.5 ? vec3(0.15, 0.16, 0.18) : mix(v_c, vec3(0.95, 0.94, 0.9), v_acc);
+  o = vec4(c * l, u_alpha);
+}`
+const TRAIL_VS = `
+in vec3 a_p0; in vec3 a_p1; in vec2 a_st; in vec4 a_col; in float a_w;
+uniform mat4 u_mvp; uniform vec2 u_view; out vec4 v_col;
+void main(){
+  vec4 c0 = u_mvp * vec4(a_p0, 1.0), c1 = u_mvp * vec4(a_p1, 1.0);
+  vec2 s0 = c0.xy / max(c0.w, 0.001) * u_view, s1 = c1.xy / max(c1.w, 0.001) * u_view;
+  vec2 d = normalize(s1 - s0 + vec2(1e-5, 0.0)); vec2 nn = vec2(-d.y, d.x);
+  vec4 c = a_st.y < 0.5 ? c0 : c1;
+  c.xy += nn * a_st.x * a_w / u_view * c.w;
+  v_col = a_col; gl_Position = c;
+}`
+const TRAIL_FS = `in vec4 v_col; out vec4 o; void main(){ o = v_col; }`
 const LINE_VS = `
 in vec3 a_pos; in vec4 a_col; uniform mat4 u_mvp; out vec4 v_col;
 void main(){ v_col = a_col; gl_Position = u_mvp * vec4(a_pos, 1.0); }`
@@ -151,6 +214,10 @@ export class MapRenderer {
   private counts: Record<string, number> = {}
   private tex: WebGLTexture | null = null
   private markBuf: WebGLBuffer
+  private trailBuf: WebGLBuffer
+  private modelVao = new Map<ModelKind, { vao: WebGLVertexArrayObject; ib: WebGLBuffer; n: number; len: number }>()
+  /** Metres per screen pixel at the look-at point (for keeping models readable when zoomed out) */
+  worldPerPx = 1
   private iconTex: WebGLTexture | null = null
   private iconGrid: [number, number] = [1, 1]
   private lineBuf: WebGLBuffer
@@ -168,6 +235,32 @@ export class MapRenderer {
     this.progs.tree = program(gl, TREE_VS, TREE_FS)
     this.progs.mark = program(gl, MARK_VS, MARK_FS)
     this.progs.line = program(gl, LINE_VS, LINE_FS)
+    this.progs.model = program(gl, MODEL_VS, MODEL_FS)
+    this.progs.trail = program(gl, TRAIL_VS, TRAIL_FS)
+    this.trailBuf = gl.createBuffer()!
+    this.vaos.trail = gl.createVertexArray()!
+    gl.bindVertexArray(this.vaos.trail)
+    const tp = this.progs.trail
+    attrib(gl, tp, 'a_p0', this.trailBuf, 3, 52, 0)
+    attrib(gl, tp, 'a_p1', this.trailBuf, 3, 52, 12)
+    attrib(gl, tp, 'a_st', this.trailBuf, 2, 52, 24)
+    attrib(gl, tp, 'a_col', this.trailBuf, 4, 52, 32)
+    attrib(gl, tp, 'a_w', this.trailBuf, 1, 52, 48)
+    // One vertex array per model kind: its mesh plus a per-instance buffer
+    const mp = this.progs.model
+    for (const [kind, m] of Object.entries(MODELS)) {
+      const vao = gl.createVertexArray()!
+      gl.bindVertexArray(vao)
+      attrib(gl, mp, 'a_pos', buffer(gl, m.pos), 3)
+      attrib(gl, mp, 'a_nrm', buffer(gl, m.nrm), 3)
+      attrib(gl, mp, 'a_acc', buffer(gl, m.accent), 1)
+      const ib = gl.createBuffer()!
+      attrib(gl, mp, 'a_i0', ib, 4, 44, 0, 1)
+      attrib(gl, mp, 'a_i1', ib, 4, 44, 16, 1)
+      attrib(gl, mp, 'a_ic', ib, 3, 44, 32, 1)
+      this.modelVao.set(kind as ModelKind, { vao, ib, n: m.pos.length / 3, len: m.length })
+    }
+    gl.bindVertexArray(null)
     this.markBuf = gl.createBuffer()!
     this.lineBuf = gl.createBuffer()!
     canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true })
@@ -219,7 +312,9 @@ export class MapRenderer {
     // Near-top-down: "up" on screen is the way the camera faces, so z = 0 stays at the top like the game's minimap
     const up = c.pitch > 1.35 ? [-Math.sin(c.yaw), 0, -Math.cos(c.yaw)] : [0, 1, 0]
     const view = lookAt(eye, [c.tx, ty, c.tz], up)
-    const proj = perspective(0.75, w / Math.max(1, h), Math.max(5, c.dist * 0.02), c.dist * 4 + 20000)
+    const aspect = w / Math.max(1, h)
+    const half = c.dist * Math.tan(0.75 / 2)
+    const proj = c.ortho ? ortho(half * aspect, half, 1, c.dist * 4 + 20000) : perspective(0.75, aspect, Math.max(5, c.dist * 0.02), c.dist * 4 + 20000)
     return { mvp: mul(proj, view), eye }
   }
 
@@ -243,7 +338,7 @@ export class MapRenderer {
     return [a[0] + (b[0] - a[0]) * t, a[2] + (b[2] - a[2]) * t]
   }
 
-  draw(c: Camera, zones: ZoneDraw[], marks: Mark[], lines: Line[]): void {
+  draw(c: Camera, zones: ZoneDraw[], marks: Mark[], lines: Line[], models: ModelDraw[] = [], trails: Trail[] = [], minModelPx = 22): void {
     const gl = this.gl
     const m = this.map
     if (!m || this.lost) return
@@ -251,10 +346,11 @@ export class MapRenderer {
     const w = Math.max(1, Math.round(this.canvas.clientWidth * dpr)), h = Math.max(1, Math.round(this.canvas.clientHeight * dpr))
     if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h }
     gl.viewport(0, 0, w, h)
-    gl.clearColor(0.07, 0.08, 0.1, 1)
+    gl.clearColor(0.06, 0.08, 0.11, 1)
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
     const { mvp } = this.camera(c, w, h)
     this.mvp = mvp
+    this.worldPerPx = (2 * c.dist * Math.tan(0.75 / 2)) / (h / dpr)
     const sun = [0.45, 0.8, 0.38]
     const sl = Math.hypot(sun[0], sun[1], sun[2])
     const sunN = sun.map((v) => v / sl)
@@ -305,6 +401,79 @@ export class MapRenderer {
       gl.uniform1f(gl.getUniformLocation(tr, 'u_scale'), Math.min(2.2, Math.max(1, c.dist / 2500)))
       gl.bindVertexArray(this.vaos.tree)
       gl.drawArraysInstanced(gl.TRIANGLES, 0, this.counts.cone, this.counts.tree)
+    }
+    // Unit and projectile models (depth tested, so buildings hide them; they're scaled up when zoomed out)
+    if (models.length) {
+      const mp = this.progs.model
+      gl.useProgram(mp)
+      gl.uniformMatrix4fv(gl.getUniformLocation(mp, 'u_mvp'), false, mvp)
+      gl.uniform3fv(gl.getUniformLocation(mp, 'u_sun'), sunN)
+      const byKind = new Map<ModelKind, ModelDraw[]>()
+      for (const m of models) {
+        const l = byKind.get(m.kind)
+        if (l) l.push(m)
+        else byKind.set(m.kind, [m])
+      }
+      gl.uniform1f(gl.getUniformLocation(mp, 'u_alpha'), 1)
+      const batches: [{ vao: WebGLVertexArrayObject; n: number }, number][] = []
+      for (const [kind, list] of byKind) {
+        const v = this.modelVao.get(kind)
+        if (!v) continue
+        const grow = Math.max(1, (minModelPx * this.worldPerPx) / v.len)
+        const d = new Float32Array(list.length * 11)
+        let k = 0
+        for (const m of list) {
+          d.set([m.x, m.y, m.z, m.yaw, m.pitch, grow * (m.scale ?? 1), 0, 0, m.r, m.g, m.b], k)
+          k += 11
+        }
+        gl.bindBuffer(gl.ARRAY_BUFFER, v.ib)
+        gl.bufferData(gl.ARRAY_BUFFER, d, gl.STREAM_DRAW)
+        gl.bindVertexArray(v.vao)
+        gl.drawArraysInstanced(gl.TRIANGLES, 0, v.n, list.length)
+        batches.push([v, list.length])
+      }
+      // Hidden by trees or buildings: a see-through copy on top, so units in tree lines and towns stay visible
+      gl.enable(gl.BLEND)
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
+      gl.depthFunc(gl.GREATER)
+      gl.depthMask(false)
+      gl.uniform1f(gl.getUniformLocation(mp, 'u_alpha'), 0.5)
+      for (const [v, n] of batches) {
+        gl.bindVertexArray(v.vao)
+        gl.drawArraysInstanced(gl.TRIANGLES, 0, v.n, n)
+      }
+      gl.depthFunc(gl.LESS)
+      gl.depthMask(true)
+      gl.disable(gl.BLEND)
+    }
+    // Wide trails (missiles, shells, tracers): additive glow
+    if (trails.length) {
+      const verts: number[] = []
+      for (const tr of trails) {
+        const n = tr.pts.length / 3
+        for (let i = 0; i < n - 1; i++) {
+          const a0 = tr.a * (1 - i / (n - 1)), a1 = tr.a * (1 - (i + 1) / (n - 1))
+          const p0 = [tr.pts[i * 3], tr.pts[i * 3 + 1], tr.pts[i * 3 + 2]], p1 = [tr.pts[i * 3 + 3], tr.pts[i * 3 + 4], tr.pts[i * 3 + 5]]
+          const v = (side: number, end: number, a: number): void => { verts.push(...p0, ...p1, side, end, tr.r, tr.g, tr.b, a, tr.width) }
+          v(-1, 0, a0); v(1, 0, a0); v(1, 1, a1)
+          v(-1, 0, a0); v(1, 1, a1); v(-1, 1, a1)
+        }
+      }
+      if (verts.length) {
+        const tp = this.progs.trail
+        gl.useProgram(tp)
+        gl.uniformMatrix4fv(gl.getUniformLocation(tp, 'u_mvp'), false, mvp)
+        gl.uniform2f(gl.getUniformLocation(tp, 'u_view'), w / 2, h / 2)
+        gl.enable(gl.BLEND)
+        gl.blendFunc(gl.SRC_ALPHA, gl.ONE)
+        gl.depthMask(false)
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.trailBuf)
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(verts), gl.STREAM_DRAW)
+        gl.bindVertexArray(this.vaos.trail)
+        gl.drawArrays(gl.TRIANGLES, 0, verts.length / 13)
+        gl.depthMask(true)
+        gl.disable(gl.BLEND)
+      }
     }
     // Lines (tracers, trails) and marks (units, impacts) on top of everything, so units in tree lines stay visible
     gl.disable(gl.DEPTH_TEST)

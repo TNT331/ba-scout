@@ -20,6 +20,8 @@ export function ReplayMap({ fid, r, time, onTime, full, onFull }: { fid: string;
   const [scene, setScene] = useState<ReplayScene | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [mode, setMode] = useState<'2d' | '3d'>('3d')
+  const modeRef = useRef(mode)
+  modeRef.current = mode
   const [trees, setTrees] = useState(true)
   const [fx, setFx] = useState(true)
   const [playing, setPlaying] = useState(false)
@@ -68,6 +70,8 @@ export function ReplayMap({ fid, r, time, onTime, full, onFull }: { fid: string;
       return
     }
     rend.current = rd
+    // For screenshots and tests: the camera can be set from outside (canvas.__camera)
+    ;(canvas.current as unknown as { __camera: unknown }).__camera = { get: () => cam.current, set: (c: Partial<Camera>) => { Object.assign(cam.current as Camera, c); dirty.current = true } }
     const zs = map.meta.zones
     const xs = zs.map((z) => z.x), zz = zs.map((z) => z.z)
     const cx = zs.length ? (Math.min(...xs) + Math.max(...xs)) / 2 : map.meta.size[0] / 2
@@ -121,8 +125,10 @@ export function ReplayMap({ fid, r, time, onTime, full, onFull }: { fid: string;
       const tm = timeRef.current
       // Icons when zoomed in enough to tell them apart; dots for the overview
       const iconSize = cam.current.dist < 5000 ? Math.round(Math.max(26, Math.min(40, 120000 / cam.current.dist))) : 0
-      const f = frames.build(tm, { effects: fx, iconSize })
-      rd.draw(cam.current, frames.zones(tm), f.marks, f.lines)
+      const models = modeRef.current === '3d'
+      const f = frames.build(tm, { effects: fx, iconSize, models })
+      const zoneNow = frames.zones(tm)
+      rd.draw(cam.current, zoneNow, f.marks, f.lines, f.models, f.trails, 36)
       shown.current = f.units
       // Zone names
       const box = labels.current
@@ -135,6 +141,8 @@ export function ReplayMap({ fid, r, time, onTime, full, onFull }: { fid: string;
           if (!p) { el.style.display = 'none'; return }
           el.style.display = ''
           el.textContent = z.name
+          const zc = zoneNow[i]
+          el.style.color = zc ? `rgb(${Math.round(zc.r * 255)},${Math.round(zc.g * 255)},${Math.round(zc.b * 255)})` : ''
           el.style.transform = `translate(${Math.round(p[0])}px, ${Math.round(p[1])}px) translate(-50%, -50%)`
         })
       }

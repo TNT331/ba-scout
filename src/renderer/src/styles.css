@@ -4453,8 +4453,10 @@ body.winter .content::after {
   left: 0;
   top: 0;
   color: #fff;
-  font: 600 11px var(--f-head);
-  text-shadow: 0 1px 3px #000, 0 0 2px #000;
+  font: 600 12px var(--f-head);
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  text-shadow: 0 0 6px rgba(0, 0, 0, 0.9), 0 1px 2px #000;
   white-space: nowrap;
 }
 .rmap-bar {

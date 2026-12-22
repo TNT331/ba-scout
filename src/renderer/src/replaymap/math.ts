@@ -61,3 +61,7 @@ export function invert(m: Mat4): Mat4 {
   for (let i = 0; i < 16; i++) inv[i] *= det
   return inv
 }
+
+export function ortho(halfW: number, halfH: number, near: number, far: number): Mat4 {
+  return new Float32Array([1 / halfW, 0, 0, 0, 0, 1 / halfH, 0, 0, 0, 0, -2 / (far - near), 0, 0, 0, -(far + near) / (far - near), 1])
+}

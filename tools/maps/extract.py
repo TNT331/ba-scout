@@ -17,9 +17,9 @@ from bascr import read_mission
 
 # Ground types in the bake's G channel (value * 30 = type id). Names are our reading of the data, checked against the minimap
 GROUND = {1: 'ground', 2: 'forest', 3: 'building', 4: 'rare', 5: 'water', 6: 'road', 7: 'sand', 8: 'paved', 16: 'bridge', 17: 'bridge', 21: 'bridge'}
-STYLE = {  # our palette (dark, readable under coloured unit markers)
-    'ground': (52, 58, 52), 'forest': (34, 52, 38), 'building': (92, 96, 104), 'rare': (70, 70, 70),
-    'water': (30, 58, 84), 'road': (96, 98, 96), 'sand': (88, 84, 64), 'paved': (84, 86, 90), 'bridge': (110, 110, 104)}
+STYLE = {  # our night palette (navy ground, lighter roads), so coloured units and zone outlines stand out
+    'ground': (30, 38, 52), 'forest': (20, 44, 36), 'building': (58, 70, 88), 'rare': (40, 46, 58),
+    'water': (16, 30, 52), 'road': (54, 67, 88), 'sand': (44, 48, 50), 'paved': (46, 56, 72), 'bridge': (64, 76, 96)}
 
 def find_settings(bundle_path):
     b = read_bundle(open(bundle_path, 'rb').read())
@@ -166,7 +166,7 @@ def build(slug, scene, bundle_path, mission_path, out_root):
     for gid, name in GROUND.items(): col[gt == gid] = STYLE[name]
     px = size[0] / W
     gy, gx = np.gradient(ground, px)
-    shade = np.clip(1 + (-gx * 0.7 - gy * 0.7) * 1.6, 0.6, 1.35)[..., None]
+    shade = np.clip(1 + (-gx * 0.7 - gy * 0.7) * 1.4, 0.7, 1.3)[..., None]
     col *= shade
     edge = ndimage.binary_dilation(gt == 2) & ~(gt == 2)
     col[edge] *= 0.8
