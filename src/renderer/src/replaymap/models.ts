@@ -503,3 +503,22 @@ export const isFixedWing = (kind: string): boolean => FIXED.has(catOf(kind))
 export const isJet = (kind: string): boolean => isFixedWing(kind) && !catOf(kind).startsWith('drone')
 /** Long/medium-range SAM launcher. */
 export const isBigSam = (kind: string): boolean => ['sam', 'samLong', 'samMedium'].includes(catOf(kind))
+
+/** The 2D map symbol for a model kind (see SYMBOLS in icons.ts) */
+const SYMBOL_OF: Record<string, string> = {
+  mbt: 'mbt', lightTank: 'lightTank', tank: 'mbt',
+  ifv: 'ifv', wheeledIfv: 'ifvW', apc: 'apcW', trackedApc: 'apc', armoredCar: 'car', buggy: 'car',
+  reconTracked: 'recon', recon: 'recon',
+  atgmCar: 'atgmCar', atgmWheeled: 'atgmW', atgmTracked: 'atgm', atgm: 'atgm',
+  truck: 'truck', trackedTruck: 'truck',
+  samLong: 'sam', samMedium: 'sam', sam: 'sam', shoradTracked: 'aa', shoradWheeled: 'aaW', shoradLight: 'aaLight', shorad: 'aa',
+  mlrs: 'mlrs', mlrsTracked: 'mlrs', ballistic: 'ballistic',
+  mortar: 'mortar', mortarTurret: 'mortarHeavy', mortarHeavy: 'mortarHeavy',
+  artillery: 'arty', wheeledArty: 'artyW', arty: 'arty',
+  attackHeli: 'attackHeli', gunshipHeli: 'attackHeli', smallHeli: 'attackHeli', droneHeli: 'attackHeli',
+  heli: 'heli', mediumHeli: 'heli', heavyHeli: 'heli', tiltrotor: 'heli',
+  fighter: 'fighter', stealthFighter: 'fighter', interceptor: 'fighter', strikeFighter: 'fighter', trainerJet: 'fighter', jet: 'fighter',
+  casPlane: 'cas', bomber: 'bomber', swingBomber: 'bomber', stealthBomber: 'bomber', cargoPlane: 'bomber',
+  drone: 'drone', droneMale: 'drone', droneHale: 'drone', droneStealth: 'drone', droneSmall: 'drone'
+}
+export const symbolOf = (kind: string): string => (kind.startsWith('inf') ? 'inf' : SYMBOL_OF[catOf(kind)] ?? 'car')

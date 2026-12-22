@@ -228,9 +228,11 @@ export function ReplayMap({ fid, r, time, onTime, view, onView, panel, onPanel, 
       dirty.current = false
       const tm = timeRef.current
       // Icons when zoomed in enough to tell them apart; dots for the overview
-      const iconSize = cam.current.dist < 5000 ? Math.round(Math.max(26, Math.min(40, 120000 / cam.current.dist))) : 0
+      // 2D: the units' own icons when zoomed right in, role symbols further out
+      const iconSize = cam.current.dist < 1600 ? Math.round(Math.max(28, Math.min(42, 60000 / cam.current.dist))) : 0
+      const symbolSize = 30
       const models = modeRef.current === '3d'
-      const f = frames.build(tm, { effects: fx, iconSize, models })
+      const f = frames.build(tm, { effects: fx, iconSize, symbolSize, models })
       const zoneNow = frames.zones(tm)
       rd.setGarrison(f.held)
       rd.draw(cam.current, zoneNow, f.marks, f.lines, f.models, f.trails, 36, f.decals, (performance.now() / 1000) * Math.PI * 2 * 1.3)

@@ -4,7 +4,7 @@ import type { ReplayView } from '@shared/replay/model'
 import type { ReplayScene, UnitTrack } from '@shared/replay/scene'
 import type { MapData } from './mapData'
 import type { Decal, Line, Mark, ModelDraw, Trail, ZoneDraw } from './renderer'
-import { modelOf, type ModelKind, isFixedWing, isBigSam, isJet, isRotor } from './models'
+import { modelOf, type ModelKind, isFixedWing, isBigSam, isJet, isRotor, symbolOf } from './models'
 import { unitIconOf } from '@shared/replay/unitIcons'
 
 const AMMO = (raw as unknown as { ammo: Record<string, (string | number)[]> }).ammo
@@ -693,7 +693,7 @@ export class FrameBuilder {
     return lo
   }
 
-  build(t: number, opts: { effects: boolean; iconSize?: number; models?: boolean }): { marks: Mark[]; lines: Line[]; units: UnitAt[]; models: ModelDraw[]; trails: Trail[]; decals: Decal[]; piles: PileAt[]; held: Map<number, number[][]> } {
+  build(t: number, opts: { effects: boolean; iconSize?: number; symbolSize?: number; models?: boolean }): { marks: Mark[]; lines: Line[]; units: UnitAt[]; models: ModelDraw[]; trails: Trail[]; decals: Decal[]; piles: PileAt[]; held: Map<number, number[][]> } {
     const decals: Decal[] = []
     const fought = new Set<string>()
     const q2 = [0, 0, 0]
@@ -1056,8 +1056,11 @@ export class FrameBuilder {
         }
         continue
       }
+      // 2D: zoomed in, the unit's own game icon; further out, its map symbol by role (like War Thunder's markers)
       const cell = info.icon != null ? this.iconCell?.get(info.icon) : undefined
+      const sym = this.iconCell?.get('sym:' + symbolOf(info.model))
       if (cell != null && opts.iconSize) marks.push({ x: u.x, y: u.y, z: u.z, r: c[0], g: c[1], b: c[2], a: 1, size: opts.iconSize, shape: 6, icon: cell })
+      else if (sym != null && opts.symbolSize) marks.push({ x: u.x, y: u.y, z: u.z, r: c[0], g: c[1], b: c[2], a: 1, size: opts.symbolSize * (u.air ? 1.15 : 1), shape: 6, icon: sym })
       else marks.push({ x: u.x, y: u.y, z: u.z, r: c[0], g: c[1], b: c[2], a: 1, size: u.air ? 12 : 9, shape: u.air ? 1 : 0 })
     }
     // Supply piles: a pyramid of supply boxes (like the game's icon), bigger at 2,500 / 5,000 / 10,000 kg, with a ring at their resupply range; a blast when destroyed
