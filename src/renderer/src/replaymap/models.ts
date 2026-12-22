@@ -507,14 +507,14 @@ export const isBigSam = (kind: string): boolean => ['sam', 'samLong', 'samMedium
 /** The 2D map symbol for a model kind (see SYMBOLS in icons.ts) */
 const SYMBOL_OF: Record<string, string> = {
   mbt: 'mbt', lightTank: 'lightTank', tank: 'mbt',
-  ifv: 'ifv', wheeledIfv: 'ifvW', apc: 'apcW', trackedApc: 'apc', armoredCar: 'car', buggy: 'car',
+  ifv: 'ifv', wheeledIfv: 'ifv', apc: 'apc', trackedApc: 'apc', armoredCar: 'car', buggy: 'car',
   reconTracked: 'recon', recon: 'recon',
-  atgmCar: 'atgmCar', atgmWheeled: 'atgmW', atgmTracked: 'atgm', atgm: 'atgm',
+  atgmCar: 'atgm', atgmWheeled: 'atgm', atgmTracked: 'atgm', atgm: 'atgm',
   truck: 'truck', trackedTruck: 'truck',
-  samLong: 'sam', samMedium: 'sam', sam: 'sam', shoradTracked: 'aa', shoradWheeled: 'aaW', shoradLight: 'aaLight', shorad: 'aa',
+  samLong: 'sam', samMedium: 'sam', sam: 'sam', shoradTracked: 'aa', shoradWheeled: 'aa', shoradLight: 'aa', shorad: 'aa',
   mlrs: 'mlrs', mlrsTracked: 'mlrs', ballistic: 'ballistic',
   mortar: 'mortar', mortarTurret: 'mortarHeavy', mortarHeavy: 'mortarHeavy',
-  artillery: 'arty', wheeledArty: 'artyW', arty: 'arty',
+  artillery: 'arty', wheeledArty: 'arty', arty: 'arty',
   attackHeli: 'attackHeli', gunshipHeli: 'attackHeli', smallHeli: 'attackHeli', droneHeli: 'attackHeli',
   heli: 'heli', mediumHeli: 'heli', heavyHeli: 'heli', tiltrotor: 'heli',
   fighter: 'fighter', stealthFighter: 'fighter', interceptor: 'fighter', strikeFighter: 'fighter', trainerJet: 'fighter', jet: 'fighter',
