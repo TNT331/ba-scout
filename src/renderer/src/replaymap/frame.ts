@@ -4,7 +4,7 @@ import type { ReplayView } from '@shared/replay/model'
 import type { ReplayScene, UnitTrack } from '@shared/replay/scene'
 import type { MapData } from './mapData'
 import type { Decal, Line, Mark, ModelDraw, Trail, ZoneDraw } from './renderer'
-import { modelOf, type ModelKind, isFixedWing, isBigSam, isJet } from './models'
+import { modelOf, type ModelKind, isFixedWing, isBigSam, isJet, isRotor } from './models'
 import { unitIconOf } from '@shared/replay/unitIcons'
 
 const AMMO = (raw as unknown as { ammo: Record<string, (string | number)[]> }).ammo
@@ -42,6 +42,8 @@ const BLAST: [number, number, number] = [1, 0.65, 0.3]
 const SUPPLY_RANGE = 75
 /** How long blasts and scorch marks last (s) */
 const TRAIL_LINGER = 2.5 // s a missile's smoke trail stays after it hits
+/** Burnt-out vehicles stay this long (s) */
+const HUSK_S = 600
 const BLAST_S = 1.2, SCORCH_S = 60, PULSE_S = 1.65, FLASH_S = 0.36
 /** Indirect fire by launcher: arc height (share of the distance) and speed over the ground (m/s) */
 const ARTY = { howitzer: { apex: 0.3, speed: 220 }, mortar: { apex: 0.5, speed: 180 }, rocket: { apex: 0.16, speed: 250 } }
@@ -62,6 +64,21 @@ const NEUTRAL: [number, number, number] = [0.85, 0.86, 0.88]
  * it starts moving 1 s before its next new position; a jump too fast for the unit (getting out of a vehicle,
  * entering a building) waits in place and then jumps, instead of sliding across the map.
  */
+/** Drawn height above the ground for a real one (m): near the ground unchanged, higher up stretched out more and more */
+export function altitudeOf(a: number): number {
+  return a <= 0 ? a : Math.min(a * (1 + Math.min(a, 300) / 150), 1600)
+}
+const lifted = new WeakSet<Float32Array>()
+const liftedScenes = new WeakSet<object>()
+function liftTrack(tr: UnitTrack, map: MapData): void {
+  if (lifted.has(tr.y as Float32Array)) return
+  for (let i = 0; i < tr.t.length; i++) {
+    const g = map.heightAt(tr.x[i], tr.z[i])
+    tr.y[i] = g + altitudeOf(tr.y[i] - g)
+  }
+  lifted.add(tr.y as Float32Array)
+}
+
 export function cleanTrack(tr: UnitTrack, maxSpeed: number): UnitTrack {
   const n = tr.t.length
   if (n < 3) return tr
@@ -158,6 +175,10 @@ export class FrameBuilder {
   private facing = new Map<number, number>()
   /** Each unit's shots (indices into shots, in time order), for aiming turrets */
   private shotsBy = new Map<number, number[]>()
+  /** Vehicle hits (health drops): time, unit, share of full health lost */
+  private hits: { t: number; net: number; k: number }[] = []
+  /** Helicopter pitch and bank, eased over time */
+  private heliAtt = new Map<number, [number, number]>()
   /** Shown turret turn and when, so turrets traverse at a natural rate */
   private turretAt = new Map<number, [number, number]>()
   /** Artillery fire missions: where one gun's rounds were aimed, and the shape of the order */
@@ -185,6 +206,13 @@ export class FrameBuilder {
     for (const [net, tr] of scene.tracks) {
       const u = this.unit.get(net)
       if (u) scene.tracks.set(net, cleanTrack(tr, isFixedWing(u.model) ? 700 : u.air ? 150 : 35))
+    }
+    // Height above the ground drawn exaggerated, so low-flying helicopters and high jets and bombers look very
+    // different (units and missiles alike, so missiles still meet their targets)
+    if (!liftedScenes.has(scene)) {
+      liftedScenes.add(scene)
+      for (const tr of scene.tracks.values()) liftTrack(tr, map)
+      for (const m of scene.missiles) liftTrack(m.track, map)
     }
     for (const [net, tr] of scene.tracks) {
       const out: [number, number][] = []
@@ -224,6 +252,17 @@ export class FrameBuilder {
       }
       if (pick >= 0) { this.shots[pick].hit = d.t; this.shots[pick].victim = d.victim }
     }
+    // Hits: every drop in a vehicle's health (from the replay), for a flash where it was hit
+    for (const [net, h] of scene.health ?? []) {
+      const u = this.unit.get(net)
+      if (!u || u.model.startsWith('inf') || h.length < 2) continue
+      const full = h[0][1] || 1
+      for (let i = 1; i < h.length; i++) {
+        const drop = (h[i - 1][1] - h[i][1]) / full
+        if (drop > 0.02) this.hits.push({ t: h[i][0], net, k: Math.min(1, drop) })
+      }
+    }
+    this.hits.sort((a, b) => a.t - b.t)
     // A unit killed by a missile dies when the missile gets there (the death is logged a moment before the hit)
     for (const m of scene.missiles) {
       const u = m.target != null ? this.unit.get(m.target) : undefined
@@ -297,6 +336,52 @@ export class FrameBuilder {
         this.turned.set(net, [now[0], 0, t])
         return { yaw: now[0], pitch: Math.max(-0.4, Math.min(0.4, now[1])), roll: Math.max(-0.7, Math.min(0.7, -0.004 * now[2] * rate)) }
       }
+    }
+    // Helicopters fly like helicopters: nose along the flight when moving, a slow turn on the spot when hovering; the
+    // nose dips to speed up and when cruising, lifts to slow down; they bank into turns (more at speed)
+    if (info && isRotor(info.model)) {
+      const vel = (at: number): [number, number] | null => {
+        const a = [0, 0, 0], b = [0, 0, 0]
+        if (!trackAt(tr, Math.max(tr.t[0], at - 0.5), a) || !trackAt(tr, Math.min(tr.t[tr.t.length - 1], at + 0.5), b)) return null
+        return [b[0] - a[0], b[2] - a[2]]
+      }
+      const v0 = vel(t - 0.6), v1 = vel(t), v2 = vel(t + 0.6)
+      const sp = v1 ? Math.hypot(v1[0], v1[1]) : 0
+      const prev = this.turned.get(net), att = this.heliAtt.get(net)
+      let yaw = prev ? prev[0] : this.facing.get(net) ?? 0
+      let yv = prev ? prev[1] : 0
+      const target = v1 && sp > 12 ? Math.atan2(v1[0], v1[1]) : yaw
+      let pitch = 0, roll = 0
+      if (v0 && v2 && v1) {
+        const s0 = Math.hypot(v0[0], v0[1]), s2 = Math.hypot(v2[0], v2[1])
+        const acc = (s2 - s0) / 1.2
+        let dy = Math.atan2(v2[0], v2[1]) - Math.atan2(v0[0], v0[1])
+        dy = Math.atan2(Math.sin(dy), Math.cos(dy))
+        const rate = s0 > 8 && s2 > 8 ? dy / 1.2 : 0
+        pitch = Math.max(-0.32, Math.min(0.25, -0.0028 * sp - 0.035 * acc))
+        roll = Math.max(-0.5, Math.min(0.5, -Math.atan((sp * rate) / 9.81)))
+      }
+      if (prev && t > prev[2] && t - prev[2] < 3) {
+        for (let left = t - prev[2]; left > 1e-4; left -= 0.02) {
+          const h = Math.min(0.02, left)
+          let d = target - yaw
+          d = Math.atan2(Math.sin(d), Math.cos(d))
+          yv += (2.2 * 2.2 * d - 2 * 2.2 * yv) * h
+          yv = Math.max(-0.9, Math.min(0.9, yv))
+          yaw += yv * h
+        }
+        // Attitude eases in (about half a second)
+        if (att) {
+          const a = 1 - Math.exp(-(t - prev[2]) / 0.45)
+          pitch = att[0] + (pitch - att[0]) * a
+          roll = att[1] + (roll - att[1]) * a
+        }
+      } else if (!(prev && t === prev[2])) { yaw = target; yv = 0 }
+      else if (att) { pitch = att[0]; roll = att[1] }
+      this.turned.set(net, [yaw, yv, t])
+      this.heliAtt.set(net, [pitch, roll])
+      this.facing.set(net, yaw)
+      return { yaw, pitch, roll }
     }
     let yaw = this.facing.get(net)
     let pitch = 0
@@ -567,13 +652,13 @@ export class FrameBuilder {
    */
   private missileClass(source: number | null | undefined, target: number | null | undefined): { kind: ModelKind; scale: number; col: number[]; trail: number; width: number; smoke: number; glow: number } {
     const from = source != null ? this.unit.get(source) : undefined, to = target != null ? this.unit.get(target) : undefined
-    if (from?.air && to?.air) return { kind: 'mAam', scale: 0.5, col: [0.75, 0.6, 1], trail: 3, width: 2.4, smoke: 0.55, glow: 0.7 }
+    if (from?.air && to?.air) return { kind: 'mAam', scale: 0.8, col: [0.95, 0.4, 1], trail: 2.5, width: 1.6, smoke: 0.3, glow: 0.8 }
     if (to?.air) {
-      if (from && isBigSam(from.model)) return { kind: 'mSamBig', scale: 0.75, col: [0.45, 0.85, 1], trail: 4.5, width: 4.5, smoke: 0.75, glow: 0.95 }
-      return { kind: 'mSam', scale: 0.45, col: [0.45, 0.85, 1], trail: 2.5, width: 2, smoke: 0.5, glow: 0.7 }
+      if (from && isBigSam(from.model)) return { kind: 'mSamBig', scale: 1.05, col: [0.45, 0.65, 1], trail: 3, width: 2.6, smoke: 0.38, glow: 0.95 }
+      return { kind: 'mSam', scale: 0.75, col: [0.3, 0.9, 1], trail: 2, width: 1.4, smoke: 0.28, glow: 0.8 }
     }
-    if (from?.air) return isJet(from.model) ? { kind: 'mAsm', scale: 0.6, col: [1, 0.45, 0.3], trail: 3, width: 3, smoke: 0.6, glow: 0.8 } : { kind: 'mAsm', scale: 0.45, col: [1, 0.45, 0.3], trail: 2, width: 2, smoke: 0.45, glow: 0.6 }
-    return { kind: 'mAtgm', scale: 0.35, col: [1, 0.72, 0.3], trail: 1.6, width: 1, smoke: 0.28, glow: 0.35 }
+    if (from?.air) return { kind: 'mAsm', scale: isJet(from.model) ? 0.9 : 0.75, col: [1, 0.32, 0.25], trail: 2, width: 1.6, smoke: 0.3, glow: 0.8 }
+    return { kind: 'mAtgm', scale: 0.65, col: [1, 0.62, 0.15], trail: 1.2, width: 0.9, smoke: 0.2, glow: 0.7 }
   }
   /** Health share left (0..1; 1 when unknown): the game's hit points against the unit's first (full) value */
   healthAt(net: number, t: number): number {
@@ -621,26 +706,50 @@ export class FrameBuilder {
     }
     const p = [0, 0, 0], q = [0, 0, 0]
     const units = this.units(t)
-    // Wrecks: a burnt-out vehicle stays for the rest of the game (smoking for the first 20 s); infantry and aircraft
+    // Wrecks: a burnt-out vehicle stays 10 minutes (smoking for the first 20 s); infantry and aircraft
     // leave a cross that fades over 20 s
     for (const [net, u] of this.unit) {
       if (u.death == null || t < u.death) continue
       const husk = use3d && !u.air && !u.model.startsWith('inf')
+      // Aircraft just vanish (a blast where they were hit, no marker left in the sky)
+      if (u.air && t > u.death + PULSE_S) continue
       if (!husk && t > u.death + 20) continue
+      if (husk && t > u.death + HUSK_S) continue
       const tr = this.scene.tracks.get(net)
       if (!tr || !trackAt(tr, Math.min(u.death, (tr.end ?? u.death) - 0.01), p)) continue
+      // Died inside a building: the marker sits on its roof
+      if (!u.air && this.map.boxes) {
+        const b = this.buildingAt(p[0], p[2])
+        if (b >= 0) p[1] = this.map.heightAt(p[0], p[2]) + this.map.boxes[b * 6 + 5] + 0.5
+      }
       if (use3d && !u.air && !u.model.startsWith('inf')) {
         // Burnt-out wreck where it died, smoking for 20 s
         const y = Math.max(p[1], this.map.heightAt(p[0], p[2]) + 0.4), age = t - u.death
-        models.push({ kind: u.model, x: p[0], y, z: p[2], yaw: this.turned.get(net)?.[0] ?? this.facing.get(net) ?? 0, pitch: 0, roll: 0.04, r: 0.16, g: 0.15, b: 0.14 })
+        models.push({ kind: u.model, x: p[0], y, z: p[2], yaw: this.turned.get(net)?.[0] ?? this.facing.get(net) ?? 0, pitch: 0, roll: 0.04, r: 0.16, g: 0.15, b: 0.14, wreck: true })
         if (opts.effects && age < 20)
           for (let k = 0; k < 3; k++) {
             const ph = (t * 0.4 + k / 3 + (net % 89) / 89) % 1
             marks.push({ x: p[0] + Math.sin(ph * 6 + k) * 2, y: y + 3 + ph * 24, z: p[2] + Math.cos(ph * 5 + k) * 2, r: 0.4, g: 0.4, b: 0.42, a: 0.6 * (1 - ph) * (1 - age / 20), size: 24 + ph * 44, shape: 7 })
           }
-      } else marks.push({ x: p[0], y: p[1], z: p[2], r: u.color[0], g: u.color[1], b: u.color[2], a: 0.85 * (1 - (t - u.death) / 20), size: 9, shape: 3 })
+      } else if (!u.air) marks.push({ x: p[0], y: p[1], z: p[2], r: u.color[0], g: u.color[1], b: u.color[2], a: 0.85 * (1 - (t - u.death) / 20), size: 9, shape: 3 })
       const pa = (t - u.death) / PULSE_S
       if (opts.effects && pa < 1) decal(p[0], p[1], p[2], 0, 8 + 52 * (1 - (1 - pa) ** 1.45), 3, pa, BLAST)
+    }
+    // Vehicle hits: a quick white flash and a short burst of fire on the vehicle, bigger for a harder hit (no ring:
+    // rings are for area weapons)
+    if (opts.effects) {
+      const HIT_S = 0.7
+      let lo = 0, hi = this.hits.length
+      while (lo < hi) { const m = (lo + hi) >> 1; if (this.hits[m].t < t - HIT_S) lo = m + 1; else hi = m }
+      for (let k = lo; k < this.hits.length && this.hits[k].t <= t; k++) {
+        const h = this.hits[k], u = this.unit.get(h.net), tr = this.scene.tracks.get(h.net)
+        if (!u || !tr || !trackAt(tr, t, p)) continue
+        if (u.death != null && t > u.death + 0.05 && h.t < u.death - 0.05) continue
+        const age = (t - h.t) / HIT_S
+        const y = u.air ? p[1] : Math.max(p[1], this.map.heightAt(p[0], p[2]) + 0.4) + 2
+        if (age < 0.35) marks.push({ x: p[0], y, z: p[2], r: 1, g: 0.9, b: 0.65, a: 1 - age / 0.35, size: 14 + 22 * h.k, shape: 5 })
+        marks.push({ x: p[0], y: y + 1, z: p[2], r: 1, g: 0.55, b: 0.2, a: 0.85 * (1 - age), size: 9 + 12 * h.k * (1 - age * 0.5), shape: 5 })
+      }
     }
     if (opts.effects) {
       // Scorch marks of every shell and bomb that has landed so far: they stay for the rest of the game, fading to
@@ -735,7 +844,7 @@ export class FrameBuilder {
           } else {
             const ia = age - flight
             if (ia < BLAST_S) {
-              if (!bomb && this.artyStyle(s.shooter) !== 'rocket') decal(tx, ty, tz, Math.max(s.aoe, 4), 9, 5, ia / BLAST_S, [1, 1, 1])
+              if (!bomb && this.artyStyle(s.shooter) !== 'rocket') decal(tx, ty, tz, Math.max(s.aoe * 0.85, 4), 9, 5, ia / BLAST_S, [1, 1, 1])
               else decal(tx, ty, tz, Math.max(s.aoe, 2), 6, 1, ia / BLAST_S, BLAST)
             }
             if (ia < 0.25) marks.push({ x: tx, y: ty + 2, z: tz, r: 1, g: 0.8, b: 0.5, a: 1 - ia / 0.25, size: 22, shape: 5 })
@@ -796,17 +905,21 @@ export class FrameBuilder {
             shell(cl.kind, p[0], p[1], p[2], p[0] - q[0], p[1] - q[1], p[2] - q[2], cl.scale, cl.col)
           }
           const pts: number[] = [p[0], p[1], p[2]]
-          // At most 400 m long: very fast missiles (long-range SAMs) would otherwise draw kilometres
+          // A thin smoke trail behind the missile (its length by class, at most 400 m), so the missile itself stands out
           let len = 0
-          for (let k = 1; k <= 60; k++) {
+          for (let k = 1; k <= Math.round(cl.trail / 0.05); k++) {
             if (!trackAt(tr, tNow - k * 0.05, q, Infinity)) break
             const n = pts.length
             len += Math.hypot(q[0] - pts[n - 3], q[1] - pts[n - 2], q[2] - pts[n - 1])
             if (len > 400) break
             pts.push(q[0], q[1], q[2])
           }
-          trails.push({ pts, r: 0.85, g: 0.86, b: 0.88, a: 0.55 * fade, width: 2.5 })
-          if (!ended) trails.push({ pts: pts.slice(0, 30), r: 1, g: 0.75, b: 0.4, a: 0.9, width: 1.5 })
+          trails.push({ pts, r: 0.72 + cl.col[0] * 0.2, g: 0.72 + cl.col[1] * 0.2, b: 0.74 + cl.col[2] * 0.2, a: cl.smoke * fade, width: cl.width })
+          if (!ended) {
+            // Bright motor flame in the class colour, and a glowing dot so the missile reads from far away
+            trails.push({ pts: pts.slice(0, 15), r: Math.min(1, cl.col[0] + 0.3), g: Math.min(1, cl.col[1] + 0.3), b: Math.min(1, cl.col[2] + 0.3), a: cl.glow, width: cl.width * 1.2 })
+            marks.push({ x: p[0], y: p[1], z: p[2], r: cl.col[0], g: cl.col[1], b: cl.col[2], a: 0.9, size: 7 + cl.scale * 5, shape: 5 })
+          }
           continue
         }
         let prev = [p[0], p[1], p[2]]
@@ -917,6 +1030,14 @@ export class FrameBuilder {
         let kind = info.model
         if (kind.startsWith('inf') && hp < 1) kind = `inf${Math.max(1, Math.ceil((Number(kind.slice(3)) || 3) * hp - 1e-6))}` as ModelKind
         const dim = kind.startsWith('inf') ? 1 : 0.55 + 0.45 * hp
+        if (info.air) {
+          // Height line down to the ground and a shadow under it, so how high it flies reads at a glance
+          const g = this.map.heightAt(u.x, u.z)
+          if (u.y - g > 6) {
+            lines.push({ x0: u.x, y0: u.y, z0: u.z, x1: u.x, y1: g, z1: u.z, r: c[0], g: c[1], b: c[2], a: 0.28 })
+            marks.push({ x: u.x, y: g + 0.5, z: u.z, r: 0.02, g: 0.03, b: 0.05, a: 0.55, size: 9, shape: 7 })
+          }
+        }
         models.push({ kind, x: u.x, y: u.y, z: u.z, yaw: h.yaw, pitch: h.pitch, roll: h.roll, r: c[0] * dim, g: c[1] * dim, b: c[2] * dim, scale: sc, turret: tur })
         if (!kind.startsWith('inf') && hp < 0.66 && opts.effects) {
           const bad = hp < 0.33

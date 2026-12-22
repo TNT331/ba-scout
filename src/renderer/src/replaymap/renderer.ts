@@ -35,6 +35,8 @@ export interface ModelDraw {
   turret?: number
   /** Lean to the side (radians, about the length axis) */
   roll?: number
+  /** A wreck: hidden behind buildings and trees like the scenery (no faint copy through them) */
+  wreck?: boolean
 }
 
 /** A wide line in screen pixels (trails, tracers) */
@@ -99,11 +101,25 @@ out vec2 v_uv; out vec3 v_n; out vec2 v_xz;
 void main(){ v_uv = a_pos.xz / u_size; v_n = a_nrm; v_xz = a_pos.xz; gl_Position = u_mvp * vec4(a_pos, 1.0); }`
 const TERRAIN_FS = `
 in vec2 v_uv; in vec3 v_n; in vec2 v_xz;
-uniform sampler2D u_tex; uniform vec3 u_sun; uniform float u_px;
+uniform sampler2D u_tex; uniform sampler2D u_mask; uniform sampler2D u_shade; uniform int u_sdf; uniform vec3 u_sun; uniform float u_px;
 uniform int u_nz; uniform vec4 u_zr[16]; uniform vec3 u_zrot[16]; uniform vec3 u_zc[16];
 out vec4 o;
 void main(){
-  vec3 c = texture(u_tex, v_uv).rgb;
+  vec3 c;
+  if (u_sdf == 1) {
+    // Ground types drawn from distance fields: edges stay sharp at any zoom (and soft, not jagged, from far away)
+    vec4 d = (texture(u_mask, v_uv) * 255.0 - 128.0) / 24.0;
+    vec4 aa = max(fwidth(d), vec4(0.002)) * 0.75;
+    vec4 w = smoothstep(-aa, aa, d);
+    c = vec3(30.0, 38.0, 52.0) / 255.0;
+    c = mix(c, vec3(46.0, 56.0, 72.0) / 255.0, w.a);
+    c = mix(c, vec3(20.0, 44.0, 36.0) / 255.0, w.g);
+    c = mix(c, vec3(16.0, 30.0, 52.0) / 255.0, w.b);
+    c = mix(c, vec3(54.0, 67.0, 88.0) / 255.0, w.r);
+    // A darker band just outside the forest edge
+    c *= 1.0 - 0.2 * (1.0 - w.g) * smoothstep(-1.2, -0.5, d.g);
+    c *= texture(u_shade, v_uv).r * 1.3016;
+  } else c = texture(u_tex, v_uv).rgb;
   float l = 0.55 + 0.6 * max(dot(normalize(v_n), u_sun), 0.0);
   c *= l;
   for (int i = 0; i < 16; i++) {
@@ -321,6 +337,13 @@ void main(){
     // Artillery fire mission, on the ground while the rounds are coming: a dotted outline in a soft grey tint.
     // Line: a long capsule along yaw; area: an ellipse; point: a circle with a cross. p = width / length
     float k = clamp(p, 0.05, 1.0), sd;
+    if (v_t < 7.5) {
+      // Line fire: just two thin lines along the sides, in a very washed-out tint
+      float lw = max(fwidth(v_uv.x), 0.002);
+      float side = 1.0 - smoothstep(lw * 0.8, lw * 1.8, abs(abs(v_uv.x) - k));
+      float ends = 1.0 - smoothstep(0.9, 1.0, abs(v_uv.y));
+      o = vec4(mix(v_c, vec3(0.86, 0.88, 0.9), 0.65), side * ends * 0.26); return;
+    }
     if (v_t < 7.5) sd = length(vec2(v_uv.x, max(abs(v_uv.y) - (1.0 - k), 0.0))) - k;
     else if (v_t < 8.5) sd = (length(vec2(v_uv.x / k, v_uv.y)) - 1.0) * k;
     else sd = r - 0.96;
@@ -405,6 +428,8 @@ export class MapRenderer {
   private vaos: Record<string, WebGLVertexArrayObject> = {}
   private counts: Record<string, number> = {}
   private tex: WebGLTexture | null = null
+  private maskTex: WebGLTexture | null = null
+  private shadeTex: WebGLTexture | null = null
   private markBuf: WebGLBuffer
   private trailBuf: WebGLBuffer
   private decalBuf: WebGLBuffer
@@ -480,6 +505,8 @@ export class MapRenderer {
     const gl = this.gl
     this.map = m
     this.tex = texture(gl, m.color)
+    this.maskTex = m.mask && m.shade ? texture(gl, m.mask) : null
+    this.shadeTex = m.mask && m.shade ? texture(gl, m.shade) : null
     const t = terrainMesh(m)
     this.vaos.terrain = gl.createVertexArray()!
     gl.bindVertexArray(this.vaos.terrain)
@@ -604,6 +631,16 @@ export class MapRenderer {
     gl.activeTexture(gl.TEXTURE0)
     gl.bindTexture(gl.TEXTURE_2D, this.tex)
     gl.uniform1i(gl.getUniformLocation(tp, 'u_tex'), 0)
+    gl.uniform1i(gl.getUniformLocation(tp, 'u_sdf'), this.maskTex ? 1 : 0)
+    if (this.maskTex && this.shadeTex) {
+      gl.activeTexture(gl.TEXTURE1)
+      gl.bindTexture(gl.TEXTURE_2D, this.maskTex)
+      gl.uniform1i(gl.getUniformLocation(tp, 'u_mask'), 1)
+      gl.activeTexture(gl.TEXTURE3)
+      gl.bindTexture(gl.TEXTURE_2D, this.shadeTex)
+      gl.uniform1i(gl.getUniformLocation(tp, 'u_shade'), 3)
+      gl.activeTexture(gl.TEXTURE0)
+    }
     gl.bindVertexArray(this.vaos.terrain)
     gl.drawElements(gl.TRIANGLES, this.counts.terrain, gl.UNSIGNED_INT, 0)
     gl.disable(gl.CULL_FACE)
@@ -631,6 +668,8 @@ export class MapRenderer {
       gl.bindVertexArray(this.vaos.tree)
       gl.drawArraysInstanced(gl.TRIANGLES, 0, this.counts.cone, this.counts.tree)
     }
+    // Smoke screens, under the units (units stay clearly visible through the smoke)
+    this.decals(mvp, decals.filter((d) => d.type === 10), false)
     // Unit and projectile models (depth tested, so buildings hide them; they're scaled up when zoomed out)
     if (models.length) {
       const mp = this.progs.model
@@ -654,8 +693,11 @@ export class MapRenderer {
         if (l) l.push(m)
         else byKind.set(m.kind, [m])
       }
-      const batches: [{ vao: WebGLVertexArrayObject; n: number }, number][] = []
-      for (const [kind, list] of byKind) {
+      const batches: [{ vao: WebGLVertexArrayObject; n: number }, number, number][] = []
+      for (const [kind, all0] of byKind) {
+        // Live units first: only they get the faint copy through buildings and trees
+        const list = all0.some((m) => m.wreck) ? [...all0.filter((m) => !m.wreck), ...all0.filter((m) => m.wreck)] : all0
+        const live = list.reduce((n, m) => n + (m.wreck ? 0 : 1), 0)
         // Squad models (one per squad size) are made the first time they're needed
         const v = this.modelVao.get(kind) ?? this.addModel(kind, renderMesh(kind))
         gl.useProgram(mp)
@@ -669,12 +711,13 @@ export class MapRenderer {
         }
         gl.bindBuffer(gl.ARRAY_BUFFER, v.ib)
         gl.bufferData(gl.ARRAY_BUFFER, d, gl.STREAM_DRAW)
-        batches.push([v, list.length])
+        batches.push([v, list.length, live])
       }
-      const all = (): void => {
-        for (const [v, n] of batches) {
+      const all = (liveOnly = false): void => {
+        for (const [v, n, live] of batches) {
+          if (liveOnly && !live) continue
           gl.bindVertexArray(v.vao)
-          gl.drawArraysInstanced(gl.TRIANGLES, 0, v.n, n)
+          gl.drawArraysInstanced(gl.TRIANGLES, 0, v.n, liveOnly ? live : n)
         }
       }
       const pass = gl.getUniformLocation(mp, 'u_pass'), alpha = gl.getUniformLocation(mp, 'u_alpha')
@@ -686,7 +729,7 @@ export class MapRenderer {
       gl.depthMask(false)
       gl.uniform1f(pass, 1)
       gl.uniform1f(alpha, 0.35)
-      all()
+      all(true)
       // Then the see-through models: depth first, then colour on the front-most surface only (no inner edges)
       gl.depthFunc(gl.LESS)
       gl.depthMask(true)
@@ -735,8 +778,6 @@ export class MapRenderer {
     }
     // Lines (tracers, trails) and marks (units, impacts) on top of everything, so units in tree lines stay visible
     gl.disable(gl.DEPTH_TEST)
-    // Smoke screens over the units they hide
-    this.decals(mvp, decals.filter((d) => d.type === 10), false)
     // Aim rings, blasts and kill pulses glow over everything (so they show in towns and tree lines too)
     this.decals(mvp, decals.filter((d) => d.type !== 2 && d.type !== 6 && d.type !== 10), true)
     gl.enable(gl.BLEND)

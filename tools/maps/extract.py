@@ -5,6 +5,8 @@ Run on files copied from the game folder (StreamingAssets): the map's MapSetting
   ground.png  ground height, 16-bit split into R (high) and G (low) bytes, 1 px = 12 m
   bld.png     building height above ground in metres (0 = none), 1 px = 3 m
   buildings.bin  the same buildings as rotated boxes: uint32 count, then per box float32 cx, cz, w, d, yaw, height
+  mask.webp   ground types as distance fields (roads, forest, water, paved), 1 px = 3 m: sharp edges at any zoom
+  shade.webp  hill shading, 1 px = 3 m
   color.webp  our own map style (ground types + hill shading), 1 px = 1.5 m (drawn at twice the bake's resolution)
 Image row 0 is z = 0 (the game's Z), column 0 is x = 0."""
 import sys, os, json, math, glob
@@ -47,6 +49,40 @@ def paint(gt, ground, size, k):
     edge = ndimage.binary_dilation(forest, iterations=k) & ~forest
     col[edge] *= 0.8
     return np.clip(col, 0, 255).astype('u1')
+
+# Ground types as distance fields (mask.webp): one channel each for roads (R), forest (G), water (B), paved / built-up
+# ground (A). Each pixel holds the distance to that type's edge (128 = on the edge, 24 steps per 3 m pixel, more inside),
+# so the map shader can draw edges sharp at any zoom instead of a blurry picture
+SDF_GROUPS = [('road', 'bridge'), ('forest',), ('water',), ('paved', 'building', 'sand')]
+SDF_SCALE = 24
+
+def sdf_masks(gt, k=2):
+    H, W = gt.shape
+    names = ['ground'] + [n for n in dict.fromkeys(GROUND.values()) if n != 'ground']
+    best = np.full((H * k, W * k), -1.0, 'f4'); lab = np.zeros((H * k, W * k), 'u1')
+    for li, name in enumerate(names):
+        ids = [g for g, n in GROUND.items() if n == name]
+        m = np.isin(gt, ids) if name != 'ground' else ~np.isin(gt, [g for g in GROUND if GROUND[g] != 'ground'])
+        if not m.any(): continue
+        v = ndimage.zoom(ndimage.gaussian_filter(m.astype('f4'), 0.6), k, order=1) * WEIGHT.get(name, 1.0)
+        up = v > best; best[up] = v[up]; lab[up] = li
+    del best
+    out = np.zeros((H, W, 4), 'u1')
+    for ch, group in enumerate(SDF_GROUPS):
+        m = np.isin(lab, [names.index(n) for n in group if n in names])
+        if not m.any(): out[..., ch] = 0; continue
+        inside = ndimage.distance_transform_edt(m).astype('f4')
+        outside = ndimage.distance_transform_edt(~m).astype('f4')
+        d = np.where(m, inside - 0.5, 0.5 - outside) / k  # in bake pixels
+        d = d[k // 2::k, k // 2::k][:H, :W]
+        out[..., ch] = np.clip(np.rint(128 + d * SDF_SCALE), 0, 255).astype('u1')
+    return out
+
+def shade_of(ground, size, W):
+    """Hill shading from the ground height (smooth: kept at the bake's resolution)"""
+    px = size[0] / W
+    gy, gx = np.gradient(ndimage.gaussian_filter(ground, 1.0), px)
+    return np.clip(np.rint(128 * np.clip(1 + (-gx * 0.7 - gy * 0.7) * 1.4, 0.7, 1.3) / 1.3 * 1.99), 0, 255).astype('u1')
 
 def find_settings(bundle_path):
     b = read_bundle(open(bundle_path, 'rb').read())
@@ -207,6 +243,8 @@ def build(slug, scene, bundle_path, mission_path, out_root):
     Image.fromarray(np.rint(bh).astype('u1')).save(os.path.join(out, 'bld.png'), optimize=True)
     save_boxes(boxes_of(bh, size), out)
     save_forest(gt == 2, out)
+    Image.fromarray(sdf_masks(gt), 'RGBA').save(os.path.join(out, 'mask.webp'), lossless=True, method=6)
+    Image.fromarray(shade_of(ground, size, W)).save(os.path.join(out, 'shade.webp'), quality=90, method=6)
     col = paint(gt, ground, size, UPSCALE)
     Image.fromarray(col).save(os.path.join(out, 'color.webp'), quality=86, method=6)
     meta = {'scene': scene, 'size': size, 'grid': [gw, gh], 'tex': [W, H], 'hmin': round(hmin, 2),

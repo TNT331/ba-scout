@@ -36,7 +36,7 @@ export const CATEGORIES = [
   'droneMale',
   'droneHale',
   'droneStealth',
-  'droneSmall',
+  'droneSmall', 'droneHeli',
   'fighter',
   'stealthFighter',
   'interceptor',

@@ -203,7 +203,7 @@ export function ReplayGraphs({ r, time, onTime }: { r: ReplayView; time: number;
               <text className="rg-plab" x={x(s) + 4} y={pad.t + 10}>{t(['Phase 1', 'Phase 2', 'Phase 3'][i])}</text>
             </g>
           ))}
-          {[s0, ...Array.from({ length: Math.floor(r.length / 300) + 1 }, (_, i) => i * 300).filter((s) => s >= s0 + 90)].map((s) => (
+          {[s0, ...Array.from({ length: Math.floor(r.length / 300) + 1 }, (_, i) => i * 300).filter((s) => x(s) - x(s0) > 34)].map((s) => (
             <text key={s} className="rg-xlab" x={x(s)} y={H - 6} textAnchor={s === s0 ? 'start' : 'middle'}>{clock(s)}</text>
           ))}
           {shown.map((l) => (

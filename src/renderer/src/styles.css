@@ -4404,19 +4404,57 @@ body.winter .content::after {
   width: 400px;
   height: 290px;
 }
+/* Full screen: the whole window; with the stats panel open, the map stops at the panel */
 .rmap.full {
-  inset: 0 34vw 0 0;
+  inset: 0;
   border-radius: 0;
   border: 0;
   z-index: 61;
 }
-.page.rp-full {
+.rmap.full.with-stats {
+  right: var(--rp-panel);
+}
+.rmap.half {
+  inset: 0 50vw 0 0;
+  border-radius: 0;
+  border: 0;
+  z-index: 61;
+}
+:root {
+  --rp-panel: clamp(580px, 38vw, 760px);
+}
+/* The stats next to the map: a side panel in full screen, the other half in half mode */
+.page.rp-full,
+.page.rp-half {
   position: fixed;
-  inset: 0 0 0 66vw;
+  inset: 0 0 0 auto;
+  width: var(--rp-panel);
   z-index: 60;
   overflow: auto;
   background: var(--bg);
   padding: 12px 14px 40px;
+  box-sizing: border-box;
+}
+.page.rp-half {
+  width: 50vw;
+}
+/* Stats panel collapsed: only the map (a child of the page) stays */
+.page.rp-hidden {
+  width: 0;
+  padding: 0;
+  overflow: visible;
+}
+.page.rp-hidden > :not(.rmap) {
+  display: none;
+}
+.rmap-views {
+  display: inline-flex;
+  gap: 2px;
+}
+.rmap-btn svg {
+  display: block;
+  width: 14px;
+  height: 14px;
 }
 .page.rp-with-map {
   padding-bottom: 320px;
@@ -4515,12 +4553,106 @@ body.winter .content::after {
   font: 600 13px var(--f-num);
   text-shadow: 0 1px 3px #000;
 }
-.rmap-scrub {
+/* Playback controls: one dark dock at the bottom with an amber accent, so they stand out from the map */
+.rmap-player {
   position: absolute;
-  left: 16px;
-  right: 16px;
-  bottom: 14px;
-  width: calc(100% - 32px);
+  left: 10px;
+  right: 10px;
+  bottom: 10px;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 7px 10px 8px;
+  border-radius: 8px;
+  background: rgba(10, 12, 16, 0.86);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+}
+input.rmap-scrub {
+  width: 100%;
+  height: 14px;
+  margin: 0;
+  background: transparent;
+  -webkit-appearance: none;
+  appearance: none;
+  cursor: pointer;
+}
+input.rmap-scrub::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, #f5a623 var(--p, 0%), rgba(255, 255, 255, 0.18) var(--p, 0%));
+}
+input.rmap-scrub::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 13px;
+  height: 13px;
+  margin-top: -4.5px;
+  border-radius: 50%;
+  background: #ffd27a;
+  border: 2px solid #1a1206;
+  box-shadow: 0 0 6px rgba(245, 166, 35, 0.7);
+}
+.rmap-ctl {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.rmap-ctl button {
+  display: grid;
+  place-items: center;
+  min-width: 28px;
+  height: 26px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: #e9eef2;
+  font: 600 12px var(--f-num);
+  cursor: pointer;
+}
+.rmap-ctl button:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+.rmap-ctl button svg {
+  width: 14px;
+  height: 14px;
+}
+.rmap-ctl button.play {
+  min-width: 34px;
+  background: #f5a623;
+  color: #1a1206;
+}
+.rmap-ctl button.play:hover {
+  background: #ffbb45;
+}
+.rmap-clock {
+  padding: 0 8px;
+  color: #fff;
+  font: 600 13px var(--f-num);
+  white-space: nowrap;
+}
+.rmap-clock i {
+  font-style: normal;
+  color: rgba(255, 255, 255, 0.45);
+  font-weight: 500;
+}
+.rmap-speeds {
+  display: inline-flex;
+  margin-left: auto;
+  padding: 2px;
+  gap: 2px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.06);
+}
+.rmap-speeds button {
+  min-width: 30px;
+  height: 22px;
+  color: rgba(255, 255, 255, 0.65);
+}
+.rmap-speeds button.on {
+  background: #f5a623;
+  color: #1a1206;
 }
 /* Kill feed, top left under the controls */
 .rmap-feed {
@@ -4536,11 +4668,11 @@ body.winter .content::after {
 .rmap-kill {
   display: flex;
   align-items: center;
-  gap: 7px;
-  padding: 3px 9px;
+  gap: 8px;
+  padding: 4px 10px;
   border-radius: 5px;
   background: rgba(14, 19, 27, 0.7);
-  font-size: 11px;
+  font-size: 12.5px;
   white-space: nowrap;
 }
 .rmap-kill b {
@@ -4554,7 +4686,7 @@ body.winter .content::after {
 }
 .rmap-ku i {
   display: block;
-  height: 18px;
+  height: 22px;
   -webkit-mask-size: contain;
   mask-size: contain;
   -webkit-mask-repeat: no-repeat;
@@ -4566,15 +4698,17 @@ body.winter .content::after {
   font-style: normal;
   font-weight: 600;
 }
+/* Unit points in the game's gold */
 .rmap-ku small {
-  font-size: 9.5px;
-  color: var(--dim);
+  font-size: 11px;
+  font-weight: 600;
+  color: #f5c542;
   font-variant-numeric: tabular-nums;
 }
 .rmap-kx {
   flex: none;
-  width: 13px;
-  height: 13px;
+  width: 15px;
+  height: 15px;
 }
 .rmap-tip {
   position: absolute;

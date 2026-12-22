@@ -318,37 +318,38 @@ function make(kind: ModelKind): Mesh {
       b.box(0, 0, -1.4, 0.9, 0.04, 0.4, 1); b.box(0, 0, -1.4, 0.04, 0.9, 0.4, 1)
       b.box(0, 0, 0.4, 0.5, 0.03, 0.3, 1); b.box(0, 0, 0.4, 0.03, 0.5, 0.3, 1)
       return b.done(true)
-    // Missiles: white bodies, the class colour on the nose (paint 0), each with its own shape
+    // Missiles: bodies in their class colour (paint 0: amber anti-tank, cyan SAM, blue long-range SAM, magenta air-to-air,
+    // red air-to-ground), white nose and fins, each with its own shape
     case 'mAtgm':
       // Short, fat body with a big cruciform wing in the middle and a tracker flare at the tail
-      b.lathe('z', [0, 0, 0], [[0.06, -0.6], [0.11, -0.5], [0.11, 0.35], [0.09, 0.5], [0, 0.6]], 1, 8, 1, 1, 0, false)
-      b.lathe('z', [0, 0, 0], [[0.1, 0.3], [0.1, 0.5], [0, 0.62]], 0, 8, 1, 1, 0, false)
+      b.lathe('z', [0, 0, 0], [[0.06, -0.6], [0.11, -0.5], [0.11, 0.35], [0.09, 0.5], [0, 0.6]], 0, 8, 1, 1, 0, false)
+      b.lathe('z', [0, 0, 0], [[0.1, 0.3], [0.1, 0.5], [0, 0.62]], 1, 8, 1, 1, 0, false)
       b.box(0, 0, -0.05, 0.75, 0.025, 0.22, 1); b.box(0, 0, -0.05, 0.025, 0.75, 0.22, 1)
       return b.done(true)
     case 'mSam':
       // Shoulder / short-range SAM: thin and long, small canards at the nose, fins at the tail
-      b.lathe('z', [0, 0, 0], [[0.05, -0.8], [0.06, -0.7], [0.06, 0.6], [0, 0.85]], 1, 8, 1, 1, 0, false)
-      b.lathe('z', [0, 0, 0], [[0.06, 0.45], [0.06, 0.62], [0, 0.85]], 0, 8, 1, 1, 0, false)
+      b.lathe('z', [0, 0, 0], [[0.05, -0.8], [0.06, -0.7], [0.06, 0.6], [0, 0.85]], 0, 8, 1, 1, 0, false)
+      b.lathe('z', [0, 0, 0], [[0.06, 0.45], [0.06, 0.62], [0, 0.85]], 1, 8, 1, 1, 0, false)
       b.box(0, 0, 0.45, 0.28, 0.02, 0.1, 1); b.box(0, 0, 0.45, 0.02, 0.28, 0.1, 1)
       b.box(0, 0, -0.68, 0.36, 0.02, 0.14, 1); b.box(0, 0, -0.68, 0.02, 0.36, 0.14, 1)
       return b.done(true)
     case 'mSamBig':
       // Long-range SAM: big, long body with a sharp nose and large tail fins
-      b.lathe('z', [0, 0, 0], [[0.16, -2.6], [0.2, -2.4], [0.2, 1.6], [0.1, 2.3], [0, 2.6]], 1, 10, 1, 1, 0, false)
-      b.lathe('z', [0, 0, 0], [[0.18, 1.5], [0.18, 1.8], [0.1, 2.3], [0, 2.6]], 0, 10, 1, 1, 0, false)
+      b.lathe('z', [0, 0, 0], [[0.16, -2.6], [0.2, -2.4], [0.2, 1.6], [0.1, 2.3], [0, 2.6]], 0, 10, 1, 1, 0, false)
+      b.lathe('z', [0, 0, 0], [[0.18, 1.5], [0.18, 1.8], [0.1, 2.3], [0, 2.6]], 1, 10, 1, 1, 0, false)
       b.box(0, 0, -2.2, 1.0, 0.04, 0.5, 1); b.box(0, 0, -2.2, 0.04, 1.0, 0.5, 1)
       return b.done(true)
     case 'mAam':
       // Air-to-air: slender, long strakes along the body, delta fins at the tail
-      b.lathe('z', [0, 0, 0], [[0.07, -1.5], [0.08, -1.4], [0.08, 1.1], [0, 1.5]], 1, 8, 1, 1, 0, false)
-      b.lathe('z', [0, 0, 0], [[0.08, 0.9], [0.08, 1.15], [0, 1.5]], 0, 8, 1, 1, 0, false)
+      b.lathe('z', [0, 0, 0], [[0.07, -1.5], [0.08, -1.4], [0.08, 1.1], [0, 1.5]], 0, 8, 1, 1, 0, false)
+      b.lathe('z', [0, 0, 0], [[0.08, 0.9], [0.08, 1.15], [0, 1.5]], 1, 8, 1, 1, 0, false)
       b.box(0, 0, 0.1, 0.3, 0.02, 1.4, 1); b.box(0, 0, 0.1, 0.02, 0.3, 1.4, 1)
       b.box(0, 0, -1.3, 0.55, 0.02, 0.3, 1); b.box(0, 0, -1.3, 0.02, 0.55, 0.3, 1)
       return b.done(true)
     case 'mAsm':
       // Air-to-ground: heavy body with flat pop-out wings
-      b.lathe('z', [0, 0, 0], [[0.14, -1.6], [0.18, -1.45], [0.18, 1.0], [0.12, 1.45], [0, 1.6]], 1, 8, 1, 1, 0, false)
-      b.lathe('z', [0, 0, 0], [[0.17, 0.9], [0.17, 1.1], [0.12, 1.45], [0, 1.6]], 0, 8, 1, 1, 0, false)
+      b.lathe('z', [0, 0, 0], [[0.14, -1.6], [0.18, -1.45], [0.18, 1.0], [0.12, 1.45], [0, 1.6]], 0, 8, 1, 1, 0, false)
+      b.lathe('z', [0, 0, 0], [[0.17, 0.9], [0.17, 1.1], [0.12, 1.45], [0, 1.6]], 1, 8, 1, 1, 0, false)
       b.box(0, 0, -0.1, 1.5, 0.04, 0.4, 1)
       b.box(0, 0, -1.4, 0.6, 0.03, 0.25, 1); b.box(0, 0, -1.4, 0.03, 0.6, 0.25, 1)
       return b.done(true)
@@ -414,7 +415,8 @@ export function categoryOf(name: string, cat: number, role: number): Category {
   if (role === 100 || (cat === 0 && role === 70) || (cat === 4 && role === 100)) {
     if (has(/Global Hawk/)) return 'droneHale'
     if (has(/RQ-170|Okhotnik/)) return 'droneStealth'
-    if (has(/Shadow|Korsar|Termit|Balloon/)) return 'droneSmall'
+    if (has(/Termit/)) return 'droneHeli'
+    if (has(/Shadow|Korsar|Balloon/)) return 'droneSmall'
     return 'droneMale'
   }
   if (role === 11) return has(/Sprut|PT-76|Sheridan|M8 AGS|Booker|Scimitar|Uran/) ? 'lightTank' : 'mbt'
@@ -466,7 +468,7 @@ const LEGACY: Record<Category, ModelKind> = {
   samLong: 'sam', samMedium: 'shorad', shoradTracked: 'shorad', shoradWheeled: 'shorad', shoradLight: 'atgm', mlrs: 'mlrs', mlrsTracked: 'mlrs',
   ballistic: 'sam', mortar: 'mortar', mortarTurret: 'mortar', mortarHeavy: 'mortar', artillery: 'arty', wheeledArty: 'arty',
   attackHeli: 'attackHeli', gunshipHeli: 'attackHeli', mediumHeli: 'heli', smallHeli: 'heli', heavyHeli: 'heli', tiltrotor: 'heli',
-  droneMale: 'drone', droneHale: 'drone', droneStealth: 'drone', droneSmall: 'drone',
+  droneMale: 'drone', droneHale: 'drone', droneStealth: 'drone', droneSmall: 'drone', droneHeli: 'heli',
   fighter: 'jet', stealthFighter: 'jet', interceptor: 'jet', strikeFighter: 'jet', trainerJet: 'jet', casPlane: 'jet',
   bomber: 'bomber', swingBomber: 'bomber', stealthBomber: 'bomber', cargoPlane: 'cargoPlane',
 }
@@ -490,7 +492,7 @@ export function renderMesh(k: ModelKind): RenderMesh {
 /** The vehicle, aircraft and shell models (squads are made when first needed) */
 export const MODELS = Object.fromEntries(ALL.map((k) => [k, renderMesh(k)])) as Record<string, RenderMesh>
 
-const ROTOR = new Set(['heli', 'attackHeli', 'gunshipHeli', 'mediumHeli', 'smallHeli', 'heavyHeli', 'tiltrotor'])
+const ROTOR = new Set(['heli', 'attackHeli', 'gunshipHeli', 'mediumHeli', 'smallHeli', 'heavyHeli', 'tiltrotor', 'droneHeli'])
 const FIXED = new Set(['jet', 'bomber', 'cargoPlane', 'drone', 'droneMale', 'droneHale', 'droneStealth', 'droneSmall', 'fighter', 'stealthFighter', 'interceptor', 'strikeFighter', 'trainerJet', 'casPlane', 'swingBomber', 'stealthBomber'])
 const catOf = (kind: string): string => kind.split('.')[0]
 /** Helicopter / tiltrotor model kind. */

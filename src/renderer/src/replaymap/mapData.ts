@@ -29,6 +29,9 @@ export interface MapData {
   slug: string
   meta: MapMeta
   color: ImageBitmap
+  /** Ground types as distance fields (R roads, G forest, B water, A paved; 128 = edge, 24 per 3 m) and hill shading */
+  mask: ImageBitmap | null
+  shade: ImageBitmap | null
   /** Ground height in metres, grid[0] x grid[1] */
   ground: Float32Array
   /** Building height above ground in metres, tex[0] x tex[1] (3 m pixels) */
@@ -106,13 +109,16 @@ async function buildingBoxes(path: string): Promise<Float32Array | null> {
 
 export async function loadMap(slug: string): Promise<MapData> {
   const base = `${slug}/`
-  const [meta, color, groundImg, bldImg, forestImg, boxes] = await Promise.all([
+  const [meta, color, groundImg, bldImg, forestImg, boxes, mask, shade] = await Promise.all([
     mapJson<MapMeta>(base + 'meta.json'),
     bitmap(base + 'color.webp'),
     bitmap(base + 'ground.png'),
     bitmap(base + 'bld.png'),
     bitmap(base + 'forest.png'),
-    buildingBoxes(base + 'buildings.bin')
+    buildingBoxes(base + 'buildings.bin'),
+    // Sharp ground types (distance fields) and hill shading; older map folders don't have them
+    bitmap(base + 'mask.webp').catch(() => null),
+    bitmap(base + 'shade.webp').catch(() => null)
   ])
   const [gw, gh] = meta.grid
   const gp = pixels(groundImg)
@@ -138,7 +144,7 @@ export async function loadMap(slug: string): Promise<MapData> {
     if (i < 0 || j < 0 || i >= fw || j >= fh) return false
     return forest[j * fw + i] > 100
   }
-  return { slug, meta, color, ground, bld, boxes, forest, forestW: fw, forestH: fh, heightAt, inForest }
+  return { slug, meta, color, mask, shade, ground, bld, boxes, forest, forestW: fw, forestH: fh, heightAt, inForest }
 }
 
 /** Terrain grid: positions (x, y, z) and normals per vertex, triangle indices */

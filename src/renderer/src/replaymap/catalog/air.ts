@@ -253,6 +253,24 @@ function littleBird(b: Builder): Mesh {
   return done(b, 8.4)
 }
 
+/** Small unmanned helicopter (MDP-01 Termit): slim pod with no cockpit, a sensor ball under the nose, skids, a thin
+ *  tail boom with a small fin and tail rotor, two-bladed main rotor */
+function heliDrone(b: Builder): Mesh {
+  b.loft(0, [[-1.1, 0.35, 0.45, 0.15, 1], [-0.4, 0.8, 0.9, 0.05, 1], [0.9, 0.85, 0.95, 0, 1], [1.6, 0.55, 0.6, -0.08, 1], [1.95, 0.2, 0.2, -0.12, 1]], 0, 3, true)
+  b.loft(0, [[0.0, 0.55, 0.35, 0.5, 1], [0.9, 0.5, 0.3, 0.45, 1]], 3, 3, true)
+  b.lathe('y', [0, -0.55, 1.35], [[0, -0.2], [0.17, -0.12], [0.2, 0.05], [0.12, 0.2], [0, 0.25]], 2, 10)
+  for (const s of [-1, 1]) {
+    b.box(s * 0.5, -0.85, 0.2, 0.06, 0.06, 2.1, 2)
+    for (const z of [-0.3, 0.7]) b.box(s * 0.42, -0.62, z, 0.05, 0.45, 0.05, 2, s * 0.35)
+  }
+  tube(b, 0, 0.2, [[-3.4, 0.07], [-0.9, 0.18]], 0, 7)
+  fin(b, 0, 0.2, 0.6, [-3.0, -3.5], [-3.25, -3.6], 0, 0.06)
+  tailRotor(b, -0.12, 0.35, -3.35, 0.45)
+  mast(b, 0.45, 0.4, 0.08)
+  rotor(b, 0.95, 3.0, 2, 0.16)
+  return done(b, 5.4)
+}
+
 /** Ka-226: coaxial rotors over a boxy pod, two tail booms with a broad H tail, four wheels */
 function ka226(b: Builder): Mesh {
   b.loft(0, [[-1.8, 1.5, 1.5, -0.2, 0.3], [1.2, 1.7, 1.7, -0.2, 0.4], [2.4, 1.5, 1.35, -0.35, 0.7], [3.1, 0.7, 0.7, -0.55, 1]], 0, 2)
@@ -763,6 +781,7 @@ export const AIR: Record<string, (b: Builder) => Mesh> = {
   'droneStealth.ru': okhotnik, // S-70 Okhotnik
   'droneSmall.us': shadow7, // RQ-7 Shadow
   'droneSmall.ru': korsar, // Korsar
+  'droneHeli.ru': heliDrone, // MDP-01 Termit (unmanned helicopter)
   'fighter.us': f16, // F-16C
   'fighter.ru': flanker, // Su-27 / Su-35S
   'stealthFighter.us': f22, // F-22 Raptor

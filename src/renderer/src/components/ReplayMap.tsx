@@ -21,7 +21,7 @@ const PIN_GLYPH: Record<'ground' | 'heli' | 'air', string> = {
 }
 function spawnPin(team: 0 | 1, kind: 'ground' | 'heli' | 'air'): string {
   const c = PIN_COL[team]
-  return `<i style="color:${c};filter:drop-shadow(0 0 4px ${c}99)"><svg viewBox="0 0 34 46" width="26" height="35"><path d="M17 45 L8.5 28.5 A15 15 0 1 1 25.5 28.5 Z" fill="${c}"/><circle cx="17" cy="16" r="12" fill="#0b1520"/><g transform="translate(5 4)" fill="${c}">${PIN_GLYPH[kind]}</g></svg></i>`
+  return `<i style="color:${c};filter:drop-shadow(0 0 4px ${c}99)"><svg viewBox="0 0 34 46" width="32" height="43"><path d="M17 45 L8.5 28.5 A15 15 0 1 1 25.5 28.5 Z" fill="${c}"/><circle cx="17" cy="16" r="12" fill="#0b1520"/><g transform="translate(5 4)" fill="${c}">${PIN_GLYPH[kind]}</g></svg></i>`
 }
 
 interface KillSide { player: string; unit: string; color: string; icon: string | null; cost: number }
@@ -34,7 +34,7 @@ function KillUnit({ s, name }: { s: KillSide; name: 'left' | 'right' }): React.J
       {name === 'left' && label}
       <span className="rmap-ku" title={s.unit}>
         {s.icon ? (
-          <i style={{ width: 18 * Math.min(3, iconRatio(s.icon)), background: s.color, WebkitMaskImage: `url(unit-icons/${s.icon}.png)`, maskImage: `url(unit-icons/${s.icon}.png)` }} />
+          <i style={{ width: 22 * Math.min(3, iconRatio(s.icon)), background: s.color, WebkitMaskImage: `url(unit-icons/${s.icon}.png)`, maskImage: `url(unit-icons/${s.icon}.png)` }} />
         ) : (
           <em style={{ color: s.color }}>{s.unit}</em>
         )}
@@ -48,7 +48,11 @@ function KillUnit({ s, name }: { s: KillSide; name: 'left' | 'right' }): React.J
 const SPEEDS = [1, 2, 4, 8, 16]
 const clock = (s: number): string => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 
-export function ReplayMap({ fid, r, time, onTime, full, onFull }: { fid: string; r: ReplayView; time: number; onTime: (t: number) => void; full: boolean; onFull: (on: boolean) => void }): React.JSX.Element | null {
+export type MapView = 'small' | 'half' | 'full'
+
+export function ReplayMap({ fid, r, time, onTime, view, onView, panel, onPanel }: { fid: string; r: ReplayView; time: number; onTime: (t: number) => void; view: MapView; onView: (v: MapView) => void; panel: boolean; onPanel: (on: boolean) => void }): React.JSX.Element | null {
+  const full = view !== 'small'
+  const onFull = (on: boolean): void => onView(on ? 'full' : 'small')
   const canvas = useRef<HTMLCanvasElement>(null)
   const labels = useRef<HTMLDivElement>(null)
   const pins = useRef<HTMLDivElement>(null)
@@ -56,6 +60,8 @@ export function ReplayMap({ fid, r, time, onTime, full, onFull }: { fid: string;
   const keys = useRef(new Set<string>())
   const camVel = useRef<[number, number]>([0, 0])
   const hover = useRef(false)
+  // Where a wheel zoom is heading: target distance, and the screen point that stays put
+  const zoomTo = useRef<{ dist: number; mx: number; my: number } | null>(null)
   const [map, setMap] = useState<MapData | null>(null)
   const [scene, setScene] = useState<ReplayScene | null>(null)
   const [err, setErr] = useState<string | null>(null)
@@ -178,7 +184,7 @@ export function ReplayMap({ fid, r, time, onTime, full, onFull }: { fid: string;
   }, [trees, map])
   useEffect(() => {
     dirty.current = true
-  }, [time, fx, full])
+  }, [time, fx, view, panel])
 
   // Draw loop: only when something changed
   useEffect(() => {
@@ -201,6 +207,20 @@ export function ReplayMap({ fid, r, time, onTime, full, onFull }: { fid: string;
         c.tx += v[0] * dtk
         c.tz += v[1] * dtk
         if (!fwd && !side && Math.hypot(v[0], v[1]) <= 0.5) v[0] = v[1] = 0
+        dirty.current = true
+      }
+      // Smooth zoom: ease the distance to the wheel's target, keeping the ground under the pointer in place
+      const zt = zoomTo.current, el = canvas.current
+      if (zt && c && rend.current && el) {
+        const before = rend.current.pick(zt.mx, zt.my, el.clientWidth, el.clientHeight, c)
+        const a = 1 - Math.exp(-dtk * 14)
+        c.dist += (zt.dist - c.dist) * a
+        if (Math.abs(zt.dist - c.dist) < zt.dist * 0.002) { c.dist = zt.dist; zoomTo.current = null }
+        const after = rend.current.pick(zt.mx, zt.my, el.clientWidth, el.clientHeight, c)
+        if (before && after) {
+          c.tx += before[0] - after[0]
+          c.tz += before[1] - after[1]
+        }
         dirty.current = true
       }
       const rd = rend.current
@@ -310,7 +330,16 @@ export function ReplayMap({ fid, r, time, onTime, full, onFull }: { fid: string;
     }
     window.addEventListener('keydown', key, true)
     return () => window.removeEventListener('keydown', key, true)
-  }, [full, onFull])
+  }, [full, onView])
+
+  // Skip back or ahead (seconds), within the replay
+  const skip = (d: number): void => {
+    const next = Math.max(replayStart(r), Math.min(r.length, timeRef.current + d))
+    timeRef.current = next
+    sentRef.current = next
+    onTime(next)
+    dirty.current = true
+  }
 
   // Mouse: left drag pans, middle drag (or Shift + left) turns and tilts in 3D, wheel zooms to the pointer
   const drag = useRef<{ x: number; y: number; turn: boolean } | null>(null)
@@ -374,24 +403,22 @@ export function ReplayMap({ fid, r, time, onTime, full, onFull }: { fid: string;
   const up = (): void => {
     drag.current = null
   }
+  // Wheel: zoom smoothly towards the pointer (the draw loop eases the camera to the new distance)
   const wheel = (e: React.WheelEvent): void => {
     const c = cam.current
     const el = canvas.current!
     const rect = el.getBoundingClientRect()
-    const before = rend.current?.pick(e.clientX - rect.left, e.clientY - rect.top, el.clientWidth, el.clientHeight, c)
-    const f = Math.exp(e.deltaY * 0.0012)
-    c.dist = Math.max(150, Math.min(20000, c.dist * f))
-    const after = rend.current?.pick(e.clientX - rect.left, e.clientY - rect.top, el.clientWidth, el.clientHeight, c)
-    if (before && after) {
-      c.tx += before[0] - after[0]
-      c.tz += before[1] - after[1]
-    }
+    const z = zoomTo.current ?? { dist: c.dist, mx: 0, my: 0 }
+    z.dist = Math.max(150, Math.min(20000, z.dist * Math.exp(e.deltaY * 0.0012)))
+    z.mx = e.clientX - rect.left
+    z.my = e.clientY - rect.top
+    zoomTo.current = z
     dirty.current = true
   }
 
-  if (err) return <div className={'rmap small err' + (full ? ' full' : '')}><span className="dim">{err}</span></div>
+  if (err) return <div className="rmap small err"><span className="dim">{err}</span></div>
   return (
-    <div className={'rmap' + (full ? ' full' : ' small')}>
+    <div className={'rmap ' + view + (view === 'full' && panel ? ' with-stats' : '')}>
       <canvas ref={canvas} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onPointerEnter={() => (hover.current = true)} onPointerLeave={() => { hover.current = false; setTip(null) }} onWheel={wheel} onContextMenu={(e) => e.preventDefault()} onAuxClick={(e) => e.preventDefault()} onMouseDown={(e) => { if (e.button === 1) e.preventDefault() }} />
       <div className="rmap-pins" ref={pins} />
       <div className="rmap-labels" ref={labels} />
@@ -417,16 +444,29 @@ export function ReplayMap({ fid, r, time, onTime, full, onFull }: { fid: string;
       )}
       {!map && <div className="rmap-loading">{t('Loading the map…')}</div>}
       <div className="rmap-bar">
-        <button className="rmap-btn" onClick={() => setPlaying((p) => !p)} title={playing ? t('Pause') : t('Play')}>{playing ? '❚❚' : '▶'}</button>
-        <button className="rmap-btn" onClick={() => setSpeed(SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length])} title={t('Speed')}>{speed}×</button>
-        <span className="rmap-time">{clock(time)}</span>
         <span className="rmap-gap" />
         <button className={'rmap-btn' + (mode === '2d' ? ' on' : '')} onClick={() => setMode(mode === '2d' ? '3d' : '2d')} title={t('Top-down or 3D')}>{mode === '2d' ? '2D' : '3D'}</button>
         <button className={'rmap-btn' + (trees ? ' on' : '')} onClick={() => setTrees(!trees)} title={t('Trees')}>🌲</button>
         <button className={'rmap-btn' + (fx ? ' on' : '')} onClick={() => setFx(!fx)} title={t('Shots and impacts')}>✸</button>
-        <button className="rmap-btn" onClick={() => onFull(!full)} title={full ? t('Exit full screen') + ' (Esc)' : t('Full screen')}>{full ? '✕' : '⤢'}</button>
+        <span className="rmap-views" role="group">
+          <button className={'rmap-btn' + (view === 'small' ? ' on' : '')} onClick={() => onView('small')} title={t('Small window') + (full ? ' (Esc)' : '')}>
+            <svg viewBox="0 0 16 16" aria-hidden><rect x="1.5" y="2.5" width="13" height="11" rx="1.5" fill="none" stroke="currentColor" /><rect x="8.5" y="8.5" width="5" height="4" fill="currentColor" /></svg>
+          </button>
+          <button className={'rmap-btn' + (view === 'half' ? ' on' : '')} onClick={() => onView('half')} title={t('Half: map and stats side by side')}>
+            <svg viewBox="0 0 16 16" aria-hidden><rect x="1.5" y="2.5" width="13" height="11" rx="1.5" fill="none" stroke="currentColor" /><rect x="2" y="3" width="6" height="10" fill="currentColor" /></svg>
+          </button>
+          <button className={'rmap-btn' + (view === 'full' ? ' on' : '')} onClick={() => onView('full')} title={t('Full screen')}>
+            <svg viewBox="0 0 16 16" aria-hidden><rect x="1.5" y="2.5" width="13" height="11" rx="1.5" fill="currentColor" /></svg>
+          </button>
+        </span>
+        {view === 'full' && (
+          <button className={'rmap-btn' + (panel ? ' on' : '')} onClick={() => onPanel(!panel)} title={panel ? t('Hide the stats') : t('Show the stats')}>
+            <svg viewBox="0 0 16 16" aria-hidden><rect x="1.5" y="2.5" width="13" height="11" rx="1.5" fill="none" stroke="currentColor" /><path d={panel ? 'M10 3v10M6.5 6l2 2-2 2' : 'M10 3v10M8.5 6l-2 2 2 2'} fill="none" stroke="currentColor" strokeWidth="1.3" /></svg>
+          </button>
+        )}
       </div>
-      {full && (
+      {/* Playback controls, grouped at the bottom: one time slider for the map, the stats and the graphs */}
+      <div className="rmap-player">
         <input
           className="rmap-scrub"
           type="range"
@@ -434,10 +474,32 @@ export function ReplayMap({ fid, r, time, onTime, full, onFull }: { fid: string;
           max={r.length}
           step={0.1}
           value={time}
+          style={{ ['--p' as string]: `${(100 * (time - replayStart(r))) / Math.max(1, r.length - replayStart(r))}%` }}
           onChange={(e) => onTime(Number(e.target.value))}
           aria-label={t('Replay time')}
         />
-      )}
+        <div className="rmap-ctl">
+          <button onClick={() => skip(-10)} title={t('Back 10 s')}>
+            <svg viewBox="0 0 16 16" aria-hidden><path d="M8 3.5 2.5 8 8 12.5zM14 3.5 8.5 8 14 12.5z" fill="currentColor" /></svg>
+          </button>
+          <button className="play" onClick={() => setPlaying((p) => !p)} title={(playing ? t('Pause') : t('Play')) + ' (Space)'}>
+            <svg viewBox="0 0 16 16" aria-hidden>{playing ? <path d="M4 3h3v10H4zM9 3h3v10H9z" fill="currentColor" /> : <path d="M4.5 2.5 13 8l-8.5 5.5z" fill="currentColor" />}</svg>
+          </button>
+          <button onClick={() => skip(10)} title={t('Forward 10 s')}>
+            <svg viewBox="0 0 16 16" aria-hidden><path d="M8 3.5 13.5 8 8 12.5zM2 3.5 7.5 8 2 12.5z" fill="currentColor" /></svg>
+          </button>
+          <span className="rmap-clock">{clock(time)}<i> / {clock(r.length)}</i></span>
+          <span className="rmap-speeds" role="group" aria-label={t('Speed')}>
+            {view === 'small' ? (
+              <button className="on" onClick={() => setSpeed(SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length])} title={t('Speed')}>{speed}×</button>
+            ) : (
+              SPEEDS.map((s) => (
+                <button key={s} className={s === speed ? 'on' : ''} onClick={() => setSpeed(s)}>{s}×</button>
+              ))
+            )}
+          </span>
+        </div>
+      </div>
     </div>
   )
 }
