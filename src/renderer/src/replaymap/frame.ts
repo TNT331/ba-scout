@@ -66,6 +66,15 @@ export function trackAt(tr: UnitTrack, t: number, out: number[]): boolean {
   return true
 }
 
+/** A supply pile on the map now */
+export interface PileAt {
+  net: number
+  x: number
+  y: number
+  z: number
+  kg: number
+  player: number
+}
 export interface UnitAt {
   net: number
   x: number
@@ -171,6 +180,11 @@ export class FrameBuilder {
     this.facing.set(net, yaw)
     return { yaw, pitch }
   }
+  /** A player's colour (supply piles carry the player id as a number) */
+  private playerRgb(player: number): [number, number, number] {
+    const h = this.playerColor.get(String(player))
+    return h ? rgb(h) : NEUTRAL
+  }
   /** How a launcher fires: mortars lob high, rocket launchers fly flatter, everything else like a howitzer */
   private artyStyle(net: number): keyof typeof ARTY {
     const k = this.unit.get(net)?.model
@@ -186,7 +200,7 @@ export class FrameBuilder {
     return lo
   }
 
-  build(t: number, opts: { effects: boolean; iconSize?: number; models?: boolean }): { marks: Mark[]; lines: Line[]; units: UnitAt[]; models: ModelDraw[]; trails: Trail[]; decals: Decal[] } {
+  build(t: number, opts: { effects: boolean; iconSize?: number; models?: boolean }): { marks: Mark[]; lines: Line[]; units: UnitAt[]; models: ModelDraw[]; trails: Trail[]; decals: Decal[]; piles: PileAt[] } {
     const decals: Decal[] = []
     const decal = (x: number, y: number, z: number, radius: number, minPx: number, type: Decal['type'], pr: number, c: number[]): void => {
       decals.push({ x, y, z, radius, minPx, type, p: pr, r: c[0], g: c[1], b: c[2] })
@@ -367,7 +381,30 @@ export class FrameBuilder {
       if (cell != null && opts.iconSize) marks.push({ x: u.x, y: u.y, z: u.z, r: c[0], g: c[1], b: c[2], a: 1, size: opts.iconSize, shape: 6, icon: cell })
       else marks.push({ x: u.x, y: u.y, z: u.z, r: c[0], g: c[1], b: c[2], a: 1, size: u.air ? 12 : 9, shape: u.air ? 1 : 0 })
     }
-    return { marks, lines, units, models, trails, decals }
+    // Supply piles: crates (more crates for more supply); rings ripple out while units draw from them; a blast when destroyed
+    const piles: PileAt[] = []
+    for (const s of this.scene.supplies ?? []) {
+      if (t < s.born) continue
+      if (s.end != null && t >= s.end) {
+        const age = t - s.end
+        if (s.destroyed && opts.effects && age < 1.4) {
+          decal(s.x, s.y, s.z, 25, 40, 1, age / 1.4, [1, 0.45, 0.15])
+          if (age < 0.3) marks.push({ x: s.x, y: s.y + 2, z: s.z, r: 1, g: 0.8, b: 0.5, a: 1 - age / 0.3, size: 30, shape: 5 })
+        }
+        if (s.destroyed && opts.effects && age < SCORCH_S) decal(s.x, s.y, s.z, 8, 4, 2, age / SCORCH_S, [(s.net * 0.37) % 1, 0, 0])
+        continue
+      }
+      let kg = s.stock[0]?.[1] ?? 0
+      for (const [st, v] of s.stock) { if (st > t) break; kg = v }
+      if (kg <= 0) continue
+      const c = this.playerRgb(s.player)
+      const y = Math.max(s.y, this.map.heightAt(s.x, s.z) + 0.2)
+      piles.push({ net: s.net, x: s.x, y, z: s.z, kg, player: s.player })
+      if (use3d) models.push({ kind: `sup${Math.min(6, Math.max(1, Math.ceil(kg / 1000)))}` as ModelKind, x: s.x, y, z: s.z, yaw: (s.net % 628) / 100, pitch: 0, r: c[0], g: c[1], b: c[2] })
+      else marks.push({ x: s.x, y, z: s.z, r: c[0], g: c[1], b: c[2], a: 1, size: 10, shape: 4 })
+      if (opts.effects && s.used.some(([a, b]) => t >= a && t < b)) decal(s.x, y, s.z, 0, 46, 4, (t * 0.8) % 1, [0.55, 0.85, 1])
+    }
+    return { marks, lines, units, models, trails, decals, piles }
   }
 
   private ring(lines: Line[], x: number, y: number, z: number, r: number, cr: number, cg: number, cb: number, a: number): void {

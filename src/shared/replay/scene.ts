@@ -33,6 +33,24 @@ export interface Missile {
   target: number | null
   track: UnitTrack
 }
+/** A pile of supplies on the ground (unloaded or air-dropped) */
+export interface Supply {
+  net: number
+  /** Player who dropped it */
+  player: number
+  x: number
+  y: number
+  z: number
+  /** On the ground from `born` until `end` (used up, picked up or destroyed); null if still there */
+  born: number
+  end: number | null
+  /** Supply left over time: [time, kg] */
+  stock: [number, number][]
+  /** Times it was being drawn from (the game's 1 s use animation, joined up): [start, end] */
+  used: [number, number][]
+  /** Blown up (not used up or picked up) */
+  destroyed: boolean
+}
 export interface ZoneOwner {
   t: number
   /** Mission zone uid */
@@ -50,6 +68,7 @@ export interface ReplayScene {
   shots: Shot[]
   missiles: Missile[]
   zones: ZoneOwner[]
+  supplies: Supply[]
 }
 
 /** Movement smaller than this (metres) counts as standing still */
@@ -95,6 +114,33 @@ class Path {
   }
 }
 
+interface Pile {
+  net: number
+  player: number
+  x: number
+  y: number
+  z: number
+  born: number
+  end: number | null
+  /** Air-dropped and still falling: the landing message gives its spot */
+  falling: boolean
+  points: number | null
+  stock: [number, number][]
+  used: [number, number][]
+  destroyed: boolean
+}
+function stockAt(pile: Pile, ms: number, points: number): void {
+  if (!isFinite(points)) return
+  if (pile.points != null && points < pile.points) {
+    const last = pile.used[pile.used.length - 1]
+    if (last && ms <= last[1]) last[1] = ms + 1000
+    else pile.used.push([ms, ms + 1000])
+  }
+  pile.points = points
+  const kg = Math.max(0, Math.round(points))
+  if (pile.stock[pile.stock.length - 1]?.[1] !== kg) pile.stock.push([ms, kg])
+}
+
 interface Flying {
   ammo: number
   source: number | null
@@ -132,6 +178,8 @@ export function readScene(stream: Uint8Array, view: ReplayView): ReplayScene {
   const shots: Shot[] = []
   const zones: ZoneOwner[] = []
   const owners = new Map<number, 0 | 1 | null>()
+  const piles = new Map<number, Pile>()
+  const allPiles: Pile[] = []
   const spawnOf = new Map(view.units.map((u) => [u.net, u.spawn]))
   let low = Infinity
   let high = -Infinity
@@ -214,13 +262,23 @@ export function readScene(stream: Uint8Array, view: ReplayView): ReplayScene {
         const first = r.take(len)[0]
         const isUnit = len === 4 && first === 0x55 // "Unit"
         const isMissile = len === 7 && first === 0x4d // "Missile"
-        if (!isUnit && !isMissile) continue
+        const isSupply = len === 6 && first === 0x53 // "Supply"
+        if (!isUnit && !isMissile && !isSupply) continue
         if (flags & 2) r.varint() // prefab id
         const net = signed(r)
-        signed(r) // player
+        const player = signed(r)
         const about = message(r.take(r.varint()))
         const at = p.byteOffset - stream.byteOffset + r.pos
         r.take(12)
+        if (isSupply) {
+          // Field 1: supply points (float); field 7: air-dropped (still falling)
+          const pile: Pile = { net, player, x: data.getFloat32(at, true), y: data.getFloat32(at + 4, true), z: data.getFloat32(at + 8, true), born: ms, end: null, falling: !!int(about, 7), points: null, stock: [], used: [], destroyed: false }
+          const pts = about.get(1)
+          if (pts instanceof Uint8Array && pts.length === 4) stockAt(pile, ms, float(about, 1))
+          piles.set(net, pile)
+          allPiles.push(pile)
+          continue
+        }
         const path = new Path(net)
         path.add(ms, data.getFloat32(at, true), data.getFloat32(at + 4, true), data.getFloat32(at + 8, true))
         live.set(net, path)
@@ -236,8 +294,54 @@ export function readScene(stream: Uint8Array, view: ReplayView): ReplayScene {
           const shot = sub(sub(about, 3), 1)
           flying.push({ ammo: int(shot, 3) ?? 0, source: int(about, 4), target: int(shot, 6) || null, path })
         }
+      } else if (a === 0x02 && b === 0x05) {
+        // An air-dropped pile landed: its full position and rotation
+        const r = new Reader(p)
+        r.pos = 4
+        const pile = piles.get(signed(r))
+        if (pile?.falling) {
+          r.varint()
+          if (r.varint() === 33 && p.length - r.pos === 32) {
+            const at = p.byteOffset - stream.byteOffset + r.pos
+            pile.x = data.getFloat32(at, true); pile.y = data.getFloat32(at + 4, true); pile.z = data.getFloat32(at + 8, true)
+            pile.born = ms
+            pile.falling = false
+          }
+        }
+      } else if (a === 0xdd && b === 0x00) {
+        // Live values frame: supply left on piles is value 3
+        if (!piles.size) continue
+        const r = new Reader(p)
+        r.pos = 4
+        if (r.take(1)[0] !== 1) continue
+        const flags = r.take(1)[0]!
+        if (!(flags & 4) || flags & ~15) continue
+        if (flags & 1) r.take(r.varint())
+        if (flags & 2) for (let i = r.varint(); i > 0; i--) { signed(r); r.take(r.varint()) }
+        for (let i = r.varint(); i > 0; i--) {
+          const pile = piles.get(signed(r))
+          const raw = r.take(r.varint())
+          if (!pile || raw[0] !== 0xa2) continue
+          const v = new Reader(raw)
+          v.pos = 1
+          while (v.pos < raw.length) {
+            const key = v.take(1)[0]
+            const bytes = v.take(v.varint())
+            if (key === 3 && bytes.length === 4) stockAt(pile, ms, new DataView(bytes.buffer, bytes.byteOffset, 4).getFloat32(0, true))
+          }
+        }
       } else if (a === 0xd4 && b === 0x00) {
-        const net = int(message(p.subarray(4)), 1)
+        const removal = message(p.subarray(4))
+        const net = int(removal, 1)
+        const pile = net == null ? undefined : piles.get(net)
+        if (pile && pile.end == null) {
+          // Removal reason 0x14: destroyed
+          const why = removal.get(2)
+          pile.destroyed = why instanceof Uint8Array && why.length === 5 && why[0] === 0x14
+          pile.end = ms
+          piles.delete(net!)
+          continue
+        }
         const path = net == null ? undefined : live.get(net)
         if (path) {
           path.end = ms
@@ -295,5 +399,9 @@ export function readScene(stream: Uint8Array, view: ReplayView): ReplayScene {
     target: m.target,
     track: m.path.finish(offset)
   }))
-  return { tracks, shots, missiles, zones }
+  const sec = (ms: number): number => ms / 1000 + offset
+  const supplies: Supply[] = allPiles
+    .filter((q) => !q.falling)
+    .map((q) => ({ net: q.net, player: q.player, x: q.x, y: q.y, z: q.z, born: sec(q.born), end: q.end == null ? null : sec(q.end), stock: q.stock.map(([t, kg]) => [sec(t), kg] as [number, number]), used: q.used.map(([a2, b2]) => [sec(a2), sec(b2)] as [number, number]), destroyed: q.destroyed }))
+  return { tracks, shots, missiles, zones, supplies }
 }

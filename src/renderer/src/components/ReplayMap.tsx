@@ -6,7 +6,7 @@ import type { ReplayView } from '@shared/replay/model'
 import type { ReplayScene } from '@shared/replay/scene'
 import { loadMap, mapSlug, type MapData } from '../replaymap/mapData'
 import { MapRenderer, type Camera } from '../replaymap/renderer'
-import { FrameBuilder, type UnitAt } from '../replaymap/frame'
+import { FrameBuilder, type PileAt, type UnitAt } from '../replaymap/frame'
 import { buildAtlas } from '../replaymap/icons'
 import { t } from '../lib/i18n'
 
@@ -32,6 +32,7 @@ export function ReplayMap({ fid, r, time, onTime, full, onFull }: { fid: string;
   timeRef.current = time
   const dirty = useRef(true)
   const shown = useRef<UnitAt[]>([])
+  const shownPiles = useRef<PileAt[]>([])
   const [tip, setTip] = useState<{ x: number; y: number; text: string; sub: string } | null>(null)
   const names = useMemo(() => {
     const pl = new Map(r.players.map((p) => [p.id, p.name]))
@@ -130,6 +131,7 @@ export function ReplayMap({ fid, r, time, onTime, full, onFull }: { fid: string;
       const zoneNow = frames.zones(tm)
       rd.draw(cam.current, zoneNow, f.marks, f.lines, f.models, f.trails, 36, f.decals)
       shown.current = f.units
+      shownPiles.current = f.piles
       // Zone names
       const box = labels.current
       if (box) {
@@ -202,6 +204,21 @@ export function ReplayMap({ fid, r, time, onTime, full, onFull }: { fid: string;
         if (dd < bd) { bd = dd; best = u }
       }
       const n = best ? names.get(best.net) : null
+      if (!best) {
+        // A supply pile under the pointer: how much is left
+        let pile: PileAt | null = null, pd = 16
+        for (const q of shownPiles.current) {
+          const p = rd.toScreen(q.x, q.y, q.z)
+          if (!p) continue
+          const dd = Math.hypot(p[0] - mx, p[1] - my)
+          if (dd < pd) { pd = dd; pile = q }
+        }
+        if (pile) {
+          const who = r.players.find((pl) => String(pl.id) === String(pile!.player))?.name || ''
+          setTip({ x: mx, y: my, text: t('Supplies') + ' · ' + pile.kg.toLocaleString() + ' kg', sub: who })
+          return
+        }
+      }
       setTip(best && n ? { x: mx, y: my, text: n.name, sub: n.player + (best.inForest ? ' · ' + t('in a tree line') : '') } : null)
       return
     }

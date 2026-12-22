@@ -870,6 +870,7 @@ const JA: Record<string, string> = {
   'Full screen': '全画面',
   'Exit full screen': '全画面を終了',
   'in a tree line': '森の中',
+  'Supplies': '補給物資',
   'Play': '再生',
   'Pause': '一時停止',
   'Speed': '速度',

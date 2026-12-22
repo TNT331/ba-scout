@@ -10,6 +10,8 @@ export type ModelKind =
   | 'shell' | 'missile' | 'rocket' | 'bomb'
   /** Infantry squad with this many members */
   | `inf${number}`
+  /** Supply pile with this many crates */
+  | `sup${number}`
 
 export interface Mesh {
   pos: Float32Array
@@ -268,6 +270,13 @@ const hatch = (b: Builder, x: number, y: number, z: number, r: number, h = 0.08,
 /** Wedge turret outline (back to pointed front) */
 const WEDGE = [[-1.55, -2.0], [1.55, -2.0], [1.7, 0.4], [1.1, 1.75], [0.45, 2.0], [-0.45, 2.0], [-1.1, 1.75], [-1.7, 0.4]]
 
+/** A supply crate on its pallet, bottom at y0: strapped box, dark pallet */
+function crate(b: Builder, x: number, y0: number, z: number, yaw = 0, s = 1): void {
+  b.box(x, y0 + 0.08 * s, z, 1.25 * s, 0.16 * s, 1.25 * s, 2, 0, yaw)
+  b.box(x, y0 + 0.62 * s, z, 1.15 * s, 0.92 * s, 1.15 * s, 0, 0, yaw)
+  b.box(x, y0 + 0.62 * s, z, 1.19 * s, 0.1 * s, 1.19 * s, 1, 0, yaw)
+  b.box(x, y0 + 1.08 * s, z, 0.14 * s, 0.03 * s, 1.17 * s, 1, 0, yaw)
+}
 /** One soldier, 1.8 m: legs, torso, helmeted head, rifle */
 function soldier(b: Builder, x: number, z: number): void {
   b.shadow(0.55, 0.55)
@@ -282,6 +291,19 @@ function soldier(b: Builder, x: number, z: number): void {
 
 function make(kind: ModelKind): Mesh {
   const b = new Builder()
+  if (kind.startsWith('sup')) {
+    // Supply pile: crates on pallets, more crates for more supply (1 to 6)
+    const n = Math.max(1, Math.min(6, Number(kind.slice(3)) || 1))
+    const spots = [[-0.7, 0, -0.7, 0.05], [0.7, 0, -0.65, -0.08], [-0.68, 0, 0.72, 0.1], [0.72, 0, 0.7, -0.04], [0, 1.24, 0, 0.3], [-0.65, 1.24, -0.6, -0.15]]
+    b.shadow(2.0, 2.0)
+    for (let i = 0; i < n; i++) {
+      const [x, y, z, yaw] = spots[i]
+      // A single crate sits in the middle
+      if (n === 1) crate(b, 0, 0, 0, 0.1)
+      else crate(b, x, y, z, yaw)
+    }
+    return b.done(false)
+  }
   if (kind.startsWith('inf')) {
     const n = Math.max(1, Math.min(16, Number(kind.slice(3)) || 3))
     const rows: number[] = []
@@ -367,10 +389,11 @@ function make(kind: ModelKind): Mesh {
       return b.done(false)
     }
     case 'truck': {
+      // Logistics truck: flatbed with supply crates and a cab guard
       const y0 = truckFront(b, 7.7, 2.5, 3, 2.2, [0, 0.9, 0.9])
-      b.box(0, y0 + 0.1, -1.0, 2.5, 0.2, 5.5, 2)
-      b.side([[-3.85, y0 + 0.2], [1.95, y0 + 0.2], [1.95, y0 + 1.8], [-3.85, y0 + 1.8]], -1.24, 1.24, 3)
-      b.plates(y0 + 1.8, 0.3, rect(-1.24, 1.24, -3.85, 1.95), 0.78, 3)
+      b.box(0, y0 + 0.12, -1.0, 2.5, 0.24, 5.6, 3)
+      b.box(0, y0 + 0.9, 1.95, 2.4, 1.4, 0.1, 2)
+      for (const z of [1.0, -0.45, -1.9, -3.3]) for (const x of [-0.6, 0.6]) crate(b, x, y0 + 0.24, z, 0, 0.95)
       return b.done(false)
     }
     case 'sam': {
