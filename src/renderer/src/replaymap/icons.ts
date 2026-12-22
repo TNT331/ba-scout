@@ -14,7 +14,6 @@ export const CELL = 64
 type Op = ['fill' | 'dark', string] | ['ring', string, number]
 const BOX = (w: number, h: number, dy = 0, rr = 6): string => `M${-w / 2 + rr} ${-h / 2 + dy} H${w / 2 - rr} Q${w / 2} ${-h / 2 + dy} ${w / 2} ${-h / 2 + dy + rr} V${h / 2 + dy - rr} Q${w / 2} ${h / 2 + dy} ${w / 2 - rr} ${h / 2 + dy} H${-w / 2 + rr} Q${-w / 2} ${h / 2 + dy} ${-w / 2} ${h / 2 + dy - rr} V${-h / 2 + dy + rr} Q${-w / 2} ${-h / 2 + dy} ${-w / 2 + rr} ${-h / 2 + dy}Z`
 const DOT = (x: number, y: number, r: number): string => `M${x - r} ${y} A${r} ${r} 0 1 0 ${x + r} ${y} A${r} ${r} 0 1 0 ${x - r} ${y}Z`
-const MORTAR: Op[] = [['fill', DOT(0, 3, 9)], ['dark', 'M-1.5 -4 H1.5 V4 H-1.5Z'], ['ring', 'M-7 -10 Q0 -17 7 -10', 2.2]]
 // Ground units: simple shapes, one per type, to tell them apart at a glance (they don't try to look like the vehicle;
 // based on the user's own sketches)
 /** Each symbol: its drawing, how much bigger to draw it, and a shift to centre it */
@@ -32,8 +31,8 @@ export const SYMBOLS: Record<string, { ops: Op[]; k?: number; dy?: number }> = {
   mlrs: { ops: [['fill', BOX(24, 6, 2, 2) + ' M-8 -1 L-3 -12 H8 L3 -1Z']], k: 1.3, dy: 3.5 },
   ballistic: { ops: [['fill', 'M0 -15 L5 -6 V12 H-5 V-6Z']], k: 1.2, dy: 1.5 },
   truck: { ops: [['fill', 'M-4 -12 H4 V-4 H12 V4 H4 V12 H-4 V4 H-12 V-4 H-4Z']], k: 1.2 },
-  mortar: { ops: MORTAR },
-  mortarHeavy: { ops: MORTAR },
+  mortar: { ops: [['fill', BOX(24, 6, 2, 2) + ' M-4 -1 L-6.5 -10 L-1 -11.5 L1.5 -1Z']], k: 1.3, dy: 3.5 },
+  mortarHeavy: { ops: [['fill', BOX(24, 6, 2, 2) + ' M-4 -1 L-6.5 -10 L-1 -11.5 L1.5 -1Z']], k: 1.3, dy: 3.5 },
   inf: { ops: [['fill', DOT(0, -6, 4.5)], ['fill', DOT(-7, 6, 4.5)], ['fill', DOT(7, 6, 4.5)]] },
   attackHeli: { ops: [['fill', 'M-3.5 1 A3.5 11 0 1 0 3.5 1 A3.5 11 0 1 0 -3.5 1Z M-1 9 H1 V19 H-1Z M-8 0 H8 V3 H-8Z'], ['ring', DOT(0, -2, 13), 1.5]] },
   heli: { ops: [['fill', BOX(8, 27, 0.5, 3.5)], ['ring', DOT(0, -8, 10), 1.5], ['ring', DOT(0, 9, 10), 1.5]] },
