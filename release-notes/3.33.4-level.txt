@@ -1,2 +1,2 @@
-# BA Scout 3.33.4 nightly: replay map models for every unit type per side, kill feed, damage, turrets, artillery and smoke, occupied buildings, smoother turning. Pre-release on TNT331/ba-scout.
+# BA Scout 3.33.4 nightly: replay map fixes (planes fly straight, original unit sizes, see-through models, glowing trails), replays open at the start without deployment. Pre-release on TNT331/ba-scout.
 nightly

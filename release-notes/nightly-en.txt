@@ -1,8 +1,12 @@
+Fixed: planes on the replay map flew sideways and jumped about; they now point along their flight path and bank into turns
+Improved: replays open at the start, and the time line starts when deployment ends
+Improved: replay map units back to their earlier size; models more see-through
+Improved: missiles leave the earlier glowing smoke trail, which fades out after the hit; aircraft trails are smooth and glow
 New: replay map units use a model for their type, one look for each side (NATO / Russia): about 85 models, from tanks, IFVs, APCs, trucks, SAMs, MLRS and artillery to attack, transport and heavy helicopters, drones, fighters, bombers and cargo planes
 New: kill feed in the top left of the replay map (killer › victim in player colours)
 New: damage on the replay map: squads lose soldiers as they take losses, hurt vehicles darken and smoke, badly hurt ones burn, wrecks smoke for a while
 New: vehicle turrets turn towards what they shoot at
-New: each kind of missile has its own look: small, faint ATGMs; brighter anti-air missiles; big trails for long-range SAMs. Trails end when the missile does; bombs have no trail
+New: each kind of missile has its own model; bombs have no trail
 New: artillery fire missions show on the ground (line, area or point), and each shell landing gives a grey dotted ring with a white ripple
 New: smoke rounds make smoke clouds of the right size that last 30 s (mortars) or 40 s (bigger guns)
 New: buildings with infantry inside take the occupying player's colour (split when several players share one), and those soldiers are hidden
@@ -10,7 +14,7 @@ New: spawn points for ground, helicopters and planes. Aircraft leave trails
 New: a thin line from shooter to target while units fire
 Improved: units turn with weight (they speed into and ease out of turns, lean in corners, aircraft bank) and helicopter rotors spin
 Improved: infantry ride inside vehicles until they get out, instead of waiting at the spawn and jumping
-Improved: models are see-through, sizes are more even, and helicopters are bigger
+Improved: models are see-through
 Improved: supply ring is thinner, the symbol smaller, and it spins while units resupply
 Fixed: replay map terrain was upside down (north and south swapped), so units seemed to drive through buildings and zones sat in the wrong places
 Improved: units move smoothly on the replay map (no more go-stop-go), and face the way they are going
