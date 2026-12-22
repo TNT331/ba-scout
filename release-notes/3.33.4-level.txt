@@ -1,2 +1,2 @@
-# BA Scout 3.33.4 nightly: replay player controls, small / half / full map views, sharp map, smooth zoom, aircraft height, hit flashes, coloured missiles. Pre-release on TNT331/ba-scout.
+# BA Scout 3.33.4 nightly: My decks page with remove, 2D unit symbols, 2D small map / 3D big map, play controls on the scoreboard, aircraft height. Pre-release on TNT331/ba-scout.
 nightly

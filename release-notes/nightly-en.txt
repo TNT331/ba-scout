@@ -1,3 +1,8 @@
+New: My decks page in the sidebar (moved from your profile). Remove a deck of the signed-in account, with a confirmation; BA Scout keeps a copy in its removed-decks folder
+New: 2D replay map shows simple symbols for each unit type, and each unit's own game icon when you zoom right in
+Improved: the small map is 2D, half and full screen are 3D; with the small map the play controls are on the scoreboard
+Improved: aircraft fly well clear of the ground (helicopters low, jets higher, bombers highest) without going extremely high
+Improved: in 2D, dead units just disappear
 New: replay player controls at the bottom of the map: play / pause, back and forward 10 s, speed 1× to 16×, and one time slider for the map, stats and graphs
 New: replay map views: small window, half (map and stats side by side) or full screen with a stats panel you can hide
 Improved: map ground stays sharp when zoomed in; zooming is smooth
