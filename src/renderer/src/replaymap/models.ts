@@ -481,3 +481,15 @@ export function renderMesh(k: ModelKind): RenderMesh {
 }
 /** The vehicle, aircraft and shell models (squads are made when first needed) */
 export const MODELS = Object.fromEntries(ALL.map((k) => [k, renderMesh(k)])) as Record<string, RenderMesh>
+
+const ROTOR = new Set(['heli', 'attackHeli', 'gunshipHeli', 'mediumHeli', 'smallHeli', 'heavyHeli', 'tiltrotor'])
+const FIXED = new Set(['jet', 'bomber', 'cargoPlane', 'drone', 'droneMale', 'droneHale', 'droneStealth', 'droneSmall', 'fighter', 'stealthFighter', 'interceptor', 'strikeFighter', 'trainerJet', 'casPlane', 'swingBomber', 'stealthBomber'])
+const catOf = (kind: string): string => kind.split('.')[0]
+/** Helicopter / tiltrotor model kind. */
+export const isRotor = (kind: string): boolean => ROTOR.has(catOf(kind))
+/** Fixed-wing aircraft (incl. drones). */
+export const isFixedWing = (kind: string): boolean => FIXED.has(catOf(kind))
+/** Big fast fixed-wing (jets, bombers, cargo): long trails, bigger missiles. */
+export const isJet = (kind: string): boolean => isFixedWing(kind) && !catOf(kind).startsWith('drone')
+/** Long/medium-range SAM launcher. */
+export const isBigSam = (kind: string): boolean => ['sam', 'samLong', 'samMedium'].includes(catOf(kind))

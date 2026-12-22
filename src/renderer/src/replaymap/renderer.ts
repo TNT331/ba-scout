@@ -2,7 +2,7 @@
 // units, tracers, shells and impact rings. Draws one frame for a given replay time and camera.
 import { attrib, buffer, program, texture } from './gl'
 import { invert, lookAt, mul, ortho, perspective, project, type Mat4 } from './math'
-import { MODELS, renderMesh, type ModelKind, type RenderMesh } from './models'
+import { MODELS, renderMesh, type ModelKind, type RenderMesh, isRotor } from './models'
 import { buildingMesh, terrainMesh, treeInstances, type MapData } from './mapData'
 
 export interface Camera {
@@ -646,7 +646,7 @@ export class MapRenderer {
         const v = this.modelVao.get(kind) ?? this.addModel(kind, renderMesh(kind))
         gl.useProgram(mp)
         // Zoomed out, every unit keeps the same body size on screen (aircraft a little bigger)
-        const grow = Math.max(1, (minModelPx * (kind === 'heli' || kind === 'attackHeli' ? 1.7 : v.air ? 1.2 : 1) * this.worldPerPx) / v.len)
+        const grow = Math.max(1, (minModelPx * (isRotor(kind) ? 1.7 : v.air ? 1.2 : 1) * this.worldPerPx) / v.len)
         const d = new Float32Array(list.length * 12)
         let k = 0
         for (const m of list) {

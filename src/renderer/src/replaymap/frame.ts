@@ -4,7 +4,7 @@ import type { ReplayView } from '@shared/replay/model'
 import type { ReplayScene, UnitTrack } from '@shared/replay/scene'
 import type { MapData } from './mapData'
 import type { Decal, Line, Mark, ModelDraw, Trail, ZoneDraw } from './renderer'
-import { modelOf, type ModelKind } from './models'
+import { modelOf, type ModelKind, isFixedWing, isBigSam, isJet } from './models'
 import { unitIconOf } from '@shared/replay/unitIcons'
 
 const AMMO = (raw as unknown as { ammo: Record<string, (string | number)[]> }).ammo
@@ -309,7 +309,7 @@ export class FrameBuilder {
     const carriers = new Map<string, { net: number; tr: UnitTrack; born: number; gone: number }[]>()
     for (const [net, tr] of scene.tracks) {
       const u = this.unit.get(net)
-      if (!u || u.model.startsWith('inf') || u.model === 'jet' || u.model === 'bomber' || !tr.t.length) continue
+      if (!u || u.model.startsWith('inf') || isFixedWing(u.model) || !tr.t.length) continue
       const l = carriers.get(u.owner) ?? []
       l.push({ net, tr, born: tr.t[0], gone: u.death ?? tr.end ?? Infinity })
       carriers.set(u.owner, l)
@@ -471,10 +471,10 @@ export class FrameBuilder {
     const from = source != null ? this.unit.get(source) : undefined, to = target != null ? this.unit.get(target) : undefined
     if (from?.air && to?.air) return { kind: 'mAam', scale: 0.5, col: [0.75, 0.6, 1], trail: 3, width: 2.4, smoke: 0.55, glow: 0.7 }
     if (to?.air) {
-      if (from?.model === 'sam') return { kind: 'mSamBig', scale: 0.75, col: [0.45, 0.85, 1], trail: 4.5, width: 4.5, smoke: 0.75, glow: 0.95 }
+      if (from && isBigSam(from.model)) return { kind: 'mSamBig', scale: 0.75, col: [0.45, 0.85, 1], trail: 4.5, width: 4.5, smoke: 0.75, glow: 0.95 }
       return { kind: 'mSam', scale: 0.45, col: [0.45, 0.85, 1], trail: 2.5, width: 2, smoke: 0.5, glow: 0.7 }
     }
-    if (from?.air) return from.model === 'jet' || from.model === 'bomber' ? { kind: 'mAsm', scale: 0.6, col: [1, 0.45, 0.3], trail: 3, width: 3, smoke: 0.6, glow: 0.8 } : { kind: 'mAsm', scale: 0.45, col: [1, 0.45, 0.3], trail: 2, width: 2, smoke: 0.45, glow: 0.6 }
+    if (from?.air) return isJet(from.model) ? { kind: 'mAsm', scale: 0.6, col: [1, 0.45, 0.3], trail: 3, width: 3, smoke: 0.6, glow: 0.8 } : { kind: 'mAsm', scale: 0.45, col: [1, 0.45, 0.3], trail: 2, width: 2, smoke: 0.45, glow: 0.6 }
     return { kind: 'mAtgm', scale: 0.35, col: [1, 0.72, 0.3], trail: 1.6, width: 1, smoke: 0.28, glow: 0.35 }
   }
   /** Health share left (0..1; 1 when unknown): the game's hit points against the unit's first (full) value */
@@ -720,7 +720,7 @@ export class FrameBuilder {
         const pts: number[] = [u.x, u.y + 0.5, u.z]
         let moved = 0
         // Aircraft leave a longer, thinner trail of the last 15 s
-        const jet = info.model === 'jet' || info.model === 'bomber' || info.model === 'cargoPlane'
+        const jet = isJet(info.model)
         const back = info.air ? (jet ? 15 : 10) : 20
         for (let k = 1; k <= back; k++) {
           if (!trackAt(tr, t - k, q)) break
