@@ -834,6 +834,8 @@ export interface IpcMap {
   'decks:get': [void, DecksState]
   /** Copy a deck to another account (now if it's signed in, else when it signs in) */
   'decks:transfer': [{ from: string; file: string; to: string }, DecksState]
+  /** Remove a deck of the signed-in account (moved to BA Scout's removed-decks folder, not deleted) */
+  'decks:remove': [{ acc: string; file: string }, DecksState]
 }
 
 export interface DeckEntry {

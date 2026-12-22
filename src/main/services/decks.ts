@@ -241,6 +241,24 @@ export class DeckService {
     return this.state()
   }
 
+  /**
+   * Remove a deck of the signed-in account from the game's Decks folder. The file is moved to BA Scout's
+   * "removed-decks" folder (not deleted), so it can be put back by hand. Other accounts' decks are left alone: Steam
+   * keeps those folders in sync with its cloud, so a removal there may not stick
+   */
+  async remove(acc: string, file: string): Promise<DecksState> {
+    if (acc !== this.activeId()) throw new Error('Sign in to that Steam account to remove its decks')
+    const src = join(this.localDir(), basename(file))
+    if (!src.toLowerCase().endsWith('.dek') || !existsSync(src)) throw new Error('That deck file is gone')
+    const bin = join(this.dataDir, 'removed-decks')
+    mkdirSync(bin, { recursive: true })
+    const dest = join(bin, `${Date.now()}-${basename(file)}`)
+    copyFileSync(src, dest)
+    unlinkSync(src)
+    log('INFO', 'decks', `removed "${basename(file)}" (kept a copy in removed-decks)`)
+    return this.state()
+  }
+
   /** Drop held decks into the game's folder once their account is the signed-in one */
   deliver(): void {
     const active = this.activeId()

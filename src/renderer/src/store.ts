@@ -6,6 +6,7 @@ export type Page =
   | { name: 'live' }
   | { name: 'search' }
   | { name: 'favs' }
+  | { name: 'decks' }
   | { name: 'settings' }
   | { name: 'player'; id: string; label?: string }
   | { name: 'game'; fid: string; label?: string }

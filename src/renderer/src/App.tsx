@@ -10,6 +10,7 @@ import ReplayPage from './pages/ReplayPage'
 import GamePage from './pages/GamePage'
 import Settings from './pages/Settings'
 import Favourites from './pages/Favourites'
+import { DecksPanel } from './components/Decks'
 import Setup from './components/Setup'
 import { AccountsDialog, SideMe } from './components/Accounts'
 import { Greeting, Hat, HolidaySwitch, Lights, Snow, winterOn } from './components/Winter'
@@ -20,6 +21,7 @@ const NAV: { page: Page['name']; label: string; keys: string }[] = [
   { page: 'live', label: 'Live match', keys: 'Ctrl+1' },
   { page: 'search', label: 'Find a player', keys: 'Ctrl+2' },
   { page: 'favs', label: 'Favourites', keys: 'Ctrl+3' },
+  { page: 'decks', label: 'My decks', keys: '' },
   { page: 'settings', label: 'Settings', keys: 'Ctrl+4' },
   { page: 'replays', label: 'Replays', keys: '' }
 ]
@@ -110,6 +112,11 @@ export default function App(): React.JSX.Element {
         {page.name === 'live' && <LiveMatch />}
         {page.name === 'search' && <Search />}
         {page.name === 'favs' && <Favourites />}
+        {page.name === 'decks' && (
+          <div className="page">
+            <DecksPanel />
+          </div>
+        )}
         {page.name === 'settings' && <Settings />}
         {page.name === 'player' && <PlayerPage key={page.id} id={page.id} label={page.label} />}
         {page.name === 'game' && <GamePage key={page.fid} fid={page.fid} />}

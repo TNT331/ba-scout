@@ -60,6 +60,7 @@ const api = {
   setActiveAccount: (id: string | null) => invoke('accounts:setActive', { id }),
   decks: () => invoke('decks:get'),
   transferDeck: (arg: IpcMap['decks:transfer'][0]) => invoke('decks:transfer', arg),
+  removeDeck: (arg: IpcMap['decks:remove'][0]) => invoke('decks:remove', arg),
 
   getOverlayState: () => invoke('overlay:state'),
   toggleOverlay: (force?: boolean) => invoke('overlay:toggle', force),

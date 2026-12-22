@@ -1,4 +1,4 @@
-// Your decks on this PC (your profile page): every Steam account's decks in one list, each account in its own colour.
+// Your decks on this PC (the My decks page): every Steam account's decks in one list, each account in its own colour.
 // Nation, specs and units are read from each deck file; click a deck to see its units.
 // Transfer copies the deck file to another of your accounts (a pop-up asks which).
 import { useEffect, useState } from 'react'
@@ -18,6 +18,7 @@ const CAT_LABEL: Record<string, string> = { Recon: 'Recon', Infantry: 'Infantry'
 export function DecksPanel(): React.JSX.Element | null {
   const [s, setS] = useState<DecksState | null>(null)
   const [moving, setMoving] = useState<{ acc: DeckAccount; deck: DeckEntry } | null>(null)
+  const [removing, setRemoving] = useState<{ acc: DeckAccount; deck: DeckEntry } | null>(null)
   const [note, setNote] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [open, setOpen] = useState<string | null>(null)
@@ -27,13 +28,16 @@ export function DecksPanel(): React.JSX.Element | null {
     return window.BA.on('decks:changed', load)
   }, [])
   useEffect(() => {
-    if (!moving) return
+    if (!moving && !removing) return
     const esc = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') setMoving(null)
+      if (e.key === 'Escape') {
+        setMoving(null)
+        setRemoving(null)
+      }
     }
     window.addEventListener('keydown', esc)
     return () => window.removeEventListener('keydown', esc)
-  }, [moving])
+  }, [moving, removing])
   if (!s) return null
   const label = (a: DeckAccount): string => a.persona || tf('Steam account {id}', { id: a.id })
   const col = (a: DeckAccount): string => ACC_COL[Math.max(0, s.accounts.findIndex((x) => x.id === a.id)) % ACC_COL.length]
@@ -54,6 +58,19 @@ export function DecksPanel(): React.JSX.Element | null {
       setErr(String((e as Error)?.message || e))
     }
     setMoving(null)
+  }
+
+  const remove = async (): Promise<void> => {
+    if (!removing) return
+    const { acc, deck } = removing
+    setErr(null)
+    try {
+      setS(await window.BA.removeDeck({ acc: acc.id, file: deck.file }))
+      setNote(tf('"{deck}" removed from {acc}.', { deck: deck.name, acc: label(acc) }))
+    } catch (e) {
+      setErr(String((e as Error)?.message || e))
+    }
+    setRemoving(null)
   }
 
   return (
@@ -93,6 +110,7 @@ export function DecksPanel(): React.JSX.Element | null {
                   {s.accounts.length > 1 && (
                     <Button kind="quiet" onClick={() => setMoving({ acc: a, deck: d })} title={t('Copy this deck to another of your accounts')}>{t('Transfer')}</Button>
                   )}
+                  <Button kind="quiet" disabled={!a.active} onClick={() => setRemoving({ acc: a, deck: d })} title={a.active ? t('Remove this deck') : t('Sign in to this account to remove its decks')}>{t('Remove')}</Button>
                 </span>
               </div>
               {open === k && (
@@ -150,6 +168,19 @@ export function DecksPanel(): React.JSX.Element | null {
             <p className="deck-modal-note">{t('BA Scout gives the copy a new name, like "MARA (2)", so the game lists it without renaming it in the editor. If it still doesn\'t show up, rename it once in the deck editor.')}</p>
             <div className="deck-modal-foot">
               <Button kind="quiet" onClick={() => setMoving(null)}>{t('Cancel')}</Button>
+            </div>
+          </div>
+        </div>
+      )}
+      {removing && (
+        // Confirm before removing
+        <div className="deck-modal-back" onClick={() => setRemoving(null)}>
+          <div className="deck-modal" onClick={(e) => e.stopPropagation()}>
+            <h3>{tf('Remove "{deck}"?', { deck: removing.deck.name })}</h3>
+            <p className="dim small">{tf('It disappears from {acc} in the game. BA Scout keeps a copy in its removed-decks folder.', { acc: label(removing.acc) })}</p>
+            <div className="deck-modal-foot">
+              <Button kind="quiet" onClick={() => setRemoving(null)}>{t('Cancel')}</Button>
+              <Button kind="danger" onClick={() => void remove()}>{t('Remove')}</Button>
             </div>
           </div>
         </div>

@@ -140,6 +140,7 @@ export function registerIpc(s: Services): void {
   on('accounts:get', () => s.accountsState())
   on('decks:get', () => s.decks.state())
   on('decks:transfer', (o) => s.decks.transfer(String(o.from), String(o.file), String(o.to)))
+  on('decks:remove', (o) => s.decks.remove(String(o.acc), String(o.file)))
   on('accounts:save', (o) => {
     s.accounts.setRoles({ main: o.main ? String(o.main) : null, notMine: (o.notMine || []).map(String), public: !!o.public })
     s.accountsChanged()
