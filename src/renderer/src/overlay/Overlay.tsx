@@ -13,6 +13,7 @@ import { setLang, t, tf, warnText } from '../lib/i18n'
 import { GlobalTag, MarkTag, MarkedBanner } from '../components/Marks'
 import { smurfCheck, wrCls } from '@shared/stats/basic'
 import { usePostGameView } from '../components/GameBits'
+import { eloSwings, type Swing } from '@shared/stats/eloSwing'
 
 export default function Overlay(): React.JSX.Element {
   const [query, setQuery] = useState<QueryState | null>(null)
@@ -72,7 +73,12 @@ export default function Overlay(): React.JSX.Element {
     for (const p of [...pg.game.teams[0], ...pg.game.teams[1]]) m.set(p.id, p.side === 'USA' ? 'US' : p.side === 'Russia' ? 'RU' : null)
     return m
   }, [pg])
-  const tp = { cols, minMinutes, colors, nations: query?.nations ?? null, interactive, played }
+  // Predicted ELO change for a win / loss (both teams known, match not over)
+  const swings = useMemo(
+    () => (teams.yours.length && teams.enemy.length && !query?.endedAt ? eloSwings([teams.yours.map((c) => ({ id: c.id, elo: derive(c).elo })), teams.enemy.map((c) => ({ id: c.id, elo: derive(c).elo }))]) : null),
+    [teams, query?.endedAt]
+  )
+  const tp = { cols, minMinutes, colors, nations: query?.nations ?? null, interactive, played, swings }
   const showBd = config?.overlayBreakdown !== false && cards.length > 0 && (teams.enemy.length > 0 || teams.yours.length > 0)
   const bdCards = page === 'enemy' && teams.enemy.length ? teams.enemy : teams.yours.length ? teams.yours : teams.enemy
   const bdIsEnemy = bdCards === teams.enemy
@@ -199,7 +205,8 @@ function Team({
   colors,
   nations,
   interactive,
-  played
+  played,
+  swings
 }: {
   title: string
   side: 'ally' | 'enemy' | 'none'
@@ -210,6 +217,7 @@ function Team({
   nations: MatchNations | null
   interactive: boolean
   played: Map<string, 'US' | 'RU' | null> | null
+  swings: Map<string, Swing> | null
 }): React.JSX.Element {
   const d = cards.map(derive)
   return (
@@ -256,6 +264,9 @@ function Team({
                 <span className="num elo" title={x.eloAvg != null ? tf('Career average {n}', { n: x.eloAvg }) + (x.eloChange != null ? tf(', {d} over their last {n} rated', { d: fmtDelta(x.eloChange), n: x.basic?.recent.rated || 0 }) : '') : undefined}>
                   {x.loadingBasic && x.elo == null ? <Spinner /> : fmtElo(x.elo)}
                 </span>
+              )}
+              {cols.elo && swings && (
+                <span className="ov-swing-cell">{swings.get(c.id) && <EloSwing s={swings.get(c.id)!} />}</span>
               )}
               {cols.winRate && <span className={'num ' + wrCls(x.row.winRate)}>{fmtPct(x.row.winRate)}</span>}
               {cols.kd && (
@@ -312,6 +323,16 @@ function TeamNation({ side, n, interactive }: { side: 'ally' | 'enemy'; n: Match
     >
       <Flag nation={nat} title={tip} />
       {nat && guess && <small>{t('likely')}</small>}
+    </span>
+  )
+}
+
+/** Small "+18 −30": predicted ELO change for a win / a loss */
+function EloSwing({ s }: { s: Swing }): React.JSX.Element {
+  return (
+    <span className="ov-swing" title={tf('ELO if this team wins: +{w}, if it loses: −{l} (estimate)', { w: s.win, l: s.loss })}>
+      <i className="up">+{s.win}</i>
+      <i className="down">−{s.loss}</i>
     </span>
   )
 }

@@ -2,11 +2,20 @@
 // The graph is also the replay's time line: click or drag on it to move the scoreboard and tables to that moment.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ReplayView } from '@shared/replay/model'
-import { PHASE_SEC } from '@shared/replay/model'
+import { PHASE_SEC, scoreAt } from '@shared/replay/model'
+import { ZONE_STEP } from '@shared/replay/stream'
 import { GRAPH_METRICS, graphSeries, type GraphMetric } from '@shared/replay/graphs'
 import { t } from '../lib/i18n'
 
-const METRIC_LABEL: Record<GraphMetric, string> = {
+// Team-only graphs from the recording's scoreboard (the game keeps these per team, not per player)
+const TEAM_METRICS = ['score', 'zones'] as const
+type TeamMetric = (typeof TEAM_METRICS)[number]
+type Metric = GraphMetric | TeamMetric
+const isTeamMetric = (m: Metric): m is TeamMetric => (TEAM_METRICS as readonly string[]).includes(m)
+
+const METRIC_LABEL: Record<Metric, string> = {
+  score: 'Match points',
+  zones: 'Capture zones',
   armyValue: 'Army value (on the map)',
   units: 'Units on the map',
   spent: 'Points spent',
@@ -14,7 +23,9 @@ const METRIC_LABEL: Record<GraphMetric, string> = {
   lostValue: 'Value lost',
   kills: 'Kills'
 }
-const METRIC_HINT: Record<GraphMetric, string> = {
+const METRIC_HINT: Record<Metric, string> = {
+  score: 'Points so far, including what the current phase would give if it ended now',
+  zones: 'Zone bar steps this phase (0 to 3); it resets at each phase end',
   armyValue: 'Cost of their units on the map at that moment, loadouts included',
   units: 'How many of their units were on the map at that moment',
   spent: 'Total cost of everything deployed so far',
@@ -40,7 +51,7 @@ interface Line {
 }
 
 export function ReplayGraphs({ r, time, onTime }: { r: ReplayView; time: number; onTime: (t: number) => void }): React.JSX.Element {
-  const [metric, setMetric] = useState<GraphMetric>('armyValue')
+  const [metric, setMetric] = useState<Metric>('armyValue')
   const [by, setBy] = useState<'teams' | 'players'>('teams')
   const [muted, setMuted] = useState<Set<string>>(new Set())
   const [hover, setHover] = useState<number | null>(null)
@@ -56,15 +67,35 @@ export function ReplayGraphs({ r, time, onTime }: { r: ReplayView; time: number;
   }, [])
 
   const series = useMemo(() => graphSeries(r), [r])
+  const hasBoard = !!r.scoreboard
+  const teamOnly = isTeamMetric(metric)
+  const view = teamOnly ? 'teams' : by
+  const teamSeries = useMemo(() => {
+    if (!hasBoard) return null
+    const sc: [number[], number[]] = [[], []]
+    const zn: [number[], number[]] = [[], []]
+    for (const tt of series.times) {
+      const a = scoreAt(r, tt)
+      for (const i of [0, 1]) {
+        // The last sample is the final result (a surrender ends the match without scoring the phase)
+        sc[i].push(tt >= r.length && r.score ? r.score[i] : a.score[i] + a.pending[i])
+        zn[i].push(a.zones ? Math.min(3, a.zones[i] / ZONE_STEP) : 0)
+      }
+    }
+    return { score: sc, zones: zn }
+  }, [hasBoard, r, series])
   const lines: Line[] = useMemo(() => {
-    if (by === 'teams')
+    if (isTeamMetric(metric))
+      return [0, 1].map((tm) => ({ key: 'team' + tm, name: tm ? 'Bravo' : 'Alpha', color: TEAM_COL[tm], values: teamSeries?.[metric][tm] || [] }))
+    const m = metric
+    if (view === 'teams')
       return [0, 1].map((tm) => {
         const ids = r.players.filter((p) => p.team === tm).map((p) => p.id)
         return {
           key: 'team' + tm,
           name: tm ? 'Bravo' : 'Alpha',
           color: TEAM_COL[tm],
-          values: series.times.map((_, i) => ids.reduce((s, id) => s + (series.players.get(id)?.[metric][i] || 0), 0))
+          values: series.times.map((_, i) => ids.reduce((s, id) => s + (series.players.get(id)?.[m][i] || 0), 0))
         }
       })
     const n = [0, 0]
@@ -72,16 +103,17 @@ export function ReplayGraphs({ r, time, onTime }: { r: ReplayView; time: number;
       key: p.id,
       name: p.name,
       color: PLAYER_COL[p.team][n[p.team]++ % 5],
-      values: series.players.get(p.id)?.[metric] || []
+      values: series.players.get(p.id)?.[m] || []
     }))
-  }, [by, metric, r, series])
+  }, [view, metric, r, series, teamSeries])
 
   const H = 240
   const pad = { l: 44, r: 12, t: 10, b: 22 }
   const iw = w - pad.l - pad.r
   const ih = H - pad.t - pad.b
   const shown = lines.filter((l) => !muted.has(l.key))
-  const max = Math.max(1, ...shown.flatMap((l) => l.values))
+  const max = metric === 'zones' ? 3 : Math.max(1, ...shown.flatMap((l) => l.values))
+  const fmt = (v: number): string => (metric === 'zones' ? (Math.round(v * 10) / 10).toString() : k(v))
   const ticks = niceTicks(max)
   const top = ticks[ticks.length - 1] || max
   const x = (s: number): number => pad.l + (s / r.length) * iw
@@ -104,12 +136,12 @@ export function ReplayGraphs({ r, time, onTime }: { r: ReplayView; time: number;
   return (
     <div className="rg">
       <div className="rg-head">
-        <select value={metric} onChange={(e) => setMetric(e.target.value as GraphMetric)} aria-label={t('Graph')} title={t(METRIC_HINT[metric])}>
-          {GRAPH_METRICS.map((m) => (
+        <select value={metric} onChange={(e) => setMetric(e.target.value as Metric)} aria-label={t('Graph')} title={t(METRIC_HINT[metric])}>
+          {[...GRAPH_METRICS, ...(hasBoard ? TEAM_METRICS : [])].map((m) => (
             <option key={m} value={m}>{t(METRIC_LABEL[m])}</option>
           ))}
         </select>
-        <select value={by} onChange={(e) => setBy(e.target.value as 'teams' | 'players')} aria-label={t('Show')}>
+        <select value={view} disabled={teamOnly} onChange={(e) => setBy(e.target.value as 'teams' | 'players')} aria-label={t('Show')}>
           <option value="teams">{t('Teams')}</option>
           <option value="players">{t('Players')}</option>
         </select>
@@ -120,17 +152,17 @@ export function ReplayGraphs({ r, time, onTime }: { r: ReplayView; time: number;
         <div className="rg-cols">
           {[0, 1].map((tm) => {
             const mine = lines
-              .map((l, i) => ({ l, tm: by === 'teams' ? i : r.players.find((p) => p.id === l.key)?.team }))
+              .map((l, i) => ({ l, tm: view === 'teams' ? i : r.players.find((p) => p.id === l.key)?.team }))
               .filter((x) => x.tm === tm)
               .sort((a, b) => (b.l.values[hi] || 0) - (a.l.values[hi] || 0))
             return (
               <div key={tm} className={'rg-col ' + (tm ? 'b' : 'a')}>
-                {by === 'players' && <div className="rg-col-h">{tm ? 'Bravo' : 'Alpha'}</div>}
+                {view === 'players' && <div className="rg-col-h">{tm ? 'Bravo' : 'Alpha'}</div>}
                 {mine.map(({ l }) => (
                   <button key={l.key} className={'rg-key' + (muted.has(l.key) ? ' off' : '')} onClick={() => setMuted((m) => { const n = new Set(m); if (n.has(l.key)) n.delete(l.key); else n.add(l.key); return n })} title={t('Click to hide or show this line')}>
                     <i style={{ background: l.color }} />
                     <span>{l.name}</span>
-                    <b>{k(l.values[hi] || 0)}</b>
+                    <b>{fmt(l.values[hi] || 0)}</b>
                   </button>
                 ))}
               </div>
@@ -159,7 +191,7 @@ export function ReplayGraphs({ r, time, onTime }: { r: ReplayView; time: number;
           {ticks.map((v) => (
             <g key={v}>
               <line className="rg-grid" x1={pad.l} x2={w - pad.r} y1={y(v)} y2={y(v)} />
-              <text className="rg-ylab" x={pad.l - 6} y={y(v) + 4} textAnchor="end">{k(v)}</text>
+              <text className="rg-ylab" x={pad.l - 6} y={y(v) + 4} textAnchor="end">{fmt(v)}</text>
             </g>
           ))}
           {/* Deployment ends, then the phases (15 min of match time each) */}
@@ -173,7 +205,7 @@ export function ReplayGraphs({ r, time, onTime }: { r: ReplayView; time: number;
             <text key={s} className="rg-xlab" x={x(s)} y={H - 6} textAnchor="middle">{clock(s)}</text>
           ))}
           {shown.map((l) => (
-            <path key={l.key} d={path(l.values)} stroke={l.color} className={'rg-line' + (by === 'teams' ? ' thick' : '')} />
+            <path key={l.key} d={path(l.values)} stroke={l.color} className={'rg-line' + (view === 'teams' ? ' thick' : '')} />
           ))}
           {/* Time now (scoreboard and tables) and, while hovering, the time under the pointer */}
           <line className="rg-now" x1={x(time)} x2={x(time)} y1={pad.t} y2={pad.t + ih} />

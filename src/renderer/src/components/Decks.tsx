@@ -13,7 +13,7 @@ import { t, tf } from '../lib/i18n'
 
 /** One colour per account (not team colours) */
 const ACC_COL = ['#2fd3a6', '#f2b84b', '#a78bfa', '#ff8fc7', '#7cc4ff']
-const CAT_LABEL: Record<string, string> = { Recon: 'Recon', Infantry: 'Infantry', GroundCombatVehicles: 'Ground combat', Support: 'Support', Logistic: 'Logistics', Helicopters: 'Helicopters', Aircrafts: 'Aircraft' }
+const CAT_LABEL: Record<string, string> = { Recon: 'Recon', Infantry: 'Infantry', GroundCombatVehicles: 'Vehicles', Support: 'Support', Logistic: 'Logistics', Helicopters: 'Helicopters', Aircrafts: 'Aircraft' }
 
 export function DecksPanel(): React.JSX.Element | null {
   const [s, setS] = useState<DecksState | null>(null)

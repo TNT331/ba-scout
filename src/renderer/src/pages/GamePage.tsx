@@ -72,10 +72,13 @@ export function GameTeams({ game, meId }: { game: GameView; meId: string | undef
 
 /** The game's banner: map, length, when, Replay ID; the two teams; the winner (also on the Live page after a match) */
 export function GameBanner({ game, meId }: { game: GameView; meId: string | undefined }): React.JSX.Element {
+  // In a game you (any of your accounts) played: your result big on the left, the map moves right
+  const myTeam = game.teams.findIndex((tm) => tm.some((p) => isMine(p, meId)))
+  const result = myTeam >= 0 && game.winner != null ? (myTeam === game.winner ? t('Victory') : t('Defeat')) : null
   return (
-    <section className={'panel game-banner' + (bannerTone(game, meId) ? ' tone-' + bannerTone(game, meId) : '')}>
+    <section className={'panel game-banner' + (bannerTone(game, meId) ? ' tone-' + bannerTone(game, meId) : '') + (result ? ' has-result' : '')}>
       <div>
-        <h1>{game.map || t('Game')}</h1>
+        <h1 className={result ? 'game-result' : undefined}>{result || game.map || t('Game')}</h1>
         <p className="sub">
           {tf('{m} min', { m: game.minutes })}, {ago(game.endTime < 1e12 ? game.endTime * 1000 : game.endTime)}
         </p>
@@ -92,9 +95,13 @@ export function GameBanner({ game, meId }: { game: GameView; meId: string | unde
           </span>
         ))}
       </div>
-      <div className={'game-winner' + (game.winner == null ? ' none' : '')}>
-        {game.winner == null ? t('Unrated') : tf('{team} wins', { team: TEAM_NAMES[game.winner] })}
-      </div>
+      {result ? (
+        <h2 className="game-map-right">{game.map || t('Game')}</h2>
+      ) : (
+        <div className={'game-winner' + (game.winner == null ? ' none' : '')}>
+          {game.winner == null ? t('Unrated') : tf('{team} wins', { team: TEAM_NAMES[game.winner] })}
+        </div>
+      )}
     </section>
   )
 }

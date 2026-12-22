@@ -172,17 +172,28 @@ export function EloBlock({
   avg,
   change,
   compact,
-  align
+  align,
+  swing
 }: {
   elo: number | null
   avg: number | null
   change: number | null
+  /** Predicted change for a win / loss in this match */
+  swing?: { win: number; loss: number } | null
   compact?: boolean
   align?: 'left'
 }): React.JSX.Element {
   return (
     <span className={'elo-block' + (align ? ' left' : '')}>
-      <b>{fmtElo(elo)}</b>
+      <b>
+        {fmtElo(elo)}
+        {swing && (
+          <span className="elo-swing" title={tf('ELO if this team wins: +{w}, if it loses: −{l} (estimate)', { w: swing.win, l: swing.loss })}>
+            <i className="up">+{swing.win}</i>
+            <i className="down">−{swing.loss}</i>
+          </span>
+        )}
+      </b>
       {!compact && (avg != null || change != null) && (
         <small>
           {avg != null && <span title={t("Career average ELO")}>{t("avg")}{' '}{fmtElo(avg)}</span>}

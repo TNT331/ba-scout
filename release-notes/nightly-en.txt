@@ -1,3 +1,9 @@
+New: ELO estimate in live matches. A Win / Loss column on the Live page and small green / red numbers on the overlay show about how much ELO each player gains for a win or loses for a loss
+New: match history review shows a big VICTORY or DEFEAT when one of your accounts played; the map name moves to the right
+New: replay graphs "Match points" (points so far, plus what the current phase would give if it ended now) and "Capture zones" (each team's zone bar, 0 to 3 steps). Teams only
+Fix: your decks now show on your profile page any time (they only showed during a live match)
+Fix: maps in the game-by-game list showed as "Map #5" etc.
+Look: deck categories use full names (Recon, Infantry, Vehicles, Support, Helicopters, Aircraft)
 Decks: a transferred deck gets a new name, like "MARA (2)" (inside the file and as the file name), so it should show up in the deck picker without renaming it in the editor. The original deck is never changed
 Fix: decks show the name stored inside the deck file (what the game shows), not the file name; hover shows the file name when they differ
 Decks: every unit is a same-size card like the game's deck screen (count top left, transport top right, icon, and the unit's name underneath so you can tell variants apart); categories are rows

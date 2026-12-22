@@ -9,6 +9,7 @@ import PlayerDrop, { mapNamer } from '../components/PlayerDrop'
 import Breakdown, { WarnIcon, latestDeck } from '../components/Breakdown'
 import { palette, readable, slotColors } from '../lib/colors'
 import { avg, derive, fmtElo, fmtPct, fmtSkill, splitTeams } from '../lib/format'
+import { eloSwings, type Swing } from '@shared/stats/eloSwing'
 import { t, tf, warnText } from '../lib/i18n'
 import { GlobalTag, MarkBox, MarkTag, MarkedBanner, useGlobal, useMark } from '../components/Marks'
 import { PlaceTag, ResultRibbon, Score, usePostGameView, type PostGameRow } from '../components/GameBits'
@@ -47,7 +48,9 @@ export default function LiveMatch(): React.JSX.Element {
     const i = pg.game.teams.findIndex((tm) => tm.some((p) => cs.some((c) => c.id === p.id)))
     return i < 0 ? null : i === pg.game.winner
   }
-  const tp = { open, toggle, minMinutes: config?.kdMinMinutes || 20, colors, post }
+  // Predicted ELO change for a win / loss (both teams known, match not over)
+  const swings = teams.yours.length && teams.enemy.length && !over ? eloSwings([teams.yours.map((c) => ({ id: c.id, elo: derive(c).elo })), teams.enemy.map((c) => ({ id: c.id, elo: derive(c).elo }))]) : null
+  const tp = { open, toggle, minMinutes: config?.kdMinMinutes || 20, colors, post, swings }
 
   return (
     <div className="page">
@@ -150,10 +153,12 @@ function TeamTable({
   minMinutes,
   colors,
   post,
-  won
+  won,
+  swings
 }: {
   /** After the match: this team's result (null: not known) */
   won?: boolean | null
+  swings?: Map<string, Swing> | null
   title: string
   side: 'ally' | 'enemy' | 'none'
   cards: PlayerCard[]
@@ -176,20 +181,21 @@ function TeamTable({
           <span>{t('Average skill')} <b>{fmtSkill(avg(d.map((x) => x.skill)))}</b></span>
         </span>
       </div>
-      <div className={'ptable' + (post ? ' post' : '')} role="table">
+      <div className={'ptable' + (post ? ' post' : '') + (swings && swings.size > 0 ? ' swing' : '')} role="table">
         <div className="prow head" role="row">
           <span>{post ? '#' : ''}</span>
           <span title={t("Side they played in their latest game")}>{t("Deck")}</span>
           <span>{t("Player")}</span>
           {post && <span className="num" title={t('Their score in the match that just ended, 0 to 10 against the others')}>{t('Score')}</span>}
           <span className="num">{t("ELO")}</span>
+          {swings && swings.size > 0 && <span className="num" title={t('Estimate')}>{t('Win / Loss')}</span>}
           <span className="num" title={t("Career win rate")}>{t("Win rate")}</span>
           <span className="num" title={tf('Destruction ÷ losses, games of {n}+ min only', { n: minMinutes })}>K/D</span>
           <span className="num" title={tf('Skill for their ELO, 1–10, from their last 30 rated games of {n}+ min', { n: minMinutes })}>{t("Skill")}</span>
           <span title={t("Last 10 games, oldest to newest. Greener = better, redder = worse. Short squares are losses.")}>{t("Last 10")}</span>
         </div>
         {cards.map((c, i) => (
-          <Row key={c.id} card={c} d={d[i]} open={open.includes(c.id)} onToggle={() => toggle(c.id)} minMinutes={minMinutes} color={colors.get(c.id)} post={post ? (post.get(c.id) ?? null) : undefined} />
+          <Row key={c.id} card={c} d={d[i]} open={open.includes(c.id)} onToggle={() => toggle(c.id)} minMinutes={minMinutes} color={colors.get(c.id)} post={post ? (post.get(c.id) ?? null) : undefined} swing={swings && swings.size > 0 ? (swings.get(c.id) ?? null) : undefined} />
         ))}
       </div>
     </section>
@@ -203,8 +209,11 @@ function Row({
   onToggle,
   minMinutes,
   color,
-  post
+  post,
+  swing
 }: {
+  /** Predicted ELO change for a win / loss */
+  swing?: Swing | null
   card: PlayerCard
   d: ReturnType<typeof derive>
   open: boolean
@@ -261,6 +270,11 @@ function Row({
         <span className="num">
           <EloBlock elo={d.elo} avg={d.eloAvg} change={d.eloChange} />
         </span>
+        {swing !== undefined && (
+          <span className="num swing-cell">
+            {swing && (<><i className="up">+{swing.win}</i><i className="down">−{swing.loss}</i></>)}
+          </span>
+        )}
         <span className={'num big ' + wrCls(d.row.winRate)} title={d.basic ? tf('Last {n} games: {w} wins', { n: d.row.rated, w: d.row.wins ?? 0 }) + '\n' + tf('All time: {p} in {n} games', { p: fmtPct(d.winRate), n: d.basic.games }) : undefined}>
           {fmtPct(d.row.winRate)}
         </span>

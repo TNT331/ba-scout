@@ -42,6 +42,14 @@ export default function PlayerPage({ id, label }: { id: string; label?: string }
   }, [id])
 
   const c = card || live || null
+  // Your own accounts (not only the one in the current match)
+  const [mine, setMine] = useState(false)
+  useEffect(() => {
+    let on = true
+    void window.BA.getAccounts().then((st) => on && setMine(st.accounts.some((a) => a.id === id && !a.notMine)))
+    return () => { on = false }
+  }, [id])
+  const isMe = !!c?.isMe || mine
   const d = c ? derive(c) : null
   const tier = d?.tier ? TIERS[d.tier] : null
   const info = c?.info
@@ -257,7 +265,7 @@ export default function PlayerPage({ id, label }: { id: string; label?: string }
         </>
       )}
       {/* Your own profile: your decks on this PC, and copying them to your other accounts */}
-      {c?.isMe && <DecksPanel />}
+      {isMe && <DecksPanel />}
     </div>
   )
 }

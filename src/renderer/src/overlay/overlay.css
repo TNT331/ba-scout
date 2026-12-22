@@ -1059,3 +1059,27 @@ svg.rb .rb-run.R { animation: rb-run-r 0.5s linear infinite; }
   border-radius: 2px;
   background: rgba(111, 119, 133, 0.22);
 }
+
+/* Predicted ELO change (win / loss): its own narrow cell after the ELO, two tiny lines */
+.ov-swing-cell {
+  flex: none;
+  width: 26px;
+  margin-left: -6px;
+}
+.ov-swing {
+  display: flex;
+  flex-direction: column;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.ov-swing i {
+  font-style: normal;
+}
+.ov-swing .up {
+  color: #5fd38a;
+}
+.ov-swing .down {
+  color: #ff7b7b;
+}
