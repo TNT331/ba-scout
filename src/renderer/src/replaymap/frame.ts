@@ -64,9 +64,13 @@ const NEUTRAL: [number, number, number] = [0.85, 0.86, 0.88]
  * it starts moving 1 s before its next new position; a jump too fast for the unit (getting out of a vehicle,
  * entering a building) waits in place and then jumps, instead of sliding across the map.
  */
-/** Drawn height above the ground for a real one (m): near the ground unchanged, higher up stretched out more and more */
+/** Drawn height above the ground for a real one (m): anything flying is raised well clear of the ground (about 45 m
+ *  more) and spread out a little (x1.5), so low and high fliers are easy to tell apart; near the ground unchanged */
 export function altitudeOf(a: number): number {
-  return a <= 0 ? a : Math.min(a * (1 + Math.min(a, 300) / 150), 1600)
+  if (a <= 5) return a
+  const s = Math.min(1, (a - 5) / 10)
+  const k = s * s * (3 - 2 * s)
+  return Math.min(a + (0.5 * a + 45) * k, 1100)
 }
 const lifted = new WeakSet<Float32Array>()
 const liftedScenes = new WeakSet<object>()
