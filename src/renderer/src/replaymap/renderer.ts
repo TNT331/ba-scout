@@ -553,19 +553,23 @@ export class MapRenderer {
     gl.bindVertexArray(null)
   }
 
-  /** Camera matrices; also kept for projecting labels */
+  /** Camera matrices; also kept for projecting labels.
+   * The game is left-handed (seen from above: x to the right, z up the screen, so z = 0 is at the bottom like its minimap).
+   * The camera works in a mirrored copy of the world (z' = -z) and the matrix mirrors z back, so the map isn't shown flipped */
   private camera(c: Camera, w: number, h: number): { mvp: Mat4; eye: number[] } {
     const m = this.map!
     const ty = m.heightAt(c.tx, c.tz)
     const cp = Math.cos(c.pitch), sp = Math.sin(c.pitch)
-    const eye = [c.tx + Math.sin(c.yaw) * cp * c.dist, ty + sp * c.dist, c.tz + Math.cos(c.yaw) * cp * c.dist]
-    // Near-top-down: "up" on screen is the way the camera faces, so z = 0 stays at the top like the game's minimap
+    const tz = -c.tz
+    const at = [c.tx + Math.sin(c.yaw) * cp * c.dist, ty + sp * c.dist, tz + Math.cos(c.yaw) * cp * c.dist]
+    // Near-top-down: "up" on screen is the way the camera faces
     const up = c.pitch > 1.35 ? [-Math.sin(c.yaw), 0, -Math.cos(c.yaw)] : [0, 1, 0]
-    const view = lookAt(eye, [c.tx, ty, c.tz], up)
+    const view = lookAt(at, [c.tx, ty, tz], up)
+    for (let i = 8; i < 11; i++) view[i] = -view[i] // mirror z (column 3 of the matrix)
     const aspect = w / Math.max(1, h)
     const half = c.dist * Math.tan(0.75 / 2)
     const proj = c.ortho ? ortho(half * aspect, half, 1, c.dist * 4 + 20000) : perspective(0.75, aspect, Math.max(5, c.dist * 0.02), c.dist * 4 + 20000)
-    return { mvp: mul(proj, view), eye }
+    return { mvp: mul(proj, view), eye: [at[0], at[1], -at[2]] }
   }
 
   /** Map point under a screen pixel (on the ground plane at the look-at height) */
@@ -607,7 +611,7 @@ export class MapRenderer {
     gl.enable(gl.DEPTH_TEST)
     gl.enable(gl.CULL_FACE)
     gl.cullFace(gl.BACK)
-    gl.frontFace(gl.CCW)
+    gl.frontFace(gl.CW) // the z mirror in camera() turns the winding round
     // Terrain + zones
     const tp = this.progs.terrain
     gl.useProgram(tp)

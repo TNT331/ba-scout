@@ -204,7 +204,8 @@ export function ReplayMap({ fid, r, time, onTime, view, onView, panel, onPanel, 
       if (c && (fwd || side || Math.hypot(v[0], v[1]) > 0.5)) {
         const sp = (c.dist * 0.9 * (k.has('shift') ? 2.2 : 1)) / (Math.hypot(fwd, side) || 1)
         const sn = Math.sin(c.yaw), co = Math.cos(c.yaw)
-        const tx = (-sn * fwd + co * side) * sp, tz = (-co * fwd - sn * side) * sp
+        // z is mirrored on screen (see camera() in the renderer)
+        const tx = (-sn * fwd + co * side) * sp, tz = (co * fwd + sn * side) * sp
         const a = 1 - Math.exp(-dtk * 9)
         v[0] += (tx - v[0]) * a
         v[1] += (tz - v[1]) * a
@@ -403,7 +404,7 @@ export function ReplayMap({ fid, r, time, onTime, view, onView, panel, onPanel, 
       const s = Math.sin(c.yaw), co = Math.cos(c.yaw)
       const ky = k / Math.max(0.35, Math.sin(c.pitch))
       c.tx -= dx * k * co + dy * ky * s
-      c.tz -= -dx * k * s + dy * ky * co
+      c.tz += -dx * k * s + dy * ky * co // z is mirrored on screen
     }
     dirty.current = true
   }

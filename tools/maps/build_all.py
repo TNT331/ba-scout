@@ -3,14 +3,18 @@ Copy from the game: StreamingAssets/aa/PC/mapsettings_*.bundle and StreamingAsse
 import sys, os, json, glob
 import numpy as np
 sys.path.insert(0, os.path.dirname(__file__))
-from extract import build, build_from_minimap
+from extract import build, build_from_nav
 from unityfs import read_bundle, SerializedFile
 from bc7 import decode
+from ng import read_nav
 
-# Newer maps: no height bake in the bundles yet, so the in-game minimap (BC7) is used: [slug, scene, bundle key, texture name, map size]
-MINIMAP_ONLY = [['kadaga-military-base', 'Kadaga Military Base', 'mapsettingskadagamilitarybase', 'KadagaMilitaryBase', 9000],
-                ['nuclear-lenin', 'NuclearLenin', '_', 'NuclearLenin', 9000],
-                ['tallinn-fortress', 'Tallinn Fortress', '_', 'Tallinn Fortress', 9000]]
+# Newer maps: no bake in the bundles, built from the navigation files + the in-game minimap where there is one:
+# slug -> (bundle key, minimap texture name) or None (no minimap in the bundles: height and roads only)
+NAV_ONLY = {'kadaga-military-base': ('mapsettingskadagamilitarybase', 'KadagaMilitaryBase'),
+            'nuclear-lenin': ('_', 'NuclearLenin'),
+            'tallinn-fortress': ('_', 'Tallinn Fortress'),
+            'coal-mountain': None,  # the "kombinat" bake is an older, different map (12 x 6 km)
+            'daugavpils': None}
 
 def minimap(bundle, name):
     b = read_bundle(open(bundle, 'rb').read())
@@ -31,14 +35,21 @@ def main(sa, out):
     index = []
     for slug, scene, key in json.load(open(os.path.join(here, 'maps.json'))):
         mission = os.path.join(miss, scene + '_network', scene + '_network.bascr')
-        if key:
+        if slug in NAV_ONLY:
+            nav = os.path.join(sa, 'Navigation', scene + '.ng')
+            hg, cell = read_nav(nav)
+            size = (float(round((hg.shape[1] - 1) * cell / 1000) * 1000), float(round((hg.shape[0] - 1) * cell / 1000) * 1000))
+            mm = NAV_ONLY[slug]
+            rgba = None
+            if mm:
+                bundle = glob.glob(os.path.join(pc, 'mapsettings_assets_' + mm[0] + '*.bundle'))[0]
+                rgba = minimap(bundle, mm[1])
+            m = build_from_nav(slug, scene, size, nav, os.path.join(sa, 'Navigation', scene + '_roads.ng'), mission, out, rgba)
+        elif key:
             bundle = glob.glob(os.path.join(pc, 'mapsettings_assets_' + key + '*.bundle'))[0]
             m = build(slug, scene, bundle, mission, out)
         else:
-            mm = next((x for x in MINIMAP_ONLY if x[0] == slug), None)
-            if not mm: print('skip', slug, '(no map data found)'); continue
-            bundle = glob.glob(os.path.join(pc, 'mapsettings_assets_' + mm[2] + '*.bundle'))[0]
-            m = build_from_minimap(slug, scene, (float(mm[4]), float(mm[4])), minimap(bundle, mm[3]), mission, out)
+            print('skip', slug, '(no map data found)'); continue
         index.append({'scene': scene, 'slug': slug, 'size': m['size']})
         print(slug, 'ok')
     json.dump(index, open(os.path.join(out, 'index.json'), 'w'), separators=(',', ':'))

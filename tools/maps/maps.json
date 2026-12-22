@@ -4,7 +4,7 @@
  ["baltiisk","Baltiisk","mapsettingsbaltiisk"],
  ["central-village","Central Village","mapsettingscentralvillage"],
  ["chernyakhovsk","Chernyakhovsk","mapsettingschernyakhovsk"],
- ["coal-mountain","Coal Mountain","mapsettingskombinat"],
+ ["coal-mountain","Coal Mountain",null],
  ["coast","Coast","mapsettingscoast"],
  ["dam","Dam","mapsettingsdam"],
  ["daugavpils","Daugavpils",null],

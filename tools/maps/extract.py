@@ -258,30 +258,89 @@ if __name__ == '__main__':
     m = build(slug, scene, bundle, mission if mission != '-' else None, out_root)
     print(slug, m['size'], m['grid'], len(m['zones']), 'zones')
 
-# ---- Maps whose height/ground-type bake isn't in the mapsettings bundles (newer maps): use the in-game minimap ----
-MINIMAP_COLORS = [((88, 120, 48), 'forest'), ((96, 120, 48), 'forest'), ((176, 168, 160), 'ground'), ((176, 168, 152), 'road'),
-                  ((136, 136, 120), 'paved'), ((136, 136, 128), 'paved'), ((8, 0, 128), 'water'), ((0, 0, 128), 'water'),
-                  ((8, 8, 128), 'water'), ((0, 128, 112), 'sand'), ((0, 0, 0), 'ground')]
+# ---- Maps whose height/ground-type bake isn't in the mapsettings bundles (newer maps) ----
+# Built from other game files instead: the navigation grid (StreamingAssets/Navigation/<scene>.ng: ground height every 30 m),
+# the road graph (<scene>_roads.ng: road points and links) and, where the bundles have it, the in-game minimap (1200 px:
+# forest, water, built-up blocks, sand). No building heights are in these files.
+from ng import read_nav, read_roads
 
-def build_from_minimap(slug, scene, size, rgba, mission_path, out_root):
+MINIMAP_COLORS = [((95, 123, 49), 'forest'), ((181, 171, 161), 'ground'), ((136, 140, 126), 'paved'),
+                  ((8, 5, 130), 'water'), ((5, 130, 116), 'sand'), ((0, 0, 0), 'ground')]
+GT_OF = {'ground': 1, 'forest': 2, 'building': 3, 'water': 5, 'road': 6, 'sand': 7, 'paved': 8}
+ROAD_W = 8.0  # m: the road graph has no widths; most roads in the bakes are 6-9 m wide
+
+def labels_from_minimap(rgba, shape):
+    """Minimap colours to ground types, upscaled to `shape` with smooth edges (each type blurred, then the strongest wins)"""
     from scipy.spatial import cKDTree
-    img = rgba[..., :3].astype('f4')
     pal = np.array([c for c, _ in MINIMAP_COLORS], 'f4'); names = [n for _, n in MINIMAP_COLORS]
-    _, nearest = cKDTree(pal).query(img.reshape(-1, 3))
-    style = np.array([STYLE[names[i]] for i in range(len(names))], 'f4')
-    col = style[nearest].reshape(img.shape)
-    col = ndimage.zoom(col, (2, 2, 1), order=1)
-    H, W = col.shape[:2]
+    _, near = cKDTree(pal).query(rgba[..., :3].reshape(-1, 3).astype('f4'))
+    near = near.reshape(rgba.shape[:2])
+    best = np.full(shape, -1.0, 'f4'); gt = np.ones(shape, 'i2')
+    zoom = (shape[0] / near.shape[0], shape[1] / near.shape[1])
+    for name in dict.fromkeys(names):
+        m = np.isin(near, [i for i, n in enumerate(names) if n == name])
+        if not m.any(): continue
+        v = ndimage.zoom(ndimage.gaussian_filter(m.astype('f4'), 0.7), zoom, order=1)[:shape[0], :shape[1]]
+        up = v > best; best[up] = v[up]; gt[up] = GT_OF[name]
+    return gt
+
+def labels_from_nav(forest, water, cell, shape, px):
+    """No minimap: forest and water from the navigation grid's link flags (30 m cells), smooth edges at 3 m"""
+    gt = np.ones(shape, 'i2')
+    jj, ii = np.mgrid[0:shape[0], 0:shape[1]].astype('f4')
+    at = [((jj + 0.5) * px - cell / 2) / cell, ((ii + 0.5) * px - cell / 2) / cell]
+    for share, g in ((forest, 2), (water, 5)):
+        v = ndimage.map_coordinates(ndimage.gaussian_filter(share, 0.6), at, order=1, mode='nearest')
+        gt[v > 0.5] = g
+    return gt
+
+def draw_roads(gt, nodes, size):
+    """Road graph links drawn into the ground types as ROAD_W wide strips (on top of everything but water: bridges)"""
+    H, W = gt.shape; px = size[0] / W
+    pos = {n['id']: (n['x'] / px, n['z'] / px) for n in nodes}
+    road = np.zeros((H, W), bool)
+    r = ROAD_W / px / 2
+    for n in nodes:
+        a = pos[n['id']]
+        for t in n['to']:
+            if t not in pos or t < n['id']: continue
+            b = pos[t]; L = math.hypot(b[0] - a[0], b[1] - a[1])
+            k = max(2, int(L * 2) + 1)
+            xs = np.linspace(a[0], b[0], k); zs = np.linspace(a[1], b[1], k)
+            for dx in np.arange(-math.ceil(r), math.ceil(r) + 1):
+                for dz in np.arange(-math.ceil(r), math.ceil(r) + 1):
+                    if dx * dx + dz * dz > (r + 0.3) ** 2: continue
+                    i = np.clip(np.rint(xs + dx).astype(int), 0, W - 1); j = np.clip(np.rint(zs + dz).astype(int), 0, H - 1)
+                    road[j, i] = True
+    gt[road & (gt == 5)] = 16  # over water: bridge
+    gt[road & (gt != 5) & (gt != 16)] = 6
+    return gt
+
+def build_from_nav(slug, scene, size, nav_path, roads_path, mission_path, out_root, rgba=None):
+    px = 3.0  # 3 m per pixel, like the bakes
+    W, H = int(round(size[0] / px)), int(round(size[1] / px))
+    hgrid, cell, forest, water = read_nav(nav_path, flags=True)
+    # Ground height: the 30 m grid (nodes at cell centres) to 3 m, smooth
+    jj, ii = np.mgrid[0:H, 0:W].astype('f4')
+    ground = ndimage.map_coordinates(hgrid, [((jj + 0.5) * px - cell / 2) / cell, ((ii + 0.5) * px - cell / 2) / cell], order=3, mode='nearest')
+    del jj, ii
+    ground = ndimage.gaussian_filter(ground, 2.0).astype('f4')
+    gt = labels_from_minimap(rgba, (H, W)) if rgba is not None else labels_from_nav(forest, water, cell, (H, W), px)
+    gt = draw_roads(gt, read_roads(roads_path), size)
     out = os.path.join(out_root, slug); os.makedirs(out, exist_ok=True)
-    Image.fromarray(np.clip(col, 0, 255).astype('u1')).save(os.path.join(out, 'color.webp'), quality=82, method=6)
-    gw, gh = 750, int(750 * size[1] / size[0])
-    Image.fromarray(np.zeros((gh, gw, 3), 'u1')).save(os.path.join(out, 'ground.png'), optimize=True)
+    gh, gw = H // 4, W // 4
+    g4 = ground[:gh * 4, :gw * 4].reshape(gh, 4, gw, 4).mean(axis=(1, 3))
+    hmin = float(g4.min()); q = np.clip(np.rint((g4 - hmin) * 100), 0, 65535).astype('u2')
+    rgb = np.zeros((gh, gw, 3), 'u1'); rgb[..., 0] = q >> 8; rgb[..., 1] = q & 255
+    Image.fromarray(rgb).save(os.path.join(out, 'ground.png'), optimize=True)
     Image.fromarray(np.zeros((H, W), 'u1')).save(os.path.join(out, 'bld.png'), optimize=True)
     save_boxes(np.zeros((0, 6), '<f4'), out)
-    fmask = np.array([names[i] == 'forest' for i in range(len(names))])[nearest].reshape(img.shape[:2])
-    save_forest(ndimage.zoom(fmask.astype('u1'), 2, order=0) > 0, out)
-    meta = {'scene': scene, 'size': size, 'grid': [gw, gh], 'tex': [W, H], 'hmin': 0, 'flat': True,
-            'zones': zones_of(read_mission(mission_path)),
-            'spawns': spawns_of(read_mission(mission_path))}
+    save_forest(gt == 2, out)
+    Image.fromarray(sdf_masks(gt), 'RGBA').save(os.path.join(out, 'mask.webp'), lossless=True, method=6)
+    Image.fromarray(shade_of(ground, size, W)).save(os.path.join(out, 'shade.webp'), quality=90, method=6)
+    Image.fromarray(paint(gt, ground, size, UPSCALE)).save(os.path.join(out, 'color.webp'), quality=86, method=6)
+    mission = read_mission(mission_path)
+    meta = {'scene': scene, 'size': list(size), 'grid': [gw, gh], 'tex': [W, H], 'hmin': round(hmin, 2),
+            'zones': zones_of(mission), 'spawns': spawns_of(mission)}
     json.dump(meta, open(os.path.join(out, 'meta.json'), 'w'), separators=(',', ':'))
     return meta
