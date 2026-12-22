@@ -151,7 +151,7 @@ export function ReplayMap({ fid, r, time, onTime, full, onFull }: { fid: string;
       const f = frames.build(tm, { effects: fx, iconSize, models })
       const zoneNow = frames.zones(tm)
       rd.setGarrison(f.held)
-      rd.draw(cam.current, zoneNow, f.marks, f.lines, f.models, f.trails, 40, f.decals, (performance.now() / 1000) * Math.PI * 2 * 1.3)
+      rd.draw(cam.current, zoneNow, f.marks, f.lines, f.models, f.trails, 36, f.decals, (performance.now() / 1000) * Math.PI * 2 * 1.3)
       shown.current = f.units
       shownPiles.current = f.piles
       // Zone names

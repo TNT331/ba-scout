@@ -39,6 +39,7 @@ const BLAST: [number, number, number] = [1, 0.65, 0.3]
 /** Supply dumps resupply units within this range (m): patch 1.1.1, 30 July 2026, raised it from 50 to 75 */
 const SUPPLY_RANGE = 75
 /** How long blasts and scorch marks last (s) */
+const TRAIL_LINGER = 2.5 // s a missile's smoke trail stays after it hits
 const BLAST_S = 1.2, SCORCH_S = 60, PULSE_S = 1.65, FLASH_S = 0.36
 /** Indirect fire by launcher: arc height (share of the distance) and speed over the ground (m/s) */
 const ARTY = { howitzer: { apex: 0.3, speed: 220 }, mortar: { apex: 0.5, speed: 180 }, rocket: { apex: 0.16, speed: 250 } }
@@ -177,7 +178,7 @@ export class FrameBuilder {
     this.findCarried(scene)
     for (const [net, tr] of scene.tracks) {
       const u = this.unit.get(net)
-      if (u) scene.tracks.set(net, cleanTrack(tr, u.air ? 150 : 35))
+      if (u) scene.tracks.set(net, cleanTrack(tr, isFixedWing(u.model) ? 700 : u.air ? 150 : 35))
     }
     for (const [net, tr] of scene.tracks) {
       const out: [number, number][] = []
@@ -240,6 +241,25 @@ export class FrameBuilder {
   /** Which way a unit faces at time t: its direction of travel, or the last one while it stands still */
   private heading(net: number, tr: UnitTrack, t: number, p: number[]): { yaw: number; pitch: number; roll: number } {
     const q = [0, 0, 0]
+    // Planes always point along their flight path (no lag): the curve's direction now, banking with the turn rate
+    const info = this.unit.get(net)
+    if (info && isFixedWing(info.model)) {
+      const dir = (at: number): [number, number, number] | null => {
+        const a = [0, 0, 0], b = [0, 0, 0]
+        if (!trackAt(tr, Math.max(tr.t[0], at - 0.25), a) || !trackAt(tr, Math.min(tr.t[tr.t.length - 1], at + 0.25), b)) return null
+        const dx = b[0] - a[0], dz = b[2] - a[2], d = Math.hypot(dx, dz)
+        return d > 1 ? [Math.atan2(dx, dz), Math.atan2(b[1] - a[1], d), d / 0.5] : null
+      }
+      const now = dir(t)
+      if (now) {
+        const p0 = dir(t - 0.5), p1 = dir(t + 0.5)
+        let rate = 0
+        if (p0 && p1) { const d = p1[0] - p0[0]; rate = Math.atan2(Math.sin(d), Math.cos(d)) }
+        this.facing.set(net, now[0])
+        this.turned.set(net, [now[0], 0, t])
+        return { yaw: now[0], pitch: Math.max(-0.4, Math.min(0.4, now[1])), roll: Math.max(-0.7, Math.min(0.7, -0.004 * now[2] * rate)) }
+      }
+    }
     let yaw = this.facing.get(net)
     let pitch = 0
     // Facing: the way it moved, looking back until it has moved more than 2 m (1, 2, 4 … 16 s)
@@ -661,29 +681,32 @@ export class FrameBuilder {
       // Missiles: a trail of the last 1.5 s and the head
       for (const m of this.scene.missiles) {
         const tr = m.track
-        if (!tr.t.length || t < tr.t[0] || t > (tr.end ?? tr.t[tr.t.length - 1]) + BLAST_S) continue
+        if (!tr.t.length || t < tr.t[0] || t > (tr.end ?? tr.t[tr.t.length - 1]) + Math.max(BLAST_S, TRAIL_LINGER)) continue
         const own = m.source != null ? this.unit.get(m.source) : undefined
         const c = own ? own.color : NEUTRAL
-        if (t > (tr.end ?? Infinity)) {
+        const ended = t > (tr.end ?? Infinity)
+        if (ended) {
           trackAt(tr, tr.end! - 0.01, p)
           if (t - tr.end! < BLAST_S) decal(p[0], p[1], p[2], Math.max(Number(AMMO[String(m.ammo)]?.[10]) || 0, 2), 6, 1, (t - tr.end!) / BLAST_S, BLAST)
-          continue
-        }
-        if (!trackAt(tr, t, p)) continue
+          if (!use3d || t - tr.end! > TRAIL_LINGER) continue
+        } else if (!trackAt(tr, t, p)) continue
         if (use3d) {
-          // Missile model of its class along its real flight, with a smoke trail: bigger missiles leave longer,
-          // wider, brighter trails; small anti-tank missiles only a thin, faint one. It ends when the missile does
+          // Missile model of its class along its real flight, with a glowing smoke trail of the last 3 s. After it
+          // hits, the smoke trail stays a moment and fades out
           const cl = this.missileClass(m.source, m.target)
-          trackAt(tr, Math.max(tr.t[0], t - 0.1), q)
-          shell(cl.kind, p[0], p[1], p[2], p[0] - q[0], p[1] - q[1], p[2] - q[2], cl.scale, cl.col)
+          const tNow = ended ? tr.end! - 0.01 : t
+          const fade = ended ? 1 - (t - tr.end!) / TRAIL_LINGER : 1
+          if (!ended) {
+            trackAt(tr, Math.max(tr.t[0], t - 0.1), q)
+            shell(cl.kind, p[0], p[1], p[2], p[0] - q[0], p[1] - q[1], p[2] - q[2], cl.scale, cl.col)
+          }
           const pts: number[] = [p[0], p[1], p[2]]
-          const steps = Math.round(cl.trail / 0.2)
-          for (let k = 1; k <= steps; k++) {
-            if (!trackAt(tr, t - k * 0.2, q)) break
+          for (let k = 1; k <= 15; k++) {
+            if (!trackAt(tr, tNow - k * 0.2, q)) break
             pts.push(q[0], q[1], q[2])
           }
-          trails.push({ pts, r: 0.85, g: 0.86, b: 0.88, a: cl.smoke, width: cl.width })
-          if (cl.glow > 0) trails.push({ pts: pts.slice(0, 9), r: 1, g: 0.75, b: 0.4, a: cl.glow, width: cl.width * 0.6 })
+          trails.push({ pts, r: 0.85, g: 0.86, b: 0.88, a: 0.55 * fade, width: 2.5 })
+          if (!ended) trails.push({ pts: pts.slice(0, 9), r: 1, g: 0.75, b: 0.4, a: 0.9, width: 1.5 })
           continue
         }
         let prev = [p[0], p[1], p[2]]
@@ -722,15 +745,22 @@ export class FrameBuilder {
         // Aircraft leave a longer, thinner trail of the last 15 s
         const jet = isJet(info.model)
         const back = info.air ? (jet ? 15 : 10) : 20
-        for (let k = 1; k <= back; k++) {
-          if (!trackAt(tr, t - k, q)) break
+        const dt = info.air ? 0.25 : 1 // aircraft: fine steps so curves stay round
+        for (let k = 1; k <= back / dt; k++) {
+          if (!trackAt(tr, t - k * dt, q)) break
           const n = pts.length
           const step = Math.hypot(q[0] - pts[n - 3], q[2] - pts[n - 1])
-          if (step > (info.air ? 700 : 150)) break // got out of a vehicle: not a drive
+          if (step > (info.air ? 700 * dt : 150)) break // got out of a vehicle: not a drive
           moved += step
           pts.push(q[0], q[1] + 0.5, q[2])
         }
-        if (moved > 8) trails.push({ pts, r: c[0], g: c[1], b: c[2], a: info.air ? 0.45 : 0.55, width: info.air ? 1.5 : 2 })
+        if (moved > 8) {
+          if (info.air) {
+            // Aircraft: a soft glow with a bright core
+            trails.push({ pts, r: c[0], g: c[1], b: c[2], a: 0.22, width: 6 })
+            trails.push({ pts, r: Math.min(1, c[0] + 0.35), g: Math.min(1, c[1] + 0.35), b: Math.min(1, c[2] + 0.35), a: 0.7, width: 1.6 })
+          } else trails.push({ pts, r: c[0], g: c[1], b: c[2], a: 0.55, width: 2 })
+        }
       }
       if (use3d) {
         const tr = this.scene.tracks.get(u.net)!

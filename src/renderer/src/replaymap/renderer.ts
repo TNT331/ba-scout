@@ -2,7 +2,7 @@
 // units, tracers, shells and impact rings. Draws one frame for a given replay time and camera.
 import { attrib, buffer, program, texture } from './gl'
 import { invert, lookAt, mul, ortho, perspective, project, type Mat4 } from './math'
-import { MODELS, renderMesh, type ModelKind, type RenderMesh, isRotor } from './models'
+import { MODELS, renderMesh, type ModelKind, type RenderMesh } from './models'
 import { buildingMesh, terrainMesh, treeInstances, type MapData } from './mapData'
 
 export interface Camera {
@@ -228,11 +228,11 @@ void main(){
   vec3 base = v_acc > 4.5 ? vec3(0.1, 0.11, 0.12) : v_acc > 2.5 ? vec3(0.34, 0.24, 0.14) : v_acc > 1.5 ? vec3(0.64, 0.47, 0.28)
     : v_acc < -0.5 ? v_c * 0.32 : v_acc < 0.0 ? v_c * 0.62 : mix(v_c, vec3(1.0), v_acc * 0.85);
   float lam = max(dot(n, u_sun), 0.0);
-  vec3 c = base * (0.3 + 0.75 * lam + 0.35 * (n.y * 0.5 + 0.5)) * 1.2 + base * 0.12 * smoothstep(0.7, 1.0, n.y);
-  c *= 1.0 - 0.14 * step(0.5, fract(gl_FragCoord.y / (3.0 * u_dpr)));
+  vec3 c = base * (0.18 + 0.85 * lam + 0.3 * (n.y * 0.5 + 0.5)) * 1.1 + base * 0.1 * smoothstep(0.7, 1.0, n.y);
+  c *= 1.0 - 0.2 * step(0.5, fract(gl_FragCoord.y / (3.0 * u_dpr)));
   float rim = pow(1.0 - abs(dot(n, V)), 2.0);
   c += mix(base, vec3(1.0), 0.35) * rim * 0.95;
-  float a = (0.56 + 0.3 * max(min(v_acc, 1.0), 0.0)) + 0.55 * rim;
+  float a = (0.34 + 0.22 * max(min(v_acc, 1.0), 0.0)) + 0.7 * rim;
   a *= mix(1.0, mix(0.45, 1.0, smoothstep(0.0, 0.5, v_h)), v_g);
   o = vec4(c, clamp(a, 0.0, 1.0) * u_alpha);
 }`
@@ -457,7 +457,7 @@ export class MapRenderer {
     attrib(gl, mp, 'a_i1', ib, 4, 48, 16, 1)
     attrib(gl, mp, 'a_ic', ib, 3, 48, 32, 1)
     attrib(gl, mp, 'a_roll', ib, 1, 48, 44, 1)
-    const v = { vao, ib, n: m.pos.length / 3, len: m.body, air: m.air }
+    const v = { vao, ib, n: m.pos.length / 3, len: m.length, air: m.air }
     this.modelVao.set(kind, v)
     return v
   }
@@ -645,8 +645,8 @@ export class MapRenderer {
         // Squad models (one per squad size) are made the first time they're needed
         const v = this.modelVao.get(kind) ?? this.addModel(kind, renderMesh(kind))
         gl.useProgram(mp)
-        // Zoomed out, every unit keeps the same body size on screen (aircraft a little bigger)
-        const grow = Math.max(1, (minModelPx * (isRotor(kind) ? 1.7 : v.air ? 1.2 : 1) * this.worldPerPx) / v.len)
+        // Zoomed out, every unit keeps a minimum size on screen
+        const grow = Math.max(1, (minModelPx * this.worldPerPx) / v.len)
         const d = new Float32Array(list.length * 12)
         let k = 0
         for (const m of list) {
