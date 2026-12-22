@@ -3,7 +3,7 @@ import raw from '@shared/game/combat.json'
 import type { ReplayView } from '@shared/replay/model'
 import type { ReplayScene, UnitTrack } from '@shared/replay/scene'
 import type { MapData } from './mapData'
-import type { Line, Mark, ModelDraw, Trail, ZoneDraw } from './renderer'
+import type { Decal, Line, Mark, ModelDraw, Trail, ZoneDraw } from './renderer'
 import { modelOf, type ModelKind } from './models'
 import { unitIconOf } from '@shared/replay/unitIcons'
 
@@ -20,6 +20,16 @@ function ammoInfo(id: number): { kind: Kind; aoe: number } {
   if (fly === 39 || fly === 45) return { kind: 'rocket', aoe }
   return { kind: 'shell', aoe }
 }
+
+const isSmoke = (id: number): boolean => /smoke/i.test(String(AMMO[String(id)]?.[0] ?? ''))
+// Colours of rounds on their way (aim rings): shells orange, bombs red; blasts warm orange
+const AIM_SHELL: [number, number, number] = [1, 0.64, 0.1]
+const AIM_BOMB: [number, number, number] = [1, 0.24, 0.37]
+const BLAST: [number, number, number] = [1, 0.65, 0.3]
+/** How long blasts and scorch marks last (s) */
+const BLAST_S = 1.2, SCORCH_S = 60, PULSE_S = 1.65, FLASH_S = 0.36
+/** Indirect fire by launcher: arc height (share of the distance) and speed over the ground (m/s) */
+const ARTY = { howitzer: { apex: 0.3, speed: 220 }, mortar: { apex: 0.5, speed: 180 }, rocket: { apex: 0.16, speed: 250 } }
 
 const PLAYER_COL = [
   ['#4c8dff', '#38c6f4', '#7a6bff', '#2fd3a6', '#a9c8ff'],
@@ -161,6 +171,11 @@ export class FrameBuilder {
     this.facing.set(net, yaw)
     return { yaw, pitch }
   }
+  /** How a launcher fires: mortars lob high, rocket launchers fly flatter, everything else like a howitzer */
+  private artyStyle(net: number): keyof typeof ARTY {
+    const k = this.unit.get(net)?.model
+    return k === 'mortar' ? 'mortar' : k === 'mlrs' ? 'rocket' : 'howitzer'
+  }
   private indexAt(tr: UnitTrack, t: number): number {
     let lo = 0, hi = tr.t.length - 1
     while (hi - lo > 1) {
@@ -171,7 +186,11 @@ export class FrameBuilder {
     return lo
   }
 
-  build(t: number, opts: { effects: boolean; iconSize?: number; models?: boolean }): { marks: Mark[]; lines: Line[]; units: UnitAt[]; models: ModelDraw[]; trails: Trail[] } {
+  build(t: number, opts: { effects: boolean; iconSize?: number; models?: boolean }): { marks: Mark[]; lines: Line[]; units: UnitAt[]; models: ModelDraw[]; trails: Trail[]; decals: Decal[] } {
+    const decals: Decal[] = []
+    const decal = (x: number, y: number, z: number, radius: number, minPx: number, type: Decal['type'], pr: number, c: number[]): void => {
+      decals.push({ x, y, z, radius, minPx, type, p: pr, r: c[0], g: c[1], b: c[2] })
+    }
     const marks: Mark[] = []
     const lines: Line[] = []
     const models: ModelDraw[] = []
@@ -188,18 +207,21 @@ export class FrameBuilder {
       const tr = this.scene.tracks.get(net)
       if (!tr || !trackAt(tr, Math.min(u.death, (tr.end ?? u.death) - 0.01), p)) continue
       marks.push({ x: p[0], y: p[1], z: p[2], r: u.color[0], g: u.color[1], b: u.color[2], a: 0.85 * (1 - (t - u.death) / 20), size: 9, shape: 3 })
+      const pa = (t - u.death) / PULSE_S
+      if (opts.effects && pa < 1) decal(p[0], p[1], p[2], 0, 8 + 52 * (1 - (1 - pa) ** 1.45), 3, pa, BLAST)
     }
     if (opts.effects) {
-      // Shots fired in the last 40 s (shells and bombs can still be in the air)
+      // Shots fired lately (shells and bombs can still be in the air; their scorch marks stay a minute)
       let lo = 0, hi = this.shots.length
       while (lo < hi) {
         const m = (lo + hi) >> 1
-        if (this.shots[m].t < t - 40) lo = m + 1
+        if (this.shots[m].t < t - 60 - SCORCH_S) lo = m + 1
         else hi = m
       }
       for (let i = lo; i < this.shots.length && this.shots[i].t <= t; i++) {
         const s = this.shots[i]
         const age = t - s.t
+        if (age > 3 && s.kind !== 'indirect' && s.kind !== 'bomb') continue
         const st = this.scene.tracks.get(s.shooter)
         if (!st || !trackAt(st, s.t, p)) continue
         let tx: number, ty: number, tz: number
@@ -212,33 +234,54 @@ export class FrameBuilder {
         const u = this.unit.get(s.shooter)
         const c = u ? u.color : NEUTRAL
         if (s.kind === 'indirect' || s.kind === 'bomb') {
-          // Arc (shells) or a fall (bombs); then the blast radius as a ring. Flight time is an estimate
-          const flight = s.kind === 'bomb' ? Math.max(2, Math.sqrt((2 * Math.max(30, p[1] - ty)) / 9.8)) : Math.min(40, Math.max(3, d / 260))
+          // Shell arc or bomb fall. While it's on its way, a dashed aim ring at the blast radius where it will land;
+          // then the blast, and a scorch mark left on the ground. Flight time is our estimate (the replay has the shot only)
+          const bomb = s.kind === 'bomb'
+          const style = ARTY[this.artyStyle(s.shooter)]
+          const fy = p[1] + (u?.air ? 0 : 2.5)
+          const timeTo = (): number => {
+            const dd = Math.hypot(tx - p[0], tz - p[2])
+            return bomb ? Math.min(60, Math.max(3, Math.sqrt((2 * Math.max(0, fy - ty)) / 9.81), dd / 220)) : Math.min(60, Math.max(4, dd / style.speed))
+          }
+          let flight = timeTo()
+          // A round fired at a unit lands where that unit is when it arrives
+          if (tt && s.x == null && trackAt(tt, s.t + flight, q)) { tx = q[0]; ty = q[1]; tz = q[2]; flight = timeTo() }
+          if (age > flight + SCORCH_S) continue
+          const dd = Math.hypot(tx - p[0], tz - p[2])
+          const apex = bomb ? 0 : dd * style.apex
+          const at = (g: number): number[] => {
+            g = Math.min(1, Math.max(0, g))
+            return [p[0] + (tx - p[0]) * g, fy + (ty - fy) * (bomb ? g * g : g) + apex * 4 * g * (1 - g), p[2] + (tz - p[2]) * g]
+          }
+          const smoke = isSmoke(s.ammo)
+          if (age < FLASH_S && !bomb) marks.push({ x: p[0], y: fy, z: p[2], r: 1, g: 0.85, b: 0.55, a: (1 - age / FLASH_S) ** 0.65, size: 16, shape: 5 })
           if (age < flight) {
             const f = age / flight
-            const arc = s.kind === 'bomb' ? 0 : d * 0.22 * 4 * f * (1 - f)
-            const x = p[0] + (tx - p[0]) * f, z = p[2] + (tz - p[2]) * f
-            const y = p[1] + (ty - p[1]) * (s.kind === 'bomb' ? f * f : f) + arc
+            decal(tx, ty, tz, Math.max(s.aoe, 4), 9, 0, f, bomb ? AIM_BOMB : AIM_SHELL)
+            const h = at(f)
             if (use3d) {
-              // Shell or bomb model nose-first along its path, with a fading trail behind it
-              const at = (g: number): number[] => [p[0] + (tx - p[0]) * g, p[1] + (ty - p[1]) * (s.kind === 'bomb' ? g * g : g) + (s.kind === 'bomb' ? 0 : d * 0.22 * 4 * g * (1 - g)), p[2] + (tz - p[2]) * g]
-              const nx = at(Math.min(1, f + 0.01))
-              shell(s.kind === 'bomb' ? 'bomb' : 'shell', x, y, z, nx[0] - x, nx[1] - y, nx[2] - z, s.kind === 'bomb' ? 0.55 : 0.5)
+              // The round itself, nose along its path, with a glowing trail of its last 1.4 s
+              const nx = at(f + 0.03 / flight), bk = at(f - 0.03 / flight)
+              const rocket = this.artyStyle(s.shooter) === 'rocket'
+              shell(bomb ? 'bomb' : rocket ? 'rocket' : 'shell', h[0], h[1], h[2], nx[0] - bk[0], nx[1] - bk[1], nx[2] - bk[2], bomb ? 0.55 : 0.5)
               const pts: number[] = []
-              for (let k = 0; k <= 8; k++) pts.push(...at(Math.max(0, f - k * 0.012)))
-              trails.push({ pts, r: 1, g: 0.8, b: 0.45, a: 0.7, width: 2 })
-            } else marks.push({ x, y, z, r: 1, g: 0.85, b: 0.4, a: 0.95, size: 5, shape: 5 })
-          } else if (age < flight + 2.5) {
-            const f = (age - flight) / 2.5
-            marks.push({ x: tx, y: ty, z: tz, r: 1, g: 0.55, b: 0.2, a: 0.9 * (1 - f), size: 8 + f * 10, shape: 5 })
-            if (s.aoe > 0) this.ring(lines, tx, ty, tz, s.aoe * (0.4 + 0.6 * f), 1, 0.6, 0.25, 0.9 * (1 - f))
+              const span = Math.min(1.4, flight, age)
+              for (let k = 0; k <= 10; k++) pts.push(...at((age - (span * k) / 10) / flight))
+              const col = bomb ? AIM_BOMB : AIM_SHELL
+              trails.push({ pts, r: col[0], g: col[1] * 1.2, b: col[2] + 0.3, a: 0.75, width: rocket ? 3 : 2 })
+            } else marks.push({ x: h[0], y: h[1], z: h[2], r: 1, g: 0.85, b: 0.4, a: 0.95, size: 5, shape: 5 })
+          } else if (!smoke) {
+            const ia = age - flight
+            if (ia < BLAST_S) decal(tx, ty, tz, Math.max(s.aoe, 2), 6, 1, ia / BLAST_S, BLAST)
+            if (ia < 0.25) marks.push({ x: tx, y: ty + 2, z: tz, r: 1, g: 0.8, b: 0.5, a: 1 - ia / 0.25, size: 22, shape: 5 })
+            decal(tx, ty, tz, Math.max(s.aoe * 0.55, 2.5), 3, 2, ia / SCORCH_S, [((i * 0.6180339) % 1), 0, 0])
           }
           continue
         }
         // Direct fire: a short streak that travels from the shooter to the target
         const speed = s.kind === 'bullet' ? 1100 : s.kind === 'rocket' ? 600 : 1500
         const flight = Math.max(0.12, d / speed)
-        if (age > flight + 0.15) continue
+        if (age > flight + BLAST_S) continue
         const f0 = Math.max(0, (age - 0.08) / flight), f1 = Math.min(1, age / flight)
         if (f0 < 1)
           lines.push({
@@ -255,18 +298,17 @@ export class FrameBuilder {
           const hx = p[0] + (tx - p[0]) * f1, hy = p[1] + 2 + (ty - p[1]) * f1, hz = p[2] + (tz - p[2]) * f1
           marks.push({ x: hx, y: hy, z: hz, r: 1, g: 0.92, b: 0.6, a: s.kind === 'bullet' ? 0.7 : 1, size: s.kind === 'bullet' ? 5 : 8, shape: 5 })
         }
-        if (age >= flight && age < flight + 0.6 && s.kind !== 'bullet')
-          marks.push({ x: tx, y: ty, z: tz, r: 1, g: 0.8, b: 0.45, a: 1 - (age - flight) / 0.6, size: 7, shape: 5 })
+        if (age >= flight && age < flight + BLAST_S && s.kind !== 'bullet' && !isSmoke(s.ammo)) decal(tx, ty, tz, Math.max(s.aoe, 2), 6, 1, (age - flight) / BLAST_S, BLAST)
       }
       // Missiles: a trail of the last 1.5 s and the head
       for (const m of this.scene.missiles) {
         const tr = m.track
-        if (!tr.t.length || t < tr.t[0] || t > (tr.end ?? tr.t[tr.t.length - 1]) + 0.6) continue
+        if (!tr.t.length || t < tr.t[0] || t > (tr.end ?? tr.t[tr.t.length - 1]) + BLAST_S) continue
         const own = m.source != null ? this.unit.get(m.source) : undefined
         const c = own ? own.color : NEUTRAL
         if (t > (tr.end ?? Infinity)) {
           trackAt(tr, tr.end! - 0.01, p)
-          marks.push({ x: p[0], y: p[1], z: p[2], r: 1, g: 0.7, b: 0.35, a: 1 - (t - tr.end!) / 0.6, size: 9, shape: 5 })
+          if (t - tr.end! < BLAST_S) decal(p[0], p[1], p[2], Math.max(Number(AMMO[String(m.ammo)]?.[10]) || 0, 2), 6, 1, (t - tr.end!) / BLAST_S, BLAST)
           continue
         }
         if (!trackAt(tr, t, p)) continue
@@ -325,7 +367,7 @@ export class FrameBuilder {
       if (cell != null && opts.iconSize) marks.push({ x: u.x, y: u.y, z: u.z, r: c[0], g: c[1], b: c[2], a: 1, size: opts.iconSize, shape: 6, icon: cell })
       else marks.push({ x: u.x, y: u.y, z: u.z, r: c[0], g: c[1], b: c[2], a: 1, size: u.air ? 12 : 9, shape: u.air ? 1 : 0 })
     }
-    return { marks, lines, units, models, trails }
+    return { marks, lines, units, models, trails, decals }
   }
 
   private ring(lines: Line[], x: number, y: number, z: number, r: number, cr: number, cg: number, cb: number, a: number): void {

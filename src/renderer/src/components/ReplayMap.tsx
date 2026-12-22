@@ -128,7 +128,7 @@ export function ReplayMap({ fid, r, time, onTime, full, onFull }: { fid: string;
       const models = modeRef.current === '3d'
       const f = frames.build(tm, { effects: fx, iconSize, models })
       const zoneNow = frames.zones(tm)
-      rd.draw(cam.current, zoneNow, f.marks, f.lines, f.models, f.trails, 36)
+      rd.draw(cam.current, zoneNow, f.marks, f.lines, f.models, f.trails, 36, f.decals)
       shown.current = f.units
       // Zone names
       const box = labels.current

@@ -159,32 +159,37 @@ void main(){
   if (a < 0.01) discard;
   o = vec4(c, v_col.a * a);
 }`
-const MODEL_VS = `
+export const MODEL_VS = `
 in vec3 a_pos; in vec3 a_nrm; in float a_acc; in vec4 a_i0; in vec4 a_i1; in vec3 a_ic;
-uniform mat4 u_mvp; out vec3 v_n; out float v_acc; out vec3 v_c; out vec3 v_w; out float v_h;
+uniform mat4 u_mvp; uniform float u_ol; out vec3 v_n; out float v_acc; out vec3 v_c; out vec3 v_w; out float v_h;
 void main(){
   float cy = cos(a_i0.w), sy = sin(a_i0.w), cp = cos(a_i1.x), sp = sin(a_i1.x), s = a_i1.y;
   vec3 p = a_pos * s; vec3 n = a_nrm;
   // pitch about x (nose up), then yaw about y
   p = vec3(p.x, p.y * cp + p.z * sp, -p.y * sp + p.z * cp); n = vec3(n.x, n.y * cp + n.z * sp, -n.y * sp + n.z * cp);
   p = vec3(p.x * cy + p.z * sy, p.y, -p.x * sy + p.z * cy); n = vec3(n.x * cy + n.z * sy, n.y, -n.x * sy + n.z * cy);
+  // Outline pass: the shell pushed out along the normals by u_ol metres
+  p += n * u_ol;
   v_n = n; v_acc = a_acc; v_c = a_ic; v_h = a_pos.y; v_w = p + a_i0.xyz;
   gl_Position = u_mvp * vec4(v_w, 1.0);
 }`
-const MODEL_FS = `
-in vec3 v_n; in float v_acc; in vec3 v_c; in vec3 v_w; in float v_h; uniform vec3 u_sun; uniform vec3 u_eye; uniform float u_alpha; out vec4 o;
+export const MODEL_FS = `
+in vec3 v_n; in float v_acc; in vec3 v_c; in vec3 v_w; in float v_h; uniform vec3 u_sun; uniform vec3 u_eye; uniform float u_alpha; uniform float u_ol; out vec4 o;
 void main(){
+  if (u_ol > 0.0) { if (v_acc < -1.5) discard; o = vec4(0.03, 0.035, 0.05, 0.9); return; }
   // Ground shadow: dark in the middle, fading out at the rim (not drawn in the see-through pass)
   if (v_acc < -1.5) { o = vec4(0.0, 0.0, 0.0, u_alpha > 0.99 ? 0.62 * (1.0 - clamp(-2.0 - v_acc, 0.0, 1.0)) : 0.0); return; }
   vec3 V = normalize(u_eye - v_w);
   vec3 n = normalize(v_n); if (dot(n, V) < 0.0) n = -n;
-  vec3 base = v_acc < -0.5 ? vec3(0.24, 0.25, 0.28) : v_acc < 0.0 ? v_c * 0.62 : mix(v_c, vec3(0.92, 0.92, 0.88), v_acc);
+  // Armour paint: the player's colour, a little muted; details darker; tracks, glass and metal dark; bright parts light
+  vec3 paint = mix(v_c, vec3(0.3, 0.32, 0.3), 0.45) * 0.9;
+  vec3 base = v_acc < -0.5 ? vec3(0.15, 0.16, 0.17) : v_acc < 0.0 ? paint * 0.58 : mix(paint, vec3(0.86, 0.86, 0.82), v_acc);
   float dif = max(dot(n, u_sun), 0.0);
-  vec3 amb = mix(vec3(0.12, 0.13, 0.17), vec3(0.36, 0.4, 0.48), 0.5 + 0.5 * n.y);
-  float spec = pow(max(dot(n, normalize(u_sun + V)), 0.0), 28.0) * (v_acc < -0.5 ? 0.5 : 0.3);
-  float rim = pow(1.0 - max(dot(n, V), 0.0), 3.0) * 0.18;
+  vec3 amb = mix(vec3(0.1, 0.11, 0.14), vec3(0.32, 0.35, 0.42), 0.5 + 0.5 * n.y);
+  float spec = pow(max(dot(n, normalize(u_sun + V)), 0.0), 40.0) * 0.22;
+  float rim = 0.0;
   float ao = clamp(0.62 + 0.3 * v_h, 0.62, 1.0);
-  vec3 c = base * (amb + dif * vec3(1.0, 0.96, 0.9) * 0.95) * ao + spec + rim * (base * 0.5 + 0.15);
+  vec3 c = base * (amb + dif * vec3(1.0, 0.96, 0.9) * 1.05) * ao + spec + rim * (base * 0.5 + 0.15);
   o = vec4(c, u_alpha);
 }`
 const TRAIL_VS = `
@@ -203,6 +208,63 @@ const LINE_VS = `
 in vec3 a_pos; in vec4 a_col; uniform mat4 u_mvp; out vec4 v_col;
 void main(){ v_col = a_col; gl_Position = u_mvp * vec4(a_pos, 1.0); }`
 const LINE_FS = `in vec4 v_col; out vec4 o; void main(){ o = v_col; }`
+
+/** A mark flat on the ground: aim ring, blast, scorch or kill pulse */
+export interface Decal {
+  x: number; y: number; z: number
+  /** Radius in metres, but at least minPx screen pixels */
+  radius: number; minPx: number
+  /** 0 aim (shell/bomb on its way), 1 blast, 2 scorch left behind, 3 kill pulse */
+  type: 0 | 1 | 2 | 3
+  /** 0..1 through its life */
+  p: number
+  r: number; g: number; b: number
+}
+const DECAL_VS = `
+in vec2 a_q; in vec4 a_d0; in vec2 a_d1; in vec3 a_c;
+uniform mat4 u_mvp; out vec2 v_uv; out float v_t; out float v_p; out vec3 v_c;
+void main(){
+  v_uv = a_q; v_t = a_d1.x; v_p = a_d1.y; v_c = a_c;
+  gl_Position = u_mvp * vec4(a_d0.x + a_q.x * a_d0.w, a_d0.y + 0.8, a_d0.z + a_q.y * a_d0.w, 1.0);
+}`
+const DECAL_FS = `
+in vec2 v_uv; in float v_t; in float v_p; in vec3 v_c; out vec4 o;
+void main(){
+  float r = length(v_uv);
+  if (r > 1.0) discard;
+  float aa = max(fwidth(r), 0.004), p = v_p, a;
+  vec3 c;
+  if (v_t < 0.5) {
+    // Aim: dashed ring at the blast radius and a centre dot, brighter as the round gets close
+    float ring = 1.0 - smoothstep(aa * 0.7, aa * 1.7, abs(r - 0.9));
+    float dash = step(0.42, fract(atan(v_uv.y, v_uv.x) / 6.2831853 * 16.0));
+    float pip = 1.0 - smoothstep(aa * 1.4, aa * 2.8, r);
+    float fill = (1.0 - smoothstep(0.86, 0.9, r)) * 0.07 * p;
+    a = (0.28 + 0.72 * p * p) * (ring * dash + pip) + fill; c = v_c * 1.25;
+  } else if (v_t < 1.5) {
+    // Blast: grows to the full radius, bright fill at first, then fades
+    float grow = 0.35 + 0.65 * (1.0 - pow(1.0 - p, 3.0));
+    float edge = 1.0 - smoothstep(0.02, 0.02 + aa * 1.5, abs(r - grow));
+    float fill = (1.0 - smoothstep(grow - aa, grow, r)) * (0.18 + 0.5 * (1.0 - smoothstep(0.0, 0.25, p)) * (1.0 - r));
+    a = pow(1.0 - p, 1.4) * (0.75 * edge + fill); c = v_c * 1.4;
+  } else if (v_t < 2.5) {
+    // Scorch left on the ground: an uneven dark patch that fades away
+    float ang = atan(v_uv.y, v_uv.x), sd = v_c.x * 40.0;
+    float wob = 0.78 + 0.1 * sin(ang * 5.0 + sd) + 0.07 * sin(ang * 9.0 + sd * 1.7) + 0.05 * sin(ang * 14.0 - sd);
+    float blot = 1.0 - smoothstep(wob - 0.3, wob, r);
+    float core = 1.0 - smoothstep(0.0, 0.45, r);
+    a = (0.5 * blot + 0.25 * core) * (1.0 - p) * (1.0 - p);
+    o = vec4(0.02, 0.018, 0.015, a); return;
+  } else {
+    // Kill pulse: a ring with a soft halo
+    float d = abs(r - 0.82);
+    float line = 1.0 - smoothstep(0.014, 0.014 + aa, d);
+    float halo = exp(-d * 16.0);
+    c = mix(vec3(1.0, 0.54, 0.24) * 1.3, vec3(1.0, 0.85, 0.66) * 1.8, line);
+    a = pow(1.0 - p, 0.7) * (0.9 * line + 0.45 * halo);
+  }
+  o = vec4(c, a);
+}`
 
 /** Unit cone for a tree: 7 sides, apex up */
 function coneMesh(): Float32Array {
@@ -224,6 +286,7 @@ export class MapRenderer {
   private tex: WebGLTexture | null = null
   private markBuf: WebGLBuffer
   private trailBuf: WebGLBuffer
+  private decalBuf: WebGLBuffer
   private modelVao = new Map<ModelKind, { vao: WebGLVertexArrayObject; ib: WebGLBuffer; n: number; len: number }>()
   /** Metres per screen pixel at the look-at point (for keeping models readable when zoomed out) */
   worldPerPx = 1
@@ -246,6 +309,14 @@ export class MapRenderer {
     this.progs.line = program(gl, LINE_VS, LINE_FS)
     this.progs.model = program(gl, MODEL_VS, MODEL_FS)
     this.progs.trail = program(gl, TRAIL_VS, TRAIL_FS)
+    this.progs.decal = program(gl, DECAL_VS, DECAL_FS)
+    this.decalBuf = gl.createBuffer()!
+    this.vaos.decal = gl.createVertexArray()!
+    gl.bindVertexArray(this.vaos.decal)
+    attrib(gl, this.progs.decal, 'a_q', buffer(gl, new Float32Array([-1, -1, 1, -1, 1, 1, -1, -1, 1, 1, -1, 1])), 2)
+    attrib(gl, this.progs.decal, 'a_d0', this.decalBuf, 4, 36, 0, 1)
+    attrib(gl, this.progs.decal, 'a_d1', this.decalBuf, 2, 36, 16, 1)
+    attrib(gl, this.progs.decal, 'a_c', this.decalBuf, 3, 36, 24, 1)
     this.trailBuf = gl.createBuffer()!
     this.vaos.trail = gl.createVertexArray()!
     gl.bindVertexArray(this.vaos.trail)
@@ -351,7 +422,7 @@ export class MapRenderer {
     return [a[0] + (b[0] - a[0]) * t, a[2] + (b[2] - a[2]) * t]
   }
 
-  draw(c: Camera, zones: ZoneDraw[], marks: Mark[], lines: Line[], models: ModelDraw[] = [], trails: Trail[] = [], minModelPx = 22): void {
+  draw(c: Camera, zones: ZoneDraw[], marks: Mark[], lines: Line[], models: ModelDraw[] = [], trails: Trail[] = [], minModelPx = 22, decals: Decal[] = []): void {
     const gl = this.gl
     const m = this.map
     if (!m || this.lost) return
@@ -396,8 +467,10 @@ export class MapRenderer {
     gl.uniform1i(gl.getUniformLocation(tp, 'u_tex'), 0)
     gl.bindVertexArray(this.vaos.terrain)
     gl.drawElements(gl.TRIANGLES, this.counts.terrain, gl.UNSIGNED_INT, 0)
-    // Buildings (both faces: the boxes are built without caring about winding)
     gl.disable(gl.CULL_FACE)
+    // Scorch marks on the ground, under buildings, trees and units
+    this.decals(mvp, decals.filter((d) => d.type === 2), false)
+    // Buildings (both faces: the boxes are built without caring about winding)
     if (this.showBuildings && this.counts.bld) {
       const bp = this.progs.bld
       gl.useProgram(bp)
@@ -451,6 +524,7 @@ export class MapRenderer {
       // then the solid models over it, so units in tree lines and towns stay visible
       gl.depthFunc(gl.GREATER)
       gl.depthMask(false)
+      gl.uniform1f(gl.getUniformLocation(mp, 'u_ol'), 0)
       gl.uniform1f(gl.getUniformLocation(mp, 'u_alpha'), 0.4)
       for (const [v, n] of batches) {
         gl.bindVertexArray(v.vao)
@@ -459,10 +533,21 @@ export class MapRenderer {
       gl.depthFunc(gl.LESS)
       gl.depthMask(true)
       gl.uniform1f(gl.getUniformLocation(mp, 'u_alpha'), 1)
+      gl.enable(gl.CULL_FACE)
+      // Dark outline: the back of a slightly bigger copy, about 1.3 px wide
+      gl.cullFace(gl.FRONT)
+      gl.uniform1f(gl.getUniformLocation(mp, 'u_ol'), 1.3 * this.worldPerPx)
       for (const [v, n] of batches) {
         gl.bindVertexArray(v.vao)
         gl.drawArraysInstanced(gl.TRIANGLES, 0, v.n, n)
       }
+      gl.cullFace(gl.BACK)
+      gl.uniform1f(gl.getUniformLocation(mp, 'u_ol'), 0)
+      for (const [v, n] of batches) {
+        gl.bindVertexArray(v.vao)
+        gl.drawArraysInstanced(gl.TRIANGLES, 0, v.n, n)
+      }
+      gl.disable(gl.CULL_FACE)
       gl.depthFunc(gl.LESS)
       gl.depthMask(true)
       gl.disable(gl.BLEND)
@@ -498,6 +583,8 @@ export class MapRenderer {
     }
     // Lines (tracers, trails) and marks (units, impacts) on top of everything, so units in tree lines stay visible
     gl.disable(gl.DEPTH_TEST)
+    // Aim rings, blasts and kill pulses glow over everything (so they show in towns and tree lines too)
+    this.decals(mvp, decals.filter((d) => d.type !== 2), true)
     gl.enable(gl.BLEND)
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
     if (lines.length) {
@@ -537,6 +624,32 @@ export class MapRenderer {
     }
     gl.disable(gl.BLEND)
     gl.bindVertexArray(null)
+  }
+
+  private decals(mvp: Mat4, list: Decal[], glow: boolean): void {
+    if (!list.length) return
+    const gl = this.gl
+    const d = new Float32Array(list.length * 9)
+    let k = 0
+    for (const m of list) {
+      d.set([m.x, m.y, m.z, Math.max(m.radius, m.minPx * this.worldPerPx), m.type, m.p, m.r, m.g, m.b], k)
+      k += 9
+    }
+    const dp = this.progs.decal
+    gl.useProgram(dp)
+    gl.uniformMatrix4fv(gl.getUniformLocation(dp, 'u_mvp'), false, mvp)
+    const depth = gl.isEnabled(gl.DEPTH_TEST)
+    gl.disable(gl.DEPTH_TEST)
+    gl.enable(gl.BLEND)
+    if (glow) gl.blendFunc(gl.SRC_ALPHA, gl.ONE)
+    else gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.decalBuf)
+    gl.bufferData(gl.ARRAY_BUFFER, d, gl.STREAM_DRAW)
+    gl.bindVertexArray(this.vaos.decal)
+    gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, list.length)
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
+    if (!glow) gl.disable(gl.BLEND)
+    if (depth) gl.enable(gl.DEPTH_TEST)
   }
 
   setIcons(canvas: HTMLCanvasElement, cols: number): void {
