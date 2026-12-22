@@ -22,3 +22,4 @@ Thumbs.db
 # Server database backups (private report data)
 server/backups/
 server/backup*.sql
+__pycache__/

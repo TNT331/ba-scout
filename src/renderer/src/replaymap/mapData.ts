@@ -31,6 +31,8 @@ export interface MapData {
   ground: Float32Array
   /** Building height above ground in metres, tex[0] x tex[1] (3 m pixels) */
   bld: Uint8Array
+  /** Buildings as rotated boxes, 6 numbers each: centre x, z, width, depth, yaw, height (null: not in the assets) */
+  boxes: Float32Array | null
   /** Forest cover 0-255, tex / 2 (6 m pixels) */
   forest: Uint8Array
   forestW: number
@@ -67,14 +69,29 @@ function pixels(img: ImageBitmap): Uint8ClampedArray {
   return g.getImageData(0, 0, img.width, img.height).data
 }
 
+/** buildings.bin: uint32 count, then 6 floats per box. Null if it is missing or not that format */
+async function buildingBoxes(url: string): Promise<Float32Array | null> {
+  try {
+    const r = await fetch(url)
+    if (!r.ok) return null
+    const buf = await r.arrayBuffer()
+    if (buf.byteLength < 4) return null
+    const n = new DataView(buf).getUint32(0, true)
+    return buf.byteLength === 4 + n * 24 ? new Float32Array(buf, 4, n * 6) : null
+  } catch {
+    return null
+  }
+}
+
 export async function loadMap(slug: string): Promise<MapData> {
   const base = `maps/${slug}/`
-  const [meta, color, groundImg, bldImg, forestImg] = await Promise.all([
+  const [meta, color, groundImg, bldImg, forestImg, boxes] = await Promise.all([
     fetch(base + 'meta.json').then((r) => r.json() as Promise<MapMeta>),
     bitmap(base + 'color.webp'),
     bitmap(base + 'ground.png'),
     bitmap(base + 'bld.png'),
-    bitmap(base + 'forest.png')
+    bitmap(base + 'forest.png'),
+    buildingBoxes(base + 'buildings.bin')
   ])
   const [gw, gh] = meta.grid
   const gp = pixels(groundImg)
@@ -100,7 +117,7 @@ export async function loadMap(slug: string): Promise<MapData> {
     if (i < 0 || j < 0 || i >= fw || j >= fh) return false
     return forest[j * fw + i] > 100
   }
-  return { slug, meta, color, ground, bld, forest, forestW: fw, forestH: fh, heightAt, inForest }
+  return { slug, meta, color, ground, bld, boxes, forest, forestW: fw, forestH: fh, heightAt, inForest }
 }
 
 /** Terrain grid: positions (x, y, z) and normals per vertex, triangle indices */
@@ -134,8 +151,44 @@ export function terrainMesh(m: MapData): { pos: Float32Array; nrm: Float32Array;
   return { pos, nrm, idx }
 }
 
-/** Buildings as boxes: runs of building pixels along each row, merged when their heights are close */
-export function buildingMesh(m: MapData): { pos: Float32Array; nrm: Float32Array; shade: Float32Array } {
+type Mesh = { pos: Float32Array; nrm: Float32Array; shade: Float32Array }
+
+/** Buildings as rotated boxes (top and four walls) */
+export function buildingMesh(m: MapData): Mesh {
+  const b = m.boxes
+  if (!b) return pixelBuildingMesh(m)
+  const n = b.length / 6
+  // 5 faces of 6 vertices per box
+  const pos = new Float32Array(n * 90), nrm = new Float32Array(n * 90), shade = new Float32Array(n * 30)
+  let v = 0
+  const quad = (a: number[], bb: number[], c: number[], d: number[], nx: number, ny: number, nz: number, s: number): void => {
+    for (const p of [a, bb, c, a, c, d]) {
+      pos.set(p, v * 3)
+      nrm[v * 3] = nx
+      nrm[v * 3 + 1] = ny
+      nrm[v * 3 + 2] = nz
+      shade[v++] = s
+    }
+  }
+  for (let i = 0; i < n; i++) {
+    const [cx, cz, w, d, yaw, h] = b.subarray(i * 6, i * 6 + 6)
+    const cos = Math.cos(yaw), sin = Math.sin(yaw)
+    const base = m.heightAt(cx, cz) - 1
+    const top = base + 1 + h
+    const s = 0.85 + ((i * 7) % 11) * 0.015
+    const at = (lx: number, y: number, lz: number): number[] => [cx + lx * cos + lz * sin, y, cz - lx * sin + lz * cos]
+    const x = w / 2, z = d / 2
+    quad(at(-x, top, -z), at(-x, top, z), at(x, top, z), at(x, top, -z), 0, 1, 0, s + 0.1)
+    quad(at(-x, base, -z), at(-x, top, -z), at(x, top, -z), at(x, base, -z), -sin, 0, -cos, s)
+    quad(at(x, base, z), at(x, top, z), at(-x, top, z), at(-x, base, z), sin, 0, cos, s)
+    quad(at(-x, base, z), at(-x, top, z), at(-x, top, -z), at(-x, base, -z), -cos, 0, sin, s)
+    quad(at(x, base, -z), at(x, top, -z), at(x, top, z), at(x, base, z), cos, 0, -sin, s)
+  }
+  return { pos, nrm, shade }
+}
+
+/** For assets without buildings.bin: runs of building pixels along each row, merged when their heights are close */
+function pixelBuildingMesh(m: MapData): Mesh {
   const [W, H] = m.meta.tex
   const [sx, sz] = m.meta.size
   const px = sx / W, pz = sz / H

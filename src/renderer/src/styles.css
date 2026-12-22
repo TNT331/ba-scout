@@ -4504,3 +4504,20 @@ body.winter .content::after {
   bottom: 14px;
   width: calc(100% - 32px);
 }
+.rmap-tip {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  padding: 5px 8px;
+  border-radius: 5px;
+  background: rgba(14, 16, 21, 0.92);
+  border: 1px solid var(--line);
+  pointer-events: none;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.rmap-tip span {
+  color: var(--dim);
+  font-size: 11px;
+}

@@ -49,8 +49,10 @@ COS, SIN = np.cos(ANGLES), np.sin(ANGLES)
 FILL = 0.78  # a piece is one box once its pixels cover this much of its rectangle
 GAP = 100    # m2: a piece whose rectangle holds an open patch this big (a courtyard) is split even if it covers enough
 
+MINPIECE = 6  # pixels: smaller cuts only make slivers (small buildings are also allowed a looser fit)
+
 def fit_rect(x, z, px):
-    # Smallest rectangle round the pixel centres, grown by half a pixel on each side. Local x axis = (cos, -sin), as for zones
+    # Smallest rectangle round the pixel centres (sizes come out half a pixel larger per side). Local x axis = (cos, -sin), as for zones
     u = np.outer(COS, x) - np.outer(SIN, z); v = np.outer(SIN, x) + np.outer(COS, z)
     area = (np.ptp(u, axis=1) + px) * (np.ptp(v, axis=1) + px)
     # Among near-equal fits take the angle closest to the map axes
@@ -73,7 +75,7 @@ def best_cut(u, v, px):
     for a, b in ((u, v), (v, u)):
         order = np.argsort(a, kind='stable'); a, b = a[order], b[order]
         lo = np.arange(px * 0.5, a[-1] - a[0], px * 0.5) + a[0]
-        n = np.searchsorted(a, lo); n = np.unique(n[(n > 0) & (n < len(a))])
+        n = np.searchsorted(a, lo); n = np.unique(n[(n >= MINPIECE) & (n <= len(a) - MINPIECE)])
         if not len(n): continue
         lmin, lmax = np.minimum.accumulate(b), np.maximum.accumulate(b)
         rmin, rmax = np.minimum.accumulate(b[::-1])[::-1], np.maximum.accumulate(b[::-1])[::-1]
@@ -95,7 +97,7 @@ def boxes_of(bh, size):
         while todo:
             x, z, h = todo.pop()
             yaw, u, v, area = fit_rect(x, z, px)
-            if len(x) > 3 and (len(x) * px * pz < FILL * area or (area > 4 * GAP and has_courtyard(mask, u, v, yaw, px, pz))):
+            if len(x) >= 3 * MINPIECE and (len(x) * px * pz < (FILL if len(x) >= 50 else 0.62) * area or (area > 4 * GAP and has_courtyard(mask, u, v, yaw, px, pz))):
                 cut = best_cut(u, v, px)
                 if cut:
                     for part in cut[1:]:
@@ -109,7 +111,11 @@ def boxes_of(bh, size):
                             k = part[of == b]
                             todo.append((x[k], z[k], h[k]))
                     continue
-            w = u.max() - u.min() + px; d = v.max() - v.min() + px
+            # Grow the pixel-centre rectangle until its area matches the pixels: a whole pixel when square to the map, less when angled
+            ru, rv = u.max() - u.min(), v.max() - v.min()
+            g = (math.sqrt((ru - rv) ** 2 + 4 * len(x) * px * pz) - ru - rv) / 2
+            g = min(max(g, 0.4 * px), px)
+            w = ru + g; d = rv + g
             height = float(np.median(h))
             if w * d < 12 or height < 2: continue
             cu = (u.max() + u.min()) / 2; cv = (v.max() + v.min()) / 2

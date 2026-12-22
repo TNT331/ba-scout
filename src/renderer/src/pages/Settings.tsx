@@ -386,6 +386,7 @@ export default function Settings(): React.JSX.Element {
         <p className="dim small">{t("The report is one zip on your Desktop. It contains the logs, BATRACE's replies for the players in your last scouted match (public data: names, IDs, match stats), what BA Scout calculated from them, your settings, and the end of the game log.")}</p>
       </section>
 
+      <p className="dim small">{t('Replay map idea: BA-Briefing by JohnJinHM. Deck file format: BA Deck Editor by Mike-iLeech.')}</p>
       {/* Version */}
       <p
         className="dim small settings-version"

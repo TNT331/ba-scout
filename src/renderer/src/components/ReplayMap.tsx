@@ -6,7 +6,7 @@ import type { ReplayView } from '@shared/replay/model'
 import type { ReplayScene } from '@shared/replay/scene'
 import { loadMap, mapSlug, type MapData } from '../replaymap/mapData'
 import { MapRenderer, type Camera } from '../replaymap/renderer'
-import { FrameBuilder } from '../replaymap/frame'
+import { FrameBuilder, type UnitAt } from '../replaymap/frame'
 import { buildAtlas } from '../replaymap/icons'
 import { t } from '../lib/i18n'
 
@@ -29,6 +29,12 @@ export function ReplayMap({ fid, r, time, onTime, full, onFull }: { fid: string;
   const timeRef = useRef(time)
   timeRef.current = time
   const dirty = useRef(true)
+  const shown = useRef<UnitAt[]>([])
+  const [tip, setTip] = useState<{ x: number; y: number; text: string; sub: string } | null>(null)
+  const names = useMemo(() => {
+    const pl = new Map(r.players.map((p) => [p.id, p.name]))
+    return new Map(r.units.map((u) => [u.net, { name: u.name, player: pl.get(u.owner) || '' }]))
+  }, [r])
 
   // Map files and the recording
   useEffect(() => {
@@ -117,6 +123,7 @@ export function ReplayMap({ fid, r, time, onTime, full, onFull }: { fid: string;
       const iconSize = cam.current.dist < 5000 ? Math.round(Math.max(26, Math.min(40, 120000 / cam.current.dist))) : 0
       const f = frames.build(tm, { effects: fx, iconSize })
       rd.draw(cam.current, frames.zones(tm), f.marks, f.lines)
+      shown.current = f.units
       // Zone names
       const box = labels.current
       if (box) {
@@ -172,7 +179,24 @@ export function ReplayMap({ fid, r, time, onTime, full, onFull }: { fid: string;
   }
   const move = (e: React.PointerEvent): void => {
     const d = drag.current
-    if (!d) return
+    if (!d) {
+      // Hover: name of the unit under the pointer
+      const rd = rend.current
+      const el = canvas.current
+      if (!rd || !el) return
+      const rect = el.getBoundingClientRect()
+      const mx = e.clientX - rect.left, my = e.clientY - rect.top
+      let best: UnitAt | null = null, bd = 16
+      for (const u of shown.current) {
+        const p = rd.toScreen(u.x, u.y, u.z)
+        if (!p) continue
+        const dd = Math.hypot(p[0] - mx, p[1] - my)
+        if (dd < bd) { bd = dd; best = u }
+      }
+      const n = best ? names.get(best.net) : null
+      setTip(best && n ? { x: mx, y: my, text: n.name, sub: n.player + (best.inForest ? ' · ' + t('in a tree line') : '') } : null)
+      return
+    }
     const dx = e.clientX - d.x, dy = e.clientY - d.y
     d.x = e.clientX
     d.y = e.clientY
@@ -211,8 +235,14 @@ export function ReplayMap({ fid, r, time, onTime, full, onFull }: { fid: string;
   if (err) return <div className={'rmap small err' + (full ? ' full' : '')}><span className="dim">{err}</span></div>
   return (
     <div className={'rmap' + (full ? ' full' : ' small')}>
-      <canvas ref={canvas} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onWheel={wheel} onContextMenu={(e) => e.preventDefault()} />
+      <canvas ref={canvas} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onPointerLeave={() => setTip(null)} onWheel={wheel} onContextMenu={(e) => e.preventDefault()} />
       <div className="rmap-labels" ref={labels} />
+      {tip && (
+        <div className="rmap-tip" style={{ left: tip.x + 14, top: tip.y + 10 }}>
+          <b>{tip.text}</b>
+          <span>{tip.sub}</span>
+        </div>
+      )}
       {!map && <div className="rmap-loading">{t('Loading the map…')}</div>}
       <div className="rmap-bar">
         <button className="rmap-btn" onClick={() => setPlaying((p) => !p)} title={playing ? t('Pause') : t('Play')}>{playing ? '❚❚' : '▶'}</button>

@@ -69,9 +69,11 @@ export class FrameBuilder {
   private unit = new Map<number, { owner: string; team: 0 | 1; color: [number, number, number]; air: boolean; death: number | null; refunded: boolean; icon: string | null }>()
   /** Icon file → atlas cell, once the atlas is ready */
   iconCell: Map<string, number> | null = null
-  private shots: { t: number; shooter: number; target: number | null; x?: number; y?: number; z?: number; kind: Kind; aoe: number }[]
+  private shots: { t: number; shooter: number; ammo: number; target: number | null; x?: number; y?: number; z?: number; kind: Kind; aoe: number }[]
   private missileOf = new Set<string>()
   playerColor = new Map<string, string>()
+  /** Stretches when a unit rode inside a vehicle (it stood still, then jumped to where it got out) */
+  private aboard = new Map<number, [number, number][]>()
 
   constructor(private view: ReplayView, private scene: ReplayScene, private map: MapData) {
     const team = new Map(view.players.map((p) => [p.id, p.team]))
@@ -80,6 +82,15 @@ export class FrameBuilder {
     for (const u of view.units) {
       const tm = (team.get(u.owner) ?? 0) as 0 | 1
       this.unit.set(u.net, { owner: u.owner, team: tm, color: rgb(this.playerColor.get(u.owner) || '#cccccc'), air: u.group === 'heli' || u.group === 'jet' || u.group === 'bomber' || u.group === 'cas', death: u.death, refunded: u.refunded, icon: unitIconOf(u.unitId, u.options, u.cost) })
+    }
+    for (const [net, tr] of scene.tracks) {
+      const out: [number, number][] = []
+      for (let i = 1; i < tr.t.length - 1; i++) {
+        const dt = tr.t[i + 1] - tr.t[i]
+        const jump = Math.hypot(tr.x[i + 1] - tr.x[i], tr.z[i + 1] - tr.z[i])
+        if (jump > 60 && jump / Math.max(dt, 0.01) > 300) out.push([tr.t[i - 1], tr.t[i + 1]])
+      }
+      if (out.length) this.aboard.set(net, out)
     }
     // A shot that launched a tracked missile is drawn as that missile, not as a tracer
     for (const m of scene.missiles) if (m.source != null) this.missileOf.add(m.source + ':' + m.ammo)
@@ -114,6 +125,8 @@ export class FrameBuilder {
       const u = this.unit.get(net)
       if (!u) continue
       if (u.death != null && t >= u.death) continue
+      const ab = this.aboard.get(net)
+      if (ab && ab.some(([a, b]) => t > a && t < b)) continue
       if (!trackAt(tr, t, p)) continue
       out.push({ net, x: p[0], y: p[1], z: p[2], team: u.team, air: u.air, inForest: !u.air && this.map.inForest(p[0], p[2]) })
     }
