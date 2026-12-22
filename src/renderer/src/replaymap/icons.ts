@@ -10,29 +10,28 @@ export interface IconAtlas {
 export const CELL = 64
 
 // Map symbols for the 2D map (simplified, by role), drawn in a 46 x 46 box around 0,0. Aircraft, helicopters, infantry
-// and mortars are small pictures, nose up; ground vehicles are War Thunder-style class marks (see below)
+// and mortars are small pictures, nose up; ground vehicles are simple shapes, one per type (see below)
 type Op = ['fill' | 'dark', string] | ['ring', string, number]
 const BOX = (w: number, h: number, dy = 0, rr = 6): string => `M${-w / 2 + rr} ${-h / 2 + dy} H${w / 2 - rr} Q${w / 2} ${-h / 2 + dy} ${w / 2} ${-h / 2 + dy + rr} V${h / 2 + dy - rr} Q${w / 2} ${h / 2 + dy} ${w / 2 - rr} ${h / 2 + dy} H${-w / 2 + rr} Q${-w / 2} ${h / 2 + dy} ${-w / 2} ${h / 2 + dy - rr} V${-h / 2 + dy + rr} Q${-w / 2} ${-h / 2 + dy} ${-w / 2 + rr} ${-h / 2 + dy}Z`
 const DOT = (x: number, y: number, r: number): string => `M${x - r} ${y} A${r} ${r} 0 1 0 ${x + r} ${y} A${r} ${r} 0 1 0 ${x - r} ${y}Z`
-const MORTAR: Op[] = [['fill', DOT(0, 2, 10)], ['dark', 'M-2 -6 H2 V4 H-2Z'], ['ring', 'M-8 -12 Q0 -21 8 -12', 2.5]]
-// Ground units, War Thunder's way: the same flat hull bar, plus at most one simple mark on top for the class
-const BAR_OPS = (extra: string = ''): Op[] => [['fill', BOX(24, 5, 0, 2.5) + extra]]
-const PRONGS = (xs: number[], h: number): string => xs.map((x) => `M${x - 1.5} -1 V${-h} H${x + 1.5} V-1Z`).join(' ')
-/** Each symbol: its drawing, how much bigger to draw it (ground marks are small shapes), and a shift to centre it */
+const MORTAR: Op[] = [['fill', DOT(0, 3, 9)], ['dark', 'M-1.5 -4 H1.5 V4 H-1.5Z'], ['ring', 'M-7 -10 Q0 -17 7 -10', 2.2]]
+// Ground units: simple shapes, one per type, to tell them apart at a glance (they don't try to look like the vehicle;
+// based on the user's own sketches)
+/** Each symbol: its drawing, how much bigger to draw it, and a shift to centre it */
 export const SYMBOLS: Record<string, { ops: Op[]; k?: number; dy?: number }> = {
-  lightTank: { ops: BAR_OPS(), k: 1.45 },
-  mbt: { ops: [['fill', 'M-12 2.5 H12 A2.5 2.5 0 0 0 12 -2.5 H5 Q5 -8 0 -8 Q-5 -8 -5 -2.5 H-12 A2.5 2.5 0 0 0 -12 2.5Z']], k: 1.45, dy: 3 },
-  ifv: { ops: [['fill', 'M-12 2.5 H12 A2.5 2.5 0 0 0 12 -2.5 H3.5 V-8 H-3.5 V-2.5 H-12 A2.5 2.5 0 0 0 -12 2.5Z']], k: 1.45, dy: 3 },
-  apc: { ops: [['fill', BOX(24, 10, 0, 3)]], k: 1.45 },
-  car: { ops: [['fill', BOX(16, 5, 0, 2.5)]], k: 1.45 },
-  recon: { ops: [['fill', BOX(16, 5, 2, 2.5)], ['fill', DOT(0, -5, 2.6)]], k: 1.45, dy: 1 },
-  atgm: { ops: [['fill', 'M-12 3 H12 V-2 L-12 -9Z']], k: 1.45, dy: 3 },
-  aa: { ops: [['fill', BOX(24, 5, 0.5, 2.5) + ' ' + PRONGS([-4, 4], 10)]], k: 1.45, dy: 4 },
-  sam: { ops: [['fill', BOX(24, 5, 0.5, 2.5) + ' ' + PRONGS([-8, 0, 8], 11)]], k: 1.45, dy: 4 },
-  arty: { ops: [['fill', BOX(24, 5, 0.5, 2.5) + ' M-4.5 -1 L5.5 -13.5 L8 -12 L-1 -1Z']], k: 1.45, dy: 5 },
-  mlrs: { ops: [['fill', BOX(24, 5, 0.5, 2.5) + ' M-3 -1 L-7 -11 L2 -11 L6 -1Z']], k: 1.45, dy: 4 },
-  ballistic: { ops: [['fill', BOX(24, 5, 0.5, 2.5) + ' ' + PRONGS([0], 14)]], k: 1.45, dy: 5 },
-  truck: { ops: [['ring', BOX(24, 9, 0, 2.5), 2.4]], k: 1.45 },
+  lightTank: { ops: [['fill', BOX(26, 8, 0, 1)]], k: 1.3 },
+  mbt: { ops: [['fill', 'M-15 8 H15 V-1 H7 V-8 H-7 V-1 H-15Z']], k: 1.3 },
+  ifv: { ops: [['fill', 'M-15 6 H15 V-5 H8 V-1 H-8 V-5 H-15Z']], k: 1.3 },
+  apc: { ops: [['fill', BOX(26, 12, 0, 1.5)]], k: 1.3 },
+  car: { ops: [['fill', 'M-13 0 A13 6 0 1 0 13 0 A13 6 0 1 0 -13 0Z']], k: 1.3 },
+  recon: { ops: [['fill', 'M0 -13 L9 0 L0 13 L-9 0Z']], k: 1.3 },
+  atgm: { ops: [['fill', 'M-1.5 -10 H9 L3 2 H9 V10 H-9Z']], k: 1.3 },
+  aa: { ops: [['fill', BOX(24, 6, 2, 2) + ' M-7 -1 V-14 H-2.5 V-1Z M2.5 -1 V-14 H7 V-1Z']], k: 1.3, dy: 4.5 },
+  sam: { ops: [['fill', BOX(24, 6, 2, 2) + ' M-9 -1 L-3.5 -13 L0.5 -11.5 L-4.5 -1Z M-1.5 -1 L4 -13 L8 -11.5 L3 -1Z']], k: 1.3, dy: 4 },
+  arty: { ops: [['fill', BOX(24, 6, 2, 2) + ' M-5 -1 L6 -13 L9.5 -9.8 L0.5 -1Z']], k: 1.3, dy: 4 },
+  mlrs: { ops: [['fill', BOX(24, 6, 2, 2) + ' M-8 -1 L-3 -12 H8 L3 -1Z']], k: 1.3, dy: 3.5 },
+  ballistic: { ops: [['fill', 'M0 -15 L5 -6 V12 H-5 V-6Z']], k: 1.2, dy: 1.5 },
+  truck: { ops: [['fill', 'M-4 -12 H4 V-4 H12 V4 H4 V12 H-4 V4 H-12 V-4 H-4Z']], k: 1.2 },
   mortar: { ops: MORTAR },
   mortarHeavy: { ops: MORTAR },
   inf: { ops: [['fill', DOT(0, -6, 4.5)], ['fill', DOT(-7, 6, 4.5)], ['fill', DOT(7, 6, 4.5)]] },
