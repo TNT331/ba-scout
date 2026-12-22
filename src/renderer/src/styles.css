@@ -4554,7 +4554,7 @@ body.winter .content::after {
   text-shadow: 0 1px 3px #000;
 }
 /* Playback controls: one dark dock at the bottom with an amber accent, so they stand out from the map */
-.rmap-player {
+.rmap .rmap-player {
   position: absolute;
   left: 10px;
   right: 10px;
@@ -4568,6 +4568,17 @@ body.winter .content::after {
   background: rgba(10, 12, 16, 0.86);
   border: 1px solid rgba(255, 255, 255, 0.08);
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+}
+/* On the scoreboard (small map): the same controls in the page flow */
+.panel > .rmap-player {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0 4px;
+  padding: 7px 10px 8px;
+  border-radius: 8px;
+  background: rgba(10, 12, 16, 0.86);
+  border: 1px solid rgba(255, 255, 255, 0.08);
 }
 input.rmap-scrub {
   width: 100%;

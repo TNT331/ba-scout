@@ -50,7 +50,7 @@ const clock = (s: number): string => `${Math.floor(s / 60)}:${String(Math.floor(
 
 export type MapView = 'small' | 'half' | 'full'
 
-export function ReplayMap({ fid, r, time, onTime, view, onView, panel, onPanel }: { fid: string; r: ReplayView; time: number; onTime: (t: number) => void; view: MapView; onView: (v: MapView) => void; panel: boolean; onPanel: (on: boolean) => void }): React.JSX.Element | null {
+export function ReplayMap({ fid, r, time, onTime, view, onView, panel, onPanel, playing, setPlaying, speed, setSpeed }: { fid: string; r: ReplayView; time: number; onTime: (t: number) => void; view: MapView; onView: (v: MapView) => void; panel: boolean; onPanel: (on: boolean) => void; playing: boolean; setPlaying: (f: boolean | ((p: boolean) => boolean)) => void; speed: number; setSpeed: (s: number) => void }): React.JSX.Element | null {
   const full = view !== 'small'
   const onFull = (on: boolean): void => onView(on ? 'full' : 'small')
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -65,13 +65,13 @@ export function ReplayMap({ fid, r, time, onTime, view, onView, panel, onPanel }
   const [map, setMap] = useState<MapData | null>(null)
   const [scene, setScene] = useState<ReplayScene | null>(null)
   const [err, setErr] = useState<string | null>(null)
-  const [mode, setMode] = useState<'2d' | '3d'>('3d')
+  // Top-down 2D in the small window, 3D in half and full screen (the button still switches within a view)
+  const [mode, setMode] = useState<'2d' | '3d'>(view === 'small' ? '2d' : '3d')
+  useEffect(() => setMode(view === 'small' ? '2d' : '3d'), [view])
   const modeRef = useRef(mode)
   modeRef.current = mode
   const [trees, setTrees] = useState(true)
   const [fx, setFx] = useState(true)
-  const [playing, setPlaying] = useState(false)
-  const [speed, setSpeed] = useState(4)
   const rend = useRef<MapRenderer | null>(null)
   const cam = useRef<Camera>({ tx: 4500, tz: 4500, dist: 6000, yaw: 0, pitch: 1.1 })
   // The map's own clock: playback moves it every frame; the page (graph, tables) hears about it 5 times a second
@@ -332,14 +332,6 @@ export function ReplayMap({ fid, r, time, onTime, view, onView, panel, onPanel }
     return () => window.removeEventListener('keydown', key, true)
   }, [full, onView])
 
-  // Skip back or ahead (seconds), within the replay
-  const skip = (d: number): void => {
-    const next = Math.max(replayStart(r), Math.min(r.length, timeRef.current + d))
-    timeRef.current = next
-    sentRef.current = next
-    onTime(next)
-    dirty.current = true
-  }
 
   // Mouse: left drag pans, middle drag (or Shift + left) turns and tilts in 3D, wheel zooms to the pointer
   const drag = useRef<{ x: number; y: number; turn: boolean } | null>(null)
@@ -465,16 +457,26 @@ export function ReplayMap({ fid, r, time, onTime, view, onView, panel, onPanel }
           </button>
         )}
       </div>
-      {/* Playback controls, grouped at the bottom: one time slider for the map, the stats and the graphs */}
+      {/* Playback controls at the bottom (in the small window they're on the scoreboard instead) */}
+      {view !== 'small' && <ReplayPlayer r={r} time={time} onTime={onTime} playing={playing} setPlaying={setPlaying} speed={speed} setSpeed={setSpeed} />}
+    </div>
+  )
+}
+
+/** Playback controls: time slider, back / play / forward 10 s, clock and speeds, in one dark bar with an amber accent */
+export function ReplayPlayer({ r, time, onTime, playing, setPlaying, speed, setSpeed }: { r: ReplayView; time: number; onTime: (t: number) => void; playing: boolean; setPlaying: (f: (p: boolean) => boolean) => void; speed: number; setSpeed: (s: number) => void }): React.JSX.Element {
+  const s0 = replayStart(r)
+  const skip = (d: number): void => onTime(Math.max(s0, Math.min(r.length, time + d)))
+  return (
       <div className="rmap-player">
         <input
           className="rmap-scrub"
           type="range"
-          min={replayStart(r)}
+          min={s0}
           max={r.length}
           step={0.1}
           value={time}
-          style={{ ['--p' as string]: `${(100 * (time - replayStart(r))) / Math.max(1, r.length - replayStart(r))}%` }}
+          style={{ ['--p' as string]: `${(100 * (time - s0)) / Math.max(1, r.length - s0)}%` }}
           onChange={(e) => onTime(Number(e.target.value))}
           aria-label={t('Replay time')}
         />
@@ -490,16 +492,11 @@ export function ReplayMap({ fid, r, time, onTime, view, onView, panel, onPanel }
           </button>
           <span className="rmap-clock">{clock(time)}<i> / {clock(r.length)}</i></span>
           <span className="rmap-speeds" role="group" aria-label={t('Speed')}>
-            {view === 'small' ? (
-              <button className="on" onClick={() => setSpeed(SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length])} title={t('Speed')}>{speed}×</button>
-            ) : (
-              SPEEDS.map((s) => (
-                <button key={s} className={s === speed ? 'on' : ''} onClick={() => setSpeed(s)}>{s}×</button>
-              ))
-            )}
+            {SPEEDS.map((s) => (
+              <button key={s} className={s === speed ? 'on' : ''} onClick={() => setSpeed(s)}>{s}×</button>
+            ))}
           </span>
         </div>
       </div>
-    </div>
   )
 }

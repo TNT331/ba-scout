@@ -712,7 +712,8 @@ export class FrameBuilder {
       if (u.death == null || t < u.death) continue
       const husk = use3d && !u.air && !u.model.startsWith('inf')
       // Aircraft just vanish (a blast where they were hit, no marker left in the sky)
-      if (u.air && t > u.death + PULSE_S) continue
+      // In 2D every unit just vanishes too (the short kill pulse only)
+      if ((u.air || !use3d) && t > u.death + PULSE_S) continue
       if (!husk && t > u.death + 20) continue
       if (husk && t > u.death + HUSK_S) continue
       const tr = this.scene.tracks.get(net)
@@ -731,7 +732,7 @@ export class FrameBuilder {
             const ph = (t * 0.4 + k / 3 + (net % 89) / 89) % 1
             marks.push({ x: p[0] + Math.sin(ph * 6 + k) * 2, y: y + 3 + ph * 24, z: p[2] + Math.cos(ph * 5 + k) * 2, r: 0.4, g: 0.4, b: 0.42, a: 0.6 * (1 - ph) * (1 - age / 20), size: 24 + ph * 44, shape: 7 })
           }
-      } else if (!u.air) marks.push({ x: p[0], y: p[1], z: p[2], r: u.color[0], g: u.color[1], b: u.color[2], a: 0.85 * (1 - (t - u.death) / 20), size: 9, shape: 3 })
+      } else if (!u.air && use3d) marks.push({ x: p[0], y: p[1], z: p[2], r: u.color[0], g: u.color[1], b: u.color[2], a: 0.85 * (1 - (t - u.death) / 20), size: 9, shape: 3 })
       const pa = (t - u.death) / PULSE_S
       if (opts.effects && pa < 1) decal(p[0], p[1], p[2], 0, 8 + 52 * (1 - (1 - pa) ** 1.45), 3, pa, BLAST)
     }

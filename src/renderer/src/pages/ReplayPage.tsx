@@ -6,7 +6,7 @@ import { KILL_STEP, PHASE_SEC, phaseOf, replayAt, scoreAt, surrenderedTeam, repl
 import { ZONE_STEP } from '@shared/replay/stream'
 import { useStore } from '../store'
 import { ReplayGraphs } from '../components/ReplayGraphs'
-import { ReplayMap, type MapView } from '../components/ReplayMap'
+import { ReplayMap, ReplayPlayer, type MapView } from '../components/ReplayMap'
 import { Button } from '../components/ui'
 import { Flag } from '../components/PlayerBits'
 import { FightId, ResultRibbon, SpecIcons } from '../components/GameBits'
@@ -70,6 +70,9 @@ function ReplayView({ fid }: { fid: string }): React.JSX.Element {
   // Replay map: a small window (default), half the screen next to the stats, or full screen (stats in a side panel)
   const [view, setView] = useState<MapView>('small')
   const [panel, setPanel] = useState(true)
+  // Playback, shared by the map and the scoreboard's controls
+  const [playing, setPlaying] = useState(false)
+  const [speed, setSpeed] = useState(4)
   useEffect(() => void window.BA.getReplayBar().then(setOnGame), [])
   useEffect(() => {
     void window.BA.replay(fid).then((x) => {
@@ -121,7 +124,7 @@ function ReplayView({ fid }: { fid: string }): React.JSX.Element {
 
   return (
     <div className={'page' + (view === 'small' ? ' rp-with-map' : view === 'half' ? ' rp-half' : panel ? ' rp-full' : ' rp-full rp-hidden')}>
-      <ReplayMap fid={fid} r={r} time={time} onTime={setTime} view={view} onView={setView} panel={panel} onPanel={setPanel} />
+      <ReplayMap fid={fid} r={r} time={time} onTime={setTime} view={view} onView={setView} panel={panel} onPanel={setPanel} playing={playing} setPlaying={setPlaying} speed={speed} setSpeed={setSpeed} />
       <header className="page-head">
         <div className="title-row">
           <Button kind="quiet" onClick={goBack} keys="Esc">{t('Back')}</Button>
@@ -167,6 +170,8 @@ function ReplayView({ fid }: { fid: string }): React.JSX.Element {
           {gaveUp != null && time >= r.length - 1 && <span className="tag over">{tf('{team} surrendered', { team: TEAM[gaveUp] })}</span>}
           <span className="dim">/ {clock(r.length)}</span>
         </div>
+        {/* With the small map, the playback controls live here */}
+        {view === 'small' && <ReplayPlayer r={r} time={time} onTime={setTime} playing={playing} setPlaying={setPlaying} speed={speed} setSpeed={setSpeed} />}
         {/* Graphs over the whole game (drop-downs pick the number and teams / players); click or drag to set the time */}
         <ReplayGraphs r={r} time={time} onTime={setTime} />
         <div className="rp-scoreboard">
