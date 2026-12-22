@@ -270,13 +270,6 @@ const hatch = (b: Builder, x: number, y: number, z: number, r: number, h = 0.08,
 /** Wedge turret outline (back to pointed front) */
 const WEDGE = [[-1.55, -2.0], [1.55, -2.0], [1.7, 0.4], [1.1, 1.75], [0.45, 2.0], [-0.45, 2.0], [-1.1, 1.75], [-1.7, 0.4]]
 
-/** A supply crate on its pallet, bottom at y0: strapped box, dark pallet */
-function crate(b: Builder, x: number, y0: number, z: number, yaw = 0, s = 1): void {
-  b.box(x, y0 + 0.08 * s, z, 1.25 * s, 0.16 * s, 1.25 * s, 2, 0, yaw)
-  b.box(x, y0 + 0.62 * s, z, 1.15 * s, 0.92 * s, 1.15 * s, 0, 0, yaw)
-  b.box(x, y0 + 0.62 * s, z, 1.19 * s, 0.1 * s, 1.19 * s, 1, 0, yaw)
-  b.box(x, y0 + 1.08 * s, z, 0.14 * s, 0.03 * s, 1.17 * s, 1, 0, yaw)
-}
 /** One wooden ammo crate lying lengthwise (along z), bottom at y0: plank seams, darker battens round the ends
  *  and middle, rope handles, and a stencil in the player's colour on the lid */
 function ammoBox(b: Builder, x: number, y0: number, z: number, w: number, h: number, d: number): void {
@@ -407,7 +400,11 @@ function make(kind: ModelKind): Mesh {
       const y0 = truckFront(b, 7.7, 2.5, 3, 2.2, [0, 0.9, 0.9])
       b.box(0, y0 + 0.12, -1.0, 2.5, 0.24, 5.6, 3)
       b.box(0, y0 + 0.9, 1.95, 2.4, 1.4, 0.1, 2)
-      for (const z of [1.0, -0.45, -1.9, -3.3]) for (const x of [-0.6, 0.6]) crate(b, x, y0 + 0.24, z, 0, 0.95)
+      // Wooden ammo crates, three across and three deep, a second layer on top
+      for (const z of [0.95, -0.75, -2.45]) {
+        for (const x of [-0.74, 0, 0.74]) ammoBox(b, x, y0 + 0.24, z, 0.7, 0.44, 1.6)
+        for (const x of [-0.37, 0.37]) ammoBox(b, x, y0 + 0.68, z, 0.7, 0.44, 1.6)
+      }
       return b.done(false)
     }
     case 'sam': {
