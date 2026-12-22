@@ -63,6 +63,22 @@ export function ReplayMap({ fid, r, time, onTime, full, onFull }: { fid: string;
 
   const frames = useMemo(() => (map && scene ? new FrameBuilder(r, scene, map) : null), [map, scene, r])
 
+  // Kill feed: the last 5 kills of the past 12 s, newest on top, in the players' colours
+  const feed = useMemo(() => {
+    if (!frames) return []
+    const col = (net: number | null): string => {
+      const u = net != null ? r.units.find((x) => x.net === net) : undefined
+      return (u && frames.playerColor.get(u.owner)) || '#9aa3ad'
+    }
+    return r.deaths
+      .map((d, i) => ({ ...d, i }))
+      .filter((d) => d.t <= time && time - d.t < 12)
+      .slice(-5)
+      .reverse()
+      .map((d) => ({ i: d.i, killer: d.killer != null ? names.get(d.killer)?.name || '?' : '?', victim: names.get(d.victim)?.name || '?', kc: col(d.killer), vc: col(d.victim), fade: time - d.t > 9 ? Math.max(0, (12 - (time - d.t)) / 3) : 1 }))
+  }, [frames, r, names, time])
+
+
   // Renderer on the canvas; frame the zones
   useEffect(() => {
     if (!map || !canvas.current) return
@@ -273,6 +289,17 @@ export function ReplayMap({ fid, r, time, onTime, full, onFull }: { fid: string;
     <div className={'rmap' + (full ? ' full' : ' small')}>
       <canvas ref={canvas} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onPointerLeave={() => setTip(null)} onWheel={wheel} onContextMenu={(e) => e.preventDefault()} />
       <div className="rmap-labels" ref={labels} />
+      {feed.length > 0 && (
+        <div className="rmap-feed">
+          {feed.map((k) => (
+            <div key={k.i} style={{ opacity: k.fade }}>
+              <b style={{ color: k.kc }}>{k.killer}</b>
+              <i>›</i>
+              <b style={{ color: k.vc }}>{k.victim}</b>
+            </div>
+          ))}
+        </div>
+      )}
       {tip && (
         <div className="rmap-tip" style={{ left: tip.x + 14, top: tip.y + 10 }}>
           <b>{tip.text}</b>

@@ -157,7 +157,7 @@ export class FrameBuilder {
   /** Artillery fire missions: where one gun's rounds were aimed, and the shape of the order */
   private missions: { gun: number; from: number; to: number; x: number; z: number; yaw: number; radius: number; k: number; type: 7 | 8 | 9 }[] = []
   /** Shown facing and when, so units turn at a natural rate instead of snapping */
-  private turned = new Map<number, [number, number]>()
+  private turned = new Map<number, [number, number, number]>()
   /** Icon file → atlas cell, once the atlas is ready */
   iconCell: Map<string, number> | null = null
   private shots: { t: number; shooter: number; ammo: number; target: number | null; x?: number; y?: number; z?: number; kind: Kind; aoe: number }[]
@@ -238,7 +238,7 @@ export class FrameBuilder {
   }
 
   /** Which way a unit faces at time t: its direction of travel, or the last one while it stands still */
-  private heading(net: number, tr: UnitTrack, t: number, p: number[]): { yaw: number; pitch: number } {
+  private heading(net: number, tr: UnitTrack, t: number, p: number[]): { yaw: number; pitch: number; roll: number } {
     const q = [0, 0, 0]
     let yaw = this.facing.get(net)
     let pitch = 0
@@ -262,16 +262,42 @@ export class FrameBuilder {
     }
     yaw ??= 0
     this.facing.set(net, yaw)
-    // Turn towards that at about 100°/s (aircraft 70°/s) of game time; jumps in time (scrubbing) snap
+    // Weight: the hull swings towards that like a heavy body on a spring (it speeds up into a turn, eases out of it,
+    // never faster than ~100°/s, aircraft ~70°/s); jumps in time (scrubbing) snap
+    const air = !!this.unit.get(net)?.air
     const prev = this.turned.get(net)
-    if (prev && Math.abs(t - prev[1]) < 3) {
-      const rate = (this.unit.get(net)?.air ? 1.2 : 1.75) * Math.abs(t - prev[1])
-      let d = yaw - prev[0]
-      d = Math.atan2(Math.sin(d), Math.cos(d))
-      yaw = prev[0] + Math.max(-rate, Math.min(rate, d))
+    let vel = 0
+    if (prev && t > prev[2] && t - prev[2] < 3) {
+      let y = prev[0]
+      vel = prev[1]
+      const w = air ? 2.2 : 3.2, max = air ? 1.2 : 1.75
+      for (let left = t - prev[2]; left > 1e-4; left -= 0.02) {
+        const h = Math.min(0.02, left)
+        let d = yaw - y
+        d = Math.atan2(Math.sin(d), Math.cos(d))
+        vel += (w * w * d - 2 * w * vel) * h
+        vel = Math.max(-max, Math.min(max, vel))
+        y += vel * h
+      }
+      yaw = y
+    } else if (prev && t === prev[2]) {
+      yaw = prev[0]
+      vel = prev[1]
     }
-    this.turned.set(net, [yaw, t])
-    return { yaw, pitch }
+    this.turned.set(net, [yaw, vel, t])
+    // Body lean: nose up when speeding up, down when braking; ground vehicles roll out of a turn, aircraft bank into it
+    let roll = 0
+    const a0 = [0, 0, 0], a1 = [0, 0, 0]
+    if (trackAt(tr, t - 0.5, a0) && trackAt(tr, t - 1, a1)) {
+      const v = Math.hypot(p[0] - a0[0], p[2] - a0[2]) / 0.5, v0 = Math.hypot(a0[0] - a1[0], a0[2] - a1[2]) / 0.5
+      const accel = (v - v0) / 0.5
+      if (air) roll = Math.max(-0.6, Math.min(0.6, -0.025 * v * vel))
+      else {
+        roll = Math.max(-0.09, Math.min(0.09, 0.012 * v * vel))
+        pitch = Math.max(-0.08, Math.min(0.08, 0.025 * accel))
+      }
+    }
+    return { yaw, pitch, roll }
   }
   /**
    * Infantry riding in a vehicle (method from BA-Briefing / BAX, MIT). The game stops sending a soldier's position
@@ -451,6 +477,15 @@ export class FrameBuilder {
     if (from?.air) return from.model === 'jet' || from.model === 'bomber' ? { kind: 'mAsm', scale: 0.6, col: [1, 0.45, 0.3], trail: 3, width: 3, smoke: 0.6, glow: 0.8 } : { kind: 'mAsm', scale: 0.45, col: [1, 0.45, 0.3], trail: 2, width: 2, smoke: 0.45, glow: 0.6 }
     return { kind: 'mAtgm', scale: 0.35, col: [1, 0.72, 0.3], trail: 1.6, width: 1, smoke: 0.28, glow: 0.35 }
   }
+  /** Health share left (0..1; 1 when unknown): the game's hit points against the unit's first (full) value */
+  healthAt(net: number, t: number): number {
+    const h = this.scene.health?.get(net)
+    if (!h || !h.length) return 1
+    let lo = 0, hi = h.length
+    while (lo < hi) { const m = (lo + hi) >> 1; if (h[m][0] <= t) lo = m + 1; else hi = m }
+    const full = h[0][1]
+    return lo === 0 || full <= 0 ? 1 : Math.max(0, Math.min(1, h[lo - 1][1] / full))
+  }
   /** A player's colour (supply piles carry the player id as a number) */
   private playerRgb(player: number): [number, number, number] {
     const h = this.playerColor.get(String(player))
@@ -493,7 +528,16 @@ export class FrameBuilder {
       if (u.death == null || t < u.death || t > u.death + 20) continue
       const tr = this.scene.tracks.get(net)
       if (!tr || !trackAt(tr, Math.min(u.death, (tr.end ?? u.death) - 0.01), p)) continue
-      marks.push({ x: p[0], y: p[1], z: p[2], r: u.color[0], g: u.color[1], b: u.color[2], a: 0.85 * (1 - (t - u.death) / 20), size: 9, shape: 3 })
+      if (use3d && !u.air && !u.model.startsWith('inf')) {
+        // Burnt-out wreck where it died, smoking for 20 s
+        const y = Math.max(p[1], this.map.heightAt(p[0], p[2]) + 0.4), age = t - u.death
+        models.push({ kind: u.model, x: p[0], y, z: p[2], yaw: this.turned.get(net)?.[0] ?? this.facing.get(net) ?? 0, pitch: 0, roll: 0.04, r: 0.16, g: 0.15, b: 0.14 })
+        if (opts.effects)
+          for (let k = 0; k < 3; k++) {
+            const ph = (t * 0.4 + k / 3 + (net % 89) / 89) % 1
+            marks.push({ x: p[0] + Math.sin(ph * 6 + k) * 2, y: y + 3 + ph * 24, z: p[2] + Math.cos(ph * 5 + k) * 2, r: 0.4, g: 0.4, b: 0.42, a: 0.6 * (1 - ph) * (1 - age / 20), size: 24 + ph * 44, shape: 7 })
+          }
+      } else marks.push({ x: p[0], y: p[1], z: p[2], r: u.color[0], g: u.color[1], b: u.color[2], a: 0.85 * (1 - (t - u.death) / 20), size: 9, shape: 3 })
       const pa = (t - u.death) / PULSE_S
       if (opts.effects && pa < 1) decal(p[0], p[1], p[2], 0, 8 + 52 * (1 - (1 - pa) ** 1.45), 3, pa, BLAST)
     }
@@ -694,7 +738,23 @@ export class FrameBuilder {
         // Size on screen: infantry smaller than vehicles, aircraft a bit bigger
         const sc = info.model.startsWith('inf') ? 0.75 : info.air ? 1.15 : 1
         const tur = info.air || info.model.startsWith('inf') ? 0 : this.turret(u.net, t, u.x, u.z, h.yaw)
-        models.push({ kind: info.model, x: u.x, y: u.y, z: u.z, yaw: h.yaw, pitch: info.air ? h.pitch : 0, r: c[0], g: c[1], b: c[2], scale: sc, turret: tur })
+        // Damage: a squad shows only the soldiers it has left; a vehicle darkens and smokes (grey when hurt,
+        // black with flames when badly hurt)
+        const hp = this.healthAt(u.net, t)
+        let kind = info.model
+        if (kind.startsWith('inf') && hp < 1) kind = `inf${Math.max(1, Math.ceil((Number(kind.slice(3)) || 3) * hp - 1e-6))}` as ModelKind
+        const dim = kind.startsWith('inf') ? 1 : 0.55 + 0.45 * hp
+        models.push({ kind, x: u.x, y: u.y, z: u.z, yaw: h.yaw, pitch: h.pitch, roll: h.roll, r: c[0] * dim, g: c[1] * dim, b: c[2] * dim, scale: sc, turret: tur })
+        if (!kind.startsWith('inf') && hp < 0.66 && opts.effects) {
+          const bad = hp < 0.33
+          for (let k = 0; k < 3; k++) {
+            // Puffs rise and fade on a 2 s loop, each unit at its own phase
+            const ph = (t * 0.5 + k / 3 + (u.net % 97) / 97) % 1
+            const g = bad ? 0.42 : 0.72
+            marks.push({ x: u.x + Math.sin(ph * 6 + k) * 1.5, y: u.y + 3 + ph * 18, z: u.z + Math.cos(ph * 5 + k) * 1.5, r: g, g: g, b: g + 0.02, a: (bad ? 0.7 : 0.5) * (1 - ph), size: 22 + ph * 40, shape: 7 })
+          }
+          if (bad) marks.push({ x: u.x, y: u.y + 2.5, z: u.z, r: 1, g: 0.5 + 0.2 * Math.sin(t * 13 + u.net), b: 0.15, a: 0.95, size: 13, shape: 5 })
+        }
         continue
       }
       const cell = info.icon != null ? this.iconCell?.get(info.icon) : undefined

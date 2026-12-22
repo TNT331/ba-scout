@@ -33,6 +33,8 @@ export interface ModelDraw {
   scale?: number
   /** Turret turn relative to the hull (radians) */
   turret?: number
+  /** Lean to the side (radians, about the length axis) */
+  roll?: number
 }
 
 /** A wide line in screen pixels (trails, tracers) */
@@ -174,12 +176,13 @@ void main(){
     vec4 t = texture(u_icons, (cellxy + gl_PointCoord) / u_grid);
     a = max(t.r, t.g); c = mix(vec3(0.04, 0.05, 0.06), v_col.rgb, t.r);
   }
+  else if (s == 7) { a = (1.0 - smoothstep(0.35, 1.0, r)) * (0.85 + 0.15 * sin(p.x * 7.0 + p.y * 5.0)); }
   else { a = pow(max(0.0, 1.0 - r), 2.0); }
   if (a < 0.01) discard;
   o = vec4(c, v_col.a * a);
 }`
 export const MODEL_VS = `
-in vec3 a_pos; in vec3 a_nrm; in float a_acc; in vec3 a_tur; in vec4 a_i0; in vec4 a_i1; in vec3 a_ic;
+in vec3 a_pos; in vec3 a_nrm; in float a_acc; in vec3 a_tur; in vec4 a_i0; in vec4 a_i1; in vec3 a_ic; in float a_roll;
 uniform mat4 u_mvp; uniform float u_ol; uniform float u_spin; out vec3 v_n; out float v_acc; out vec3 v_c; out vec3 v_w; out float v_h; out float v_g;
 void main(){
   float cy = cos(a_i0.w), sy = sin(a_i0.w), cp = cos(a_i1.x), sp = sin(a_i1.x), s = a_i1.y;
@@ -198,7 +201,9 @@ void main(){
     n.xz = vec2(n.x * ct + n.z * st, -n.x * st + n.z * ct);
   }
   vec3 p = lp * s;
-  // pitch about x (nose up), then yaw about y
+  // roll about z (lean), then pitch about x (nose up), then yaw about y
+  float cr = cos(a_roll), sr = sin(a_roll);
+  p = vec3(p.x * cr - p.y * sr, p.x * sr + p.y * cr, p.z); n = vec3(n.x * cr - n.y * sr, n.x * sr + n.y * cr, n.z);
   p = vec3(p.x, p.y * cp + p.z * sp, -p.y * sp + p.z * cp); n = vec3(n.x, n.y * cp + n.z * sp, -n.y * sp + n.z * cp);
   p = vec3(p.x * cy + p.z * sy, p.y, -p.x * sy + p.z * cy); n = vec3(n.x * cy + n.z * sy, n.y, -n.x * sy + n.z * cy);
   // Outline pass: the shell pushed out along the normals by u_ol metres
@@ -448,9 +453,10 @@ export class MapRenderer {
     attrib(gl, mp, 'a_acc', buffer(gl, m.accent), 1)
     attrib(gl, mp, 'a_tur', buffer(gl, m.tur), 3)
     const ib = gl.createBuffer()!
-    attrib(gl, mp, 'a_i0', ib, 4, 44, 0, 1)
-    attrib(gl, mp, 'a_i1', ib, 4, 44, 16, 1)
-    attrib(gl, mp, 'a_ic', ib, 3, 44, 32, 1)
+    attrib(gl, mp, 'a_i0', ib, 4, 48, 0, 1)
+    attrib(gl, mp, 'a_i1', ib, 4, 48, 16, 1)
+    attrib(gl, mp, 'a_ic', ib, 3, 48, 32, 1)
+    attrib(gl, mp, 'a_roll', ib, 1, 48, 44, 1)
     const v = { vao, ib, n: m.pos.length / 3, len: m.body, air: m.air }
     this.modelVao.set(kind, v)
     return v
@@ -641,11 +647,11 @@ export class MapRenderer {
         gl.useProgram(mp)
         // Zoomed out, every unit keeps the same body size on screen (aircraft a little bigger)
         const grow = Math.max(1, (minModelPx * (kind === 'heli' || kind === 'attackHeli' ? 1.7 : v.air ? 1.2 : 1) * this.worldPerPx) / v.len)
-        const d = new Float32Array(list.length * 11)
+        const d = new Float32Array(list.length * 12)
         let k = 0
         for (const m of list) {
-          d.set([m.x, m.y, m.z, m.yaw, m.pitch, grow * (m.scale ?? 1), v.air ? 0 : 1, m.turret ?? 0, m.r, m.g, m.b], k)
-          k += 11
+          d.set([m.x, m.y, m.z, m.yaw, m.pitch, grow * (m.scale ?? 1), v.air ? 0 : 1, m.turret ?? 0, m.r, m.g, m.b, m.roll ?? 0], k)
+          k += 12
         }
         gl.bindBuffer(gl.ARRAY_BUFFER, v.ib)
         gl.bufferData(gl.ARRAY_BUFFER, d, gl.STREAM_DRAW)

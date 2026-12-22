@@ -65,6 +65,8 @@ export interface ReplayScene {
    * A dead unit stays in the game for about 30 s more, so hide or wreck it at ReplayUnit.death, not `end`.
    */
   tracks: Map<number, UnitTrack>
+  /** Health over time per unit: [time, hit points] (the game's own number; full health is the first value) */
+  health?: Map<number, [number, number][]>
   shots: Shot[]
   missiles: Missile[]
   zones: ZoneOwner[]
@@ -179,6 +181,7 @@ export function readScene(stream: Uint8Array, view: ReplayView): ReplayScene {
   const zones: ZoneOwner[] = []
   const owners = new Map<number, 0 | 1 | null>()
   const piles = new Map<number, Pile>()
+  const health = new Map<number, [number, number][]>()
   const allPiles: Pile[] = []
   const spawnOf = new Map(view.units.map((u) => [u.net, u.spawn]))
   let low = Infinity
@@ -309,8 +312,7 @@ export function readScene(stream: Uint8Array, view: ReplayView): ReplayScene {
           }
         }
       } else if (a === 0xdd && b === 0x00) {
-        // Live values frame: supply left on piles is value 3
-        if (!piles.size) continue
+        // Live values frame: a unit's health is value 1, supply left on a pile value 3
         const r = new Reader(p)
         r.pos = 4
         if (r.take(1)[0] !== 1) continue
@@ -319,15 +321,23 @@ export function readScene(stream: Uint8Array, view: ReplayView): ReplayScene {
         if (flags & 1) r.take(r.varint())
         if (flags & 2) for (let i = r.varint(); i > 0; i--) { signed(r); r.take(r.varint()) }
         for (let i = r.varint(); i > 0; i--) {
-          const pile = piles.get(signed(r))
+          const id = signed(r)
+          const pile = piles.get(id), unit = units.has(id)
           const raw = r.take(r.varint())
-          if (!pile || raw[0] !== 0xa2) continue
+          if ((!pile && !unit) || raw[0] !== 0xa2) continue
           const v = new Reader(raw)
           v.pos = 1
           while (v.pos < raw.length) {
             const key = v.take(1)[0]
             const bytes = v.take(v.varint())
-            if (key === 3 && bytes.length === 4) stockAt(pile, ms, new DataView(bytes.buffer, bytes.byteOffset, 4).getFloat32(0, true))
+            if (bytes.length !== 4) continue
+            const val = new DataView(bytes.buffer, bytes.byteOffset, 4).getFloat32(0, true)
+            if (key === 3 && pile) stockAt(pile, ms, val)
+            if (key === 1 && unit && isFinite(val)) {
+              const h = health.get(id) ?? []
+              if (h[h.length - 1]?.[1] !== val) h.push([ms / 1000, val])
+              health.set(id, h)
+            }
           }
         }
       } else if (a === 0xd4 && b === 0x00) {
@@ -403,5 +413,6 @@ export function readScene(stream: Uint8Array, view: ReplayView): ReplayScene {
   const supplies: Supply[] = allPiles
     .filter((q) => !q.falling)
     .map((q) => ({ net: q.net, player: q.player, x: q.x, y: q.y, z: q.z, born: sec(q.born), end: q.end == null ? null : sec(q.end), stock: q.stock.map(([t, kg]) => [sec(t), kg] as [number, number]), used: q.used.map(([a2, b2]) => [sec(a2), sec(b2)] as [number, number]), destroyed: q.destroyed }))
-  return { tracks, shots, missiles, zones, supplies }
+  for (const h of health.values()) for (const x of h) x[0] += offset
+  return { tracks, shots, missiles, zones, supplies, health }
 }

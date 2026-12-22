@@ -4506,6 +4506,34 @@ body.winter .content::after {
   bottom: 14px;
   width: calc(100% - 32px);
 }
+/* Kill feed, top left under the controls */
+.rmap-feed {
+  position: absolute;
+  z-index: 2;
+  top: 40px;
+  left: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  pointer-events: none;
+}
+.rmap-feed div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: rgba(14, 16, 21, 0.72);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.rmap-feed b {
+  font-weight: 600;
+}
+.rmap-feed i {
+  font-style: normal;
+  color: var(--dim);
+}
 .rmap-tip {
   position: absolute;
   z-index: 2;
