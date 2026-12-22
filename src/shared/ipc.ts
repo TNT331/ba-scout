@@ -764,6 +764,8 @@ export interface IpcMap {
   'replay:get': [string, import('./replay/model').ReplayView | { error: string }]
   /** Unit movement, shots and zone owners of one downloaded replay, for the replay map */
   'replay:scene': [string, import('./replay/scene').ReplayScene | { error: string }]
+  /** A file of the replay map data shipped with the app (maps/<slug>/<file>), or null */
+  'replay:mapFile': [string, Uint8Array | null]
   'replays:openFolder': [void, void]
   /** Scoreboard over the game while you watch this replay (fid), or off (null); answers the fid now shown */
   'replayBar:set': [string | null, string | null]

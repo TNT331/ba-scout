@@ -49,16 +49,35 @@ interface IndexEntry {
 
 let index: Promise<IndexEntry[]> | null = null
 
+/** Bytes of a map file (path under maps/): from the app when it runs from files, else over http (dev) */
+async function mapFile(path: string): Promise<Uint8Array | null> {
+  const ba = (window as unknown as { BA?: { replayMapFile?: (p: string) => Promise<Uint8Array | null> } }).BA
+  if (ba?.replayMapFile && location.protocol === 'file:') return ba.replayMapFile(path)
+  try {
+    const r = await fetch('maps/' + path)
+    return r.ok ? new Uint8Array(await r.arrayBuffer()) : null
+  } catch {
+    return null
+  }
+}
+async function mapJson<T>(path: string): Promise<T> {
+  const b = await mapFile(path)
+  if (!b) throw new Error('Missing map file ' + path)
+  return JSON.parse(new TextDecoder().decode(b)) as T
+}
+
 /** The map folder for a replay's scene name (null when we have no map for it) */
 export async function mapSlug(scene: string): Promise<string | null> {
-  index ||= fetch('maps/index.json').then((r) => r.json()).catch(() => [])
+  index ||= mapJson<IndexEntry[]>('index.json').catch(() => [])
   const list = await index
   const norm = (s: string): string => s.toLowerCase().replace(/[^a-z]/g, '')
   return list.find((e) => norm(e.scene) === norm(scene))?.slug ?? null
 }
 
-async function bitmap(url: string): Promise<ImageBitmap> {
-  const blob = await (await fetch(url)).blob()
+async function bitmap(path: string): Promise<ImageBitmap> {
+  const b = await mapFile(path)
+  if (!b) throw new Error('Missing map file ' + path)
+  const blob = new Blob([b.slice().buffer as ArrayBuffer], { type: path.endsWith('.webp') ? 'image/webp' : 'image/png' })
   return createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' })
 }
 
@@ -70,11 +89,11 @@ function pixels(img: ImageBitmap): Uint8ClampedArray {
 }
 
 /** buildings.bin: uint32 count, then 6 floats per box. Null if it is missing or not that format */
-async function buildingBoxes(url: string): Promise<Float32Array | null> {
+async function buildingBoxes(path: string): Promise<Float32Array | null> {
   try {
-    const r = await fetch(url)
-    if (!r.ok) return null
-    const buf = await r.arrayBuffer()
+    const b = await mapFile(path)
+    if (!b) return null
+    const buf = b.slice().buffer
     if (buf.byteLength < 4) return null
     const n = new DataView(buf).getUint32(0, true)
     return buf.byteLength === 4 + n * 24 ? new Float32Array(buf, 4, n * 6) : null
@@ -84,9 +103,9 @@ async function buildingBoxes(url: string): Promise<Float32Array | null> {
 }
 
 export async function loadMap(slug: string): Promise<MapData> {
-  const base = `maps/${slug}/`
+  const base = `${slug}/`
   const [meta, color, groundImg, bldImg, forestImg, boxes] = await Promise.all([
-    fetch(base + 'meta.json').then((r) => r.json() as Promise<MapMeta>),
+    mapJson<MapMeta>(base + 'meta.json'),
     bitmap(base + 'color.webp'),
     bitmap(base + 'ground.png'),
     bitmap(base + 'bld.png'),

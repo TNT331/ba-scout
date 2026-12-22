@@ -19,6 +19,7 @@ const api = {
   replays: () => invoke('replays:list', undefined),
   replay: (fid: string) => invoke('replay:get', fid),
   replayScene: (fid: string) => invoke('replay:scene', fid),
+  replayMapFile: (path: string) => invoke('replay:mapFile', path),
   openReplaysFolder: () => invoke('replays:openFolder', undefined),
   setReplayBar: (fid: string | null) => invoke('replayBar:set', fid),
   getReplayBar: () => invoke('replayBar:get', undefined),

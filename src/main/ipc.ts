@@ -192,6 +192,16 @@ export function registerIpc(s: Services): void {
       return { error: (e as Error).message }
     }
   })
+  // Replay map data ships with the renderer (out/renderer/maps). Read it here: fetch() can't load file:// pages' files
+  on('replay:mapFile', (path) => {
+    const rel = String(path)
+    if (!/^[a-z0-9_.-]+(\/[a-z0-9_.-]+)?$/i.test(rel) || rel.includes('..')) return null
+    try {
+      return new Uint8Array(readFileSync(join(__dirname, '../renderer/maps', rel)))
+    } catch {
+      return null
+    }
+  })
   on('replay:scene', (fid) => {
     try {
       return readReplayScene(String(fid))
