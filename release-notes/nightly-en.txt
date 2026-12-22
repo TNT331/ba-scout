@@ -1,3 +1,6 @@
+Fixed: replay map terrain was upside down (north and south swapped), so units seemed to drive through buildings and zones sat in the wrong places
+Improved: units move smoothly on the replay map (no more go-stop-go), and face the way they are going
+Improved: infantry on the replay map: three figures from afar, every soldier of the squad up close
 New: replay map on the replay page (idea from BA-Briefing by JohnJinHM). A corner window or full screen, 2D or 3D, with the real terrain, buildings, tree lines and capture zones of the competitive maps
 New: units move on the map as 3D models facing where they drive, with drive trails. Infantry squads show every soldier when zoomed in. Units in a tree line get a green ring
 New: shots on the replay map: tracers, missiles with smoke trails, shells and bombs flying their arc with an aim ring where they will land, blasts and scorch marks
