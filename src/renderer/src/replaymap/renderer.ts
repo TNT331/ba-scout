@@ -214,8 +214,8 @@ export interface Decal {
   x: number; y: number; z: number
   /** Radius in metres, but at least minPx screen pixels */
   radius: number; minPx: number
-  /** 0 aim (shell/bomb on its way), 1 blast, 2 scorch left behind, 3 kill pulse */
-  type: 0 | 1 | 2 | 3
+  /** 0 aim (shell/bomb on its way), 1 blast, 2 scorch left behind, 3 kill pulse, 4 supply range */
+  type: 0 | 1 | 2 | 3 | 4
   /** 0..1 through its life */
   p: number
   r: number; g: number; b: number
@@ -255,6 +255,12 @@ void main(){
     float core = 1.0 - smoothstep(0.0, 0.45, r);
     a = (0.5 * blot + 0.25 * core) * (1.0 - p) * (1.0 - p);
     o = vec4(0.02, 0.018, 0.015, a); return;
+  } else if (v_t > 3.5) {
+    // Supply range: a thin rim with a soft glow just inside it
+    float band = max(0.012, aa * 1.5);
+    float rim = 1.0 - smoothstep(band, band + aa, abs(r - (1.0 - band)));
+    float halo = smoothstep(0.86, 1.0, r) * 0.18;
+    a = 0.6 * rim + halo; c = v_c;
   } else {
     // Kill pulse: a ring with a soft halo
     float d = abs(r - 0.82);

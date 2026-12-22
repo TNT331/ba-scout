@@ -26,6 +26,8 @@ const isSmoke = (id: number): boolean => /smoke/i.test(String(AMMO[String(id)]?.
 const AIM_SHELL: [number, number, number] = [1, 0.64, 0.1]
 const AIM_BOMB: [number, number, number] = [1, 0.24, 0.37]
 const BLAST: [number, number, number] = [1, 0.65, 0.3]
+/** Supply dumps resupply units within this range (m): patch 1.1.1, 30 July 2026, raised it from 50 to 75 */
+const SUPPLY_RANGE = 75
 /** How long blasts and scorch marks last (s) */
 const BLAST_S = 1.2, SCORCH_S = 60, PULSE_S = 1.65, FLASH_S = 0.36
 /** Indirect fire by launcher: arc height (share of the distance) and speed over the ground (m/s) */
@@ -381,7 +383,7 @@ export class FrameBuilder {
       if (cell != null && opts.iconSize) marks.push({ x: u.x, y: u.y, z: u.z, r: c[0], g: c[1], b: c[2], a: 1, size: opts.iconSize, shape: 6, icon: cell })
       else marks.push({ x: u.x, y: u.y, z: u.z, r: c[0], g: c[1], b: c[2], a: 1, size: u.air ? 12 : 9, shape: u.air ? 1 : 0 })
     }
-    // Supply piles: a pyramid of supply boxes (like the game's icon), bigger at 2,500 / 5,000 / 10,000 kg; a blast when destroyed
+    // Supply piles: a pyramid of supply boxes (like the game's icon), bigger at 2,500 / 5,000 / 10,000 kg, with a ring at their resupply range; a blast when destroyed
     const piles: PileAt[] = []
     for (const s of this.scene.supplies ?? []) {
       if (t < s.born) continue
@@ -402,6 +404,7 @@ export class FrameBuilder {
       piles.push({ net: s.net, x: s.x, y, z: s.z, kg, player: s.player })
       if (use3d) models.push({ kind: `sup${kg >= 10000 ? 4 : kg >= 5000 ? 3 : kg >= 2500 ? 2 : 1}` as ModelKind, x: s.x, y, z: s.z, yaw: (s.net % 628) / 100, pitch: 0, r: c[0], g: c[1], b: c[2] })
       else marks.push({ x: s.x, y, z: s.z, r: c[0], g: c[1], b: c[2], a: 1, size: 10, shape: 4 })
+      decal(s.x, y, s.z, SUPPLY_RANGE, 0, 4, 0, [c[0] * 0.8 + 0.15, c[1] * 0.8 + 0.15, c[2] * 0.8 + 0.15])
     }
     return { marks, lines, units, models, trails, decals, piles }
   }
