@@ -3,6 +3,7 @@
 // Idea credit: BA-Briefing by JohnJinHM (a browser replay viewer for Broken Arrow).
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ReplayView } from '@shared/replay/model'
+import { replayStart } from '@shared/replay/model'
 import type { ReplayScene } from '@shared/replay/scene'
 import { loadMap, mapSlug, type MapData } from '../replaymap/mapData'
 import { MapRenderer, type Camera } from '../replaymap/renderer'
@@ -177,6 +178,8 @@ export function ReplayMap({ fid, r, time, onTime, full, onFull }: { fid: string;
   // Playback: moves the shared replay time (graph, scoreboard and tables follow)
   useEffect(() => {
     if (!playing) return
+    // Play from the end (or before the start) starts over at the start
+    if (timeRef.current >= r.length - 0.5 || timeRef.current < replayStart(r)) timeRef.current = replayStart(r)
     let last = performance.now(), told = 0
     let raf = 0
     const step = (now: number): void => {
@@ -321,7 +324,7 @@ export function ReplayMap({ fid, r, time, onTime, full, onFull }: { fid: string;
         <input
           className="rmap-scrub"
           type="range"
-          min={0}
+          min={replayStart(r)}
           max={r.length}
           step={0.1}
           value={time}

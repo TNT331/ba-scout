@@ -290,3 +290,8 @@ export function surrenderedTeam(r: ReplayView): 0 | 1 | null {
   const full = r.deployment + 3 * PHASE_SEC
   return r.length < full - 5 ? ((1 - r.winner) as 0 | 1) : null
 }
+
+/** Where the replay time line starts: the end of deployment (1 min if unknown), so the deployment phase is skipped */
+export function replayStart(r: Pick<ReplayView, 'deployment' | 'length'>): number {
+  return Math.min(r.length, r.deployment > 0 ? r.deployment : 60)
+}

@@ -2,7 +2,7 @@
 // Version 1: plain tables to check the numbers; the observer-style overlay comes later.
 import { useEffect, useMemo, useState } from 'react'
 import type { ReplayFile, ReplayView } from '@shared/replay/model'
-import { KILL_STEP, PHASE_SEC, phaseOf, replayAt, scoreAt, surrenderedTeam } from '@shared/replay/model'
+import { KILL_STEP, PHASE_SEC, phaseOf, replayAt, scoreAt, surrenderedTeam, replayStart } from '@shared/replay/model'
 import { ZONE_STEP } from '@shared/replay/stream'
 import { useStore } from '../store'
 import { ReplayGraphs } from '../components/ReplayGraphs'
@@ -74,7 +74,7 @@ function ReplayView({ fid }: { fid: string }): React.JSX.Element {
       if ('error' in x) setError(x.error)
       else {
         setR(x)
-        setTime(x.length)
+        setTime(replayStart(x))
       }
     })
   }, [fid])

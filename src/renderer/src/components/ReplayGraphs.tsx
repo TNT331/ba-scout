@@ -2,7 +2,7 @@
 // The graph is also the replay's time line: click or drag on it to move the scoreboard and tables to that moment.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ReplayView } from '@shared/replay/model'
-import { PHASE_SEC, scoreAt } from '@shared/replay/model'
+import { PHASE_SEC, scoreAt, replayStart } from '@shared/replay/model'
 import { ZONE_STEP } from '@shared/replay/stream'
 import { GRAPH_METRICS, graphSeries, type GraphMetric } from '@shared/replay/graphs'
 import { t } from '../lib/i18n'
@@ -116,7 +116,9 @@ export function ReplayGraphs({ r, time, onTime }: { r: ReplayView; time: number;
   const fmt = (v: number): string => (metric === 'zones' ? (Math.round(v * 10) / 10).toString() : k(v))
   const ticks = niceTicks(max)
   const top = ticks[ticks.length - 1] || max
-  const x = (s: number): number => pad.l + (s / r.length) * iw
+  const s0 = replayStart(r)
+  const span = Math.max(1, r.length - s0)
+  const x = (s: number): number => pad.l + ((Math.max(s0, s) - s0) / span) * iw
   const y = (v: number): number => pad.t + ih - (v / top) * ih
   const path = (vals: number[]): string => vals.map((v, i) => `${i ? 'L' : 'M'}${x(series.times[i]).toFixed(1)},${y(v).toFixed(1)}`).join('')
   const idxAt = (s: number): number => {
@@ -127,7 +129,7 @@ export function ReplayGraphs({ r, time, onTime }: { r: ReplayView; time: number;
   const timeOf = (e: React.PointerEvent<SVGSVGElement>): number => {
     const rect = e.currentTarget.getBoundingClientRect()
     const px = ((e.clientX - rect.left) / rect.width) * w
-    return Math.max(0, Math.min(r.length, Math.round(((px - pad.l) / iw) * r.length)))
+    return Math.max(s0, Math.min(r.length, Math.round(s0 + ((px - pad.l) / iw) * span)))
   }
   const phases = [1, 2].map((n) => r.deployment + n * PHASE_SEC).filter((s) => s < r.length)
   const hi = hover != null ? idxAt(hover) : idxAt(time)
@@ -201,8 +203,8 @@ export function ReplayGraphs({ r, time, onTime }: { r: ReplayView; time: number;
               <text className="rg-plab" x={x(s) + 4} y={pad.t + 10}>{t(['Phase 1', 'Phase 2', 'Phase 3'][i])}</text>
             </g>
           ))}
-          {Array.from({ length: Math.floor(r.length / 300) + 1 }, (_, i) => i * 300).map((s) => (
-            <text key={s} className="rg-xlab" x={x(s)} y={H - 6} textAnchor="middle">{clock(s)}</text>
+          {[s0, ...Array.from({ length: Math.floor(r.length / 300) + 1 }, (_, i) => i * 300).filter((s) => s >= s0 + 90)].map((s) => (
+            <text key={s} className="rg-xlab" x={x(s)} y={H - 6} textAnchor={s === s0 ? 'start' : 'middle'}>{clock(s)}</text>
           ))}
           {shown.map((l) => (
             <path key={l.key} d={path(l.values)} stroke={l.color} className={'rg-line' + (view === 'teams' ? ' thick' : '')} />
