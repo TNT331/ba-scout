@@ -2,7 +2,7 @@
 // units, tracers, shells and impact rings. Draws one frame for a given replay time and camera.
 import { attrib, buffer, program, texture } from './gl'
 import { invert, lookAt, mul, ortho, perspective, project, type Mat4 } from './math'
-import { MODELS, type ModelKind } from './models'
+import { MODELS, renderMesh, type ModelKind, type RenderMesh } from './models'
 import { buildingMesh, terrainMesh, treeInstances, type MapData } from './mapData'
 
 export interface Camera {
@@ -247,23 +247,27 @@ export class MapRenderer {
     attrib(gl, tp, 'a_col', this.trailBuf, 4, 52, 32)
     attrib(gl, tp, 'a_w', this.trailBuf, 1, 52, 48)
     // One vertex array per model kind: its mesh plus a per-instance buffer
-    const mp = this.progs.model
-    for (const [kind, m] of Object.entries(MODELS)) {
-      const vao = gl.createVertexArray()!
-      gl.bindVertexArray(vao)
-      attrib(gl, mp, 'a_pos', buffer(gl, m.pos), 3)
-      attrib(gl, mp, 'a_nrm', buffer(gl, m.nrm), 3)
-      attrib(gl, mp, 'a_acc', buffer(gl, m.accent), 1)
-      const ib = gl.createBuffer()!
-      attrib(gl, mp, 'a_i0', ib, 4, 44, 0, 1)
-      attrib(gl, mp, 'a_i1', ib, 4, 44, 16, 1)
-      attrib(gl, mp, 'a_ic', ib, 3, 44, 32, 1)
-      this.modelVao.set(kind as ModelKind, { vao, ib, n: m.pos.length / 3, len: m.length })
-    }
+    for (const [kind, m] of Object.entries(MODELS)) this.addModel(kind as ModelKind, m)
     gl.bindVertexArray(null)
     this.markBuf = gl.createBuffer()!
     this.lineBuf = gl.createBuffer()!
     canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true })
+  }
+
+  private addModel(kind: ModelKind, m: RenderMesh): { vao: WebGLVertexArrayObject; ib: WebGLBuffer; n: number; len: number } {
+    const gl = this.gl, mp = this.progs.model
+    const vao = gl.createVertexArray()!
+    gl.bindVertexArray(vao)
+    attrib(gl, mp, 'a_pos', buffer(gl, m.pos), 3)
+    attrib(gl, mp, 'a_nrm', buffer(gl, m.nrm), 3)
+    attrib(gl, mp, 'a_acc', buffer(gl, m.accent), 1)
+    const ib = gl.createBuffer()!
+    attrib(gl, mp, 'a_i0', ib, 4, 44, 0, 1)
+    attrib(gl, mp, 'a_i1', ib, 4, 44, 16, 1)
+    attrib(gl, mp, 'a_ic', ib, 3, 44, 32, 1)
+    const v = { vao, ib, n: m.pos.length / 3, len: m.length }
+    this.modelVao.set(kind, v)
+    return v
   }
 
   setMap(m: MapData): void {
@@ -417,8 +421,9 @@ export class MapRenderer {
       gl.uniform1f(gl.getUniformLocation(mp, 'u_alpha'), 1)
       const batches: [{ vao: WebGLVertexArrayObject; n: number }, number][] = []
       for (const [kind, list] of byKind) {
-        const v = this.modelVao.get(kind)
-        if (!v) continue
+        // Squad models (one per squad size) are made the first time they're needed
+        const v = this.modelVao.get(kind) ?? this.addModel(kind, renderMesh(kind))
+        gl.useProgram(mp)
         const grow = Math.max(1, (minModelPx * this.worldPerPx) / v.len)
         const d = new Float32Array(list.length * 11)
         let k = 0

@@ -313,7 +313,7 @@ export class FrameBuilder {
         const tr = this.scene.tracks.get(u.net)!
         const h = this.heading(u.net, tr, t, [u.x, u.y, u.z])
         // Size on screen: infantry smaller than vehicles, aircraft a bit bigger
-        const sc = info.model === 'infantry' ? 0.5 : info.air ? 1.15 : 1
+        const sc = info.model.startsWith('inf') ? 0.75 : info.air ? 1.15 : 1
         models.push({ kind: info.model, x: u.x, y: u.y, z: u.z, yaw: h.yaw, pitch: info.air ? h.pitch : 0, r: c[0], g: c[1], b: c[2], scale: sc })
         if (u.inForest) marks.push({ x: u.x, y: u.y, z: u.z, r: 0.35, g: 0.85, b: 0.4, a: 0.85, size: 26, shape: 2 })
         continue
