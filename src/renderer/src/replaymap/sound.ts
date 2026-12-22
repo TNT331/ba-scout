@@ -3,7 +3,7 @@
 import type { SoundEvent } from './frame'
 
 /** Overall loudness (0..1 of full scale): kept low so the replay never blasts */
-const MASTER = 0.5
+const MASTER = 0.18
 /** At most this many new sounds start in a quarter second */
 const BURST = 5
 
@@ -69,8 +69,6 @@ export class ReplaySound {
   private thump(gain: number, freq: number, dur: number): void {
     const ctx = this.ctx!, t0 = ctx.currentTime
     const osc = ctx.createOscillator()
-    // Triangle: its overtones keep the thump audible on laptop speakers too
-    osc.type = 'triangle'
     osc.frequency.setValueAtTime(freq, t0)
     osc.frequency.exponentialRampToValueAtTime(freq * 0.45, t0 + dur)
     const g = ctx.createGain()
@@ -97,9 +95,7 @@ export class ReplaySound {
       .filter((x) => x.v > 0.04)
       .sort((a, b) => b.v - a.v)
     for (const { e, v } of order) {
-      // Explosions and kills always get through; the small stuff waits its turn
-      const big = e.kind === 'boom' || e.kind === 'kill'
-      if (this.recent.length >= (big ? BURST * 2 : BURST)) continue
+      if (this.recent.length >= BURST) break
       this.recent.push(now)
       const g = Math.min(1, v)
       switch (e.kind) {
@@ -108,29 +104,26 @@ export class ReplaySound {
           break
         case 'gun':
           this.burst({ gain: 0.6 * g, dur: 0.35, freq: 1400, sweep: 0.25 })
-          this.thump(0.45 * g, 120, 0.3)
+          this.thump(0.5 * g, 90, 0.3)
           break
         case 'arty':
           this.burst({ gain: 0.45 * g, dur: 0.6, freq: 700, sweep: 0.3 })
-          this.thump(0.5 * g, 95, 0.5)
+          this.thump(0.55 * g, 60, 0.5)
           break
         case 'launch':
           this.burst({ gain: 0.4 * g, dur: 0.9, freq: 900, type: 'bandpass', q: 1.2, attack: 0.08, sweep: 2.2 })
           break
         case 'boom':
-          // A sharp crack, then the rumble rolling off
-          this.burst({ gain: 0.6 * g, dur: 0.18, freq: 3500, sweep: 0.4 })
-          this.burst({ gain: 0.9 * g, dur: 0.8 + 0.6 * Math.min(1, e.size), freq: 1800, sweep: 0.12 })
-          this.thump(0.6 * g, 110, 0.6)
+          this.burst({ gain: 0.7 * g, dur: 0.6 + 0.6 * Math.min(1, e.size), freq: 900, sweep: 0.2 })
+          this.thump(0.7 * g, 55, 0.7)
           break
         case 'hit':
           this.burst({ gain: 0.45 * g, dur: 0.12, freq: 2400, type: 'bandpass', q: 3 })
           this.burst({ gain: 0.3 * g, dur: 0.3, freq: 600, sweep: 0.4, delay: 0.02 })
           break
         case 'kill':
-          this.burst({ gain: 0.7 * g, dur: 0.22, freq: 3500, sweep: 0.4 })
-          this.burst({ gain: 1 * g, dur: 1.5, freq: 1500, sweep: 0.1 })
-          this.thump(0.7 * g, 90, 1)
+          this.burst({ gain: 0.8 * g, dur: 1.4, freq: 700, sweep: 0.15 })
+          this.thump(0.8 * g, 45, 1)
           break
         case 'smoke':
           this.burst({ gain: 0.3 * g, dur: 0.5, freq: 1800, type: 'highpass', attack: 0.03 })

@@ -311,12 +311,12 @@ export function ReplayMap({ fid, r, time, onTime, view, onView, panel, onPanel, 
       if (!muted && frames && map && rd && el && c && dt < 1) {
         if (!sound.current) sound.current = new ReplaySound()
         const w = el.clientWidth, h = el.clientHeight
-        const zoom = Math.max(0.4, Math.min(1, 4000 / c.dist))
+        const zoom = Math.max(0.15, Math.min(1, 2000 / c.dist))
         const loud = (x: number, z: number): number => {
           const sp = rd.toScreen(x, map.heightAt(x, z), z)
           if (!sp || sp[0] < -40 || sp[1] < -40 || sp[0] > w + 40 || sp[1] > h + 40) return 0
           const d = Math.hypot(sp[0] - w / 2, sp[1] - h / 2) / Math.max(w, h)
-          return zoom * Math.max(0, 1 - d * 0.9)
+          return zoom * Math.max(0, 1 - d * 1.3)
         }
         sound.current.play(frames.events(prev, next), (e) => loud(e.x, e.z), speed)
         let heli = 0, jet = 0
