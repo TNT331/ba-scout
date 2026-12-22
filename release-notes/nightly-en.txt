@@ -1,3 +1,7 @@
+New: replay map on the replay page (idea from BA-Briefing by JohnJinHM). A corner window or full screen, 2D or 3D, with the real terrain, buildings, tree lines and capture zones of the competitive maps
+New: units move on the map as 3D models facing where they drive, with drive trails. Infantry squads show every soldier when zoomed in. Units in a tree line get a green ring
+New: shots on the replay map: tracers, missiles with smoke trails, shells and bombs flying their arc with an aim ring where they will land, blasts and scorch marks
+New: supply piles on the replay map, bigger with more supply (2,500 / 5,000 / 10,000 kg), with their 75 m resupply range; hover shows how much is left
 New: ELO estimate in live matches. A Win / Loss column on the Live page and small green / red numbers on the overlay show about how much ELO each player gains for a win or loses for a loss
 New: match history review shows a big VICTORY or DEFEAT when one of your accounts played; the map name moves to the right
 New: replay graphs "Match points" (points so far, plus what the current phase would give if it ended now) and "Capture zones" (each team's zone bar, 0 to 3 steps). Teams only
