@@ -1,2 +1,2 @@
-# BA Scout 3.33.4 nightly: louder replay map sounds, audible explosions. Pre-release on TNT331/ba-scout.
-nightly
+# BA Scout 3.33.4 official release (major).
+major

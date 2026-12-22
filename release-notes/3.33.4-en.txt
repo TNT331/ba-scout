@@ -1,0 +1,10 @@
+Replay map, replay graphs, My decks and an ELO estimate in live matches.
+
+- Replay map on the replay page (idea from BA-Briefing by JohnJinHM): the real terrain, buildings, tree lines and capture zones of the competitive maps. Small window (2D), half screen next to the stats, or full screen with a stats panel you can hide (3D).
+- Units move smoothly as 3D models, one look per type and side (about 85 models), with turrets aiming, damage smoke and fire, hit flashes, wrecks, aircraft at height and helicopters that fly like helicopters. In 2D, simple symbols per unit type, and each unit's own icon when you zoom right in.
+- Shots, missiles, artillery fire missions, smoke screens, supply piles with their range, occupied buildings, spawn points and a kill feed with unit icons and points. Impacts land at the moment and place of the kill.
+- Player controls: play / pause, back and forward 10 s, speed 1× to 16×, and one time slider for the map, stats and graphs. Move the camera with W A S D, turn with the middle mouse button.
+- Replay graphs: army value, units on the map, points spent, value destroyed, value lost, kills, match points and capture zones, for teams or every player. Click or drag on a graph to jump there. Replays open at the start, after deployment.
+- My decks (new page in the sidebar): every deck of each Steam account on this PC, read from the deck files, with their units. Transfer copies a deck to another account (the original is never changed); Remove takes a deck off the signed-in account after a confirmation (BA Scout keeps a copy).
+- Live matches: an ELO estimate (how much each player gains for a win or loses for a loss) on the Live page and the overlay.
+- Match history shows a big VICTORY or DEFEAT when you played; maps in the game list show their names.
