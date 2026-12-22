@@ -1,2 +1,2 @@
-# BA Scout 3.33.4 nightly: sharper, smoother replay map, WASD camera, game-style spawn pins, floating zone letters, kill feed with icons and points, impacts in sync with kills. Pre-release on TNT331/ba-scout.
+# BA Scout 3.33.4 nightly: replay player controls, small / half / full map views, sharp map, smooth zoom, aircraft height, hit flashes, coloured missiles. Pre-release on TNT331/ba-scout.
 nightly

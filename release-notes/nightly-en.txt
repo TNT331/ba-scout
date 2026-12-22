@@ -1,3 +1,14 @@
+New: replay player controls at the bottom of the map: play / pause, back and forward 10 s, speed 1× to 16×, and one time slider for the map, stats and graphs
+New: replay map views: small window, half (map and stats side by side) or full screen with a stats panel you can hide
+Improved: map ground stays sharp when zoomed in; zooming is smooth
+Improved: aircraft height exaggerated (low helicopters vs high jets and bombers) with a height line down to the ground
+Improved: helicopters fly like helicopters (nose dips to speed up, slow turns when hovering, bank in turns)
+New: a flash and a short burst of fire when a vehicle is hit
+Improved: missiles are coloured by type (amber anti-tank, cyan SAM, blue long-range SAM, magenta air-to-air, red air-to-ground) with thinner trails
+Improved: line fire shows as two faint lines; artillery impact ring slightly smaller; units show through smoke
+Improved: wrecks hide behind buildings and trees and go after 10 minutes; aircraft leave no wreck in the sky; deaths in buildings show on the roof
+Improved: kill feed bigger, points in gold; spawn pins bigger; MDP-01 Termit has its own unmanned helicopter model
+Changed: zone letters are flat and still
 Improved: replay map is sharper (map drawn at twice the detail) and runs smoother: trails and missiles follow smooth curves, fewer hitches while playing
 New: move the replay map camera with W A S D or the arrow keys (Shift for faster), with a little weight; turn and tilt with the middle mouse button
 New: spawn points show as the game's map pins (hangar, helicopter, jet) in each side's colour
