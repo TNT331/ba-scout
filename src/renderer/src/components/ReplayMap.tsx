@@ -1,0 +1,241 @@
+// The replay map: the battle from above, in a small window on the Replays page or full screen next to the scoreboard.
+// Our own WebGL map (terrain, buildings, trees, zones, units, shots), drawn from the game's map files and the replay recording.
+// Idea credit: BA-Briefing by JohnJinHM (a browser replay viewer for Broken Arrow).
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { ReplayView } from '@shared/replay/model'
+import type { ReplayScene } from '@shared/replay/scene'
+import { loadMap, mapSlug, type MapData } from '../replaymap/mapData'
+import { MapRenderer, type Camera } from '../replaymap/renderer'
+import { FrameBuilder } from '../replaymap/frame'
+import { buildAtlas } from '../replaymap/icons'
+import { t } from '../lib/i18n'
+
+const SPEEDS = [1, 2, 4, 8, 16]
+const clock = (s: number): string => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
+
+export function ReplayMap({ fid, r, time, onTime, full, onFull }: { fid: string; r: ReplayView; time: number; onTime: (t: number) => void; full: boolean; onFull: (on: boolean) => void }): React.JSX.Element | null {
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const labels = useRef<HTMLDivElement>(null)
+  const [map, setMap] = useState<MapData | null>(null)
+  const [scene, setScene] = useState<ReplayScene | null>(null)
+  const [err, setErr] = useState<string | null>(null)
+  const [mode, setMode] = useState<'2d' | '3d'>('3d')
+  const [trees, setTrees] = useState(true)
+  const [fx, setFx] = useState(true)
+  const [playing, setPlaying] = useState(false)
+  const [speed, setSpeed] = useState(4)
+  const rend = useRef<MapRenderer | null>(null)
+  const cam = useRef<Camera>({ tx: 4500, tz: 4500, dist: 6000, yaw: 0, pitch: 1.1 })
+  const timeRef = useRef(time)
+  timeRef.current = time
+  const dirty = useRef(true)
+
+  // Map files and the recording
+  useEffect(() => {
+    let live = true
+    setErr(null)
+    void (async () => {
+      const slug = await mapSlug(r.scene)
+      if (!slug) return live && setErr(t('No map for this battlefield yet'))
+      const [m, s] = await Promise.all([loadMap(slug), window.BA.replayScene(fid)])
+      if (!live) return
+      if ('error' in s) return setErr(s.error)
+      setMap(m)
+      setScene(s)
+    })().catch((e) => live && setErr(String((e as Error).message || e)))
+    return () => {
+      live = false
+    }
+  }, [fid, r.scene])
+
+  const frames = useMemo(() => (map && scene ? new FrameBuilder(r, scene, map) : null), [map, scene, r])
+
+  // Renderer on the canvas; frame the zones
+  useEffect(() => {
+    if (!map || !canvas.current) return
+    let rd: MapRenderer
+    try {
+      rd = new MapRenderer(canvas.current)
+      rd.setMap(map)
+    } catch (e) {
+      setErr((e as Error).message)
+      return
+    }
+    rend.current = rd
+    const zs = map.meta.zones
+    const xs = zs.map((z) => z.x), zz = zs.map((z) => z.z)
+    const cx = zs.length ? (Math.min(...xs) + Math.max(...xs)) / 2 : map.meta.size[0] / 2
+    const cz = zs.length ? (Math.min(...zz) + Math.max(...zz)) / 2 : map.meta.size[1] / 2
+    const span = zs.length ? Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...zz) - Math.min(...zz)) + 1200 : map.meta.size[0]
+    cam.current = { tx: cx, tz: cz, dist: span * 1.25, yaw: 0, pitch: 1.1 }
+    dirty.current = true
+    return () => {
+      rd.dispose()
+      rend.current = null
+    }
+  }, [map])
+
+  // Unit icons: one texture for all the icons in this replay
+  useEffect(() => {
+    if (!frames || !map) return
+    let live = true
+    void buildAtlas(frames.iconFiles()).then((a) => {
+      if (!live || !rend.current) return
+      rend.current.setIcons(a.canvas, a.cols)
+      frames.iconCell = a.cell
+      dirty.current = true
+    })
+    return () => {
+      live = false
+    }
+  }, [frames, map])
+
+  useEffect(() => {
+    const c = cam.current
+    if (mode === '2d') { c.pitch = Math.PI / 2 - 0.001; c.yaw = 0 }
+    else if (c.pitch > 1.4) c.pitch = 1.1
+    dirty.current = true
+  }, [mode])
+  useEffect(() => {
+    if (rend.current) rend.current.showTrees = trees
+    dirty.current = true
+  }, [trees, map])
+  useEffect(() => {
+    dirty.current = true
+  }, [time, fx, full])
+
+  // Draw loop: only when something changed
+  useEffect(() => {
+    let raf = 0
+    const tick = (): void => {
+      raf = requestAnimationFrame(tick)
+      const rd = rend.current
+      if (!rd || !frames || !map || !dirty.current) return
+      dirty.current = false
+      const tm = timeRef.current
+      // Icons when zoomed in enough to tell them apart; dots for the overview
+      const iconSize = cam.current.dist < 5000 ? Math.round(Math.max(26, Math.min(40, 120000 / cam.current.dist))) : 0
+      const f = frames.build(tm, { effects: fx, iconSize })
+      rd.draw(cam.current, frames.zones(tm), f.marks, f.lines)
+      // Zone names
+      const box = labels.current
+      if (box) {
+        const zs = map.meta.zones
+        while (box.children.length < zs.length) box.appendChild(document.createElement('span'))
+        zs.forEach((z, i) => {
+          const el = box.children[i] as HTMLSpanElement
+          const p = rd.toScreen(z.x, map.heightAt(z.x, z.z) + 5, z.z)
+          if (!p) { el.style.display = 'none'; return }
+          el.style.display = ''
+          el.textContent = z.name
+          el.style.transform = `translate(${Math.round(p[0])}px, ${Math.round(p[1])}px) translate(-50%, -50%)`
+        })
+      }
+    }
+    raf = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(raf)
+  }, [frames, map, fx])
+
+  // Playback: moves the shared replay time (graph, scoreboard and tables follow)
+  useEffect(() => {
+    if (!playing) return
+    let last = performance.now()
+    let raf = 0
+    const step = (now: number): void => {
+      const dt = (now - last) / 1000
+      last = now
+      const next = Math.min(r.length, timeRef.current + dt * speed)
+      onTime(next)
+      if (next >= r.length) setPlaying(false)
+      else raf = requestAnimationFrame(step)
+    }
+    raf = requestAnimationFrame(step)
+    return () => cancelAnimationFrame(raf)
+  }, [playing, speed, r.length, onTime])
+
+  // Esc leaves full screen; Space plays / pauses there
+  useEffect(() => {
+    if (!full) return
+    const key = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') { e.stopPropagation(); onFull(false) }
+      else if (e.key === ' ' && !(e.target instanceof HTMLInputElement)) { e.preventDefault(); setPlaying((p) => !p) }
+    }
+    window.addEventListener('keydown', key, true)
+    return () => window.removeEventListener('keydown', key, true)
+  }, [full, onFull])
+
+  // Mouse: left drag pans, right drag (or Shift + left) turns and tilts in 3D, wheel zooms to the pointer
+  const drag = useRef<{ x: number; y: number; turn: boolean } | null>(null)
+  const down = (e: React.PointerEvent): void => {
+    e.currentTarget.setPointerCapture(e.pointerId)
+    drag.current = { x: e.clientX, y: e.clientY, turn: e.button === 2 || e.shiftKey }
+  }
+  const move = (e: React.PointerEvent): void => {
+    const d = drag.current
+    if (!d) return
+    const dx = e.clientX - d.x, dy = e.clientY - d.y
+    d.x = e.clientX
+    d.y = e.clientY
+    const c = cam.current
+    if (d.turn && mode === '3d') {
+      c.yaw -= dx * 0.006
+      c.pitch = Math.max(0.35, Math.min(1.45, c.pitch + dy * 0.005))
+    } else {
+      const el = canvas.current!
+      const k = (c.dist * 0.83) / Math.max(200, el.clientHeight)
+      const s = Math.sin(c.yaw), co = Math.cos(c.yaw)
+      const ky = k / Math.max(0.35, Math.sin(c.pitch))
+      c.tx -= dx * k * co + dy * ky * s
+      c.tz -= -dx * k * s + dy * ky * co
+    }
+    dirty.current = true
+  }
+  const up = (): void => {
+    drag.current = null
+  }
+  const wheel = (e: React.WheelEvent): void => {
+    const c = cam.current
+    const el = canvas.current!
+    const rect = el.getBoundingClientRect()
+    const before = rend.current?.pick(e.clientX - rect.left, e.clientY - rect.top, el.clientWidth, el.clientHeight, c)
+    const f = Math.exp(e.deltaY * 0.0012)
+    c.dist = Math.max(150, Math.min(20000, c.dist * f))
+    const after = rend.current?.pick(e.clientX - rect.left, e.clientY - rect.top, el.clientWidth, el.clientHeight, c)
+    if (before && after) {
+      c.tx += before[0] - after[0]
+      c.tz += before[1] - after[1]
+    }
+    dirty.current = true
+  }
+
+  if (err) return <div className={'rmap small err' + (full ? ' full' : '')}><span className="dim">{err}</span></div>
+  return (
+    <div className={'rmap' + (full ? ' full' : ' small')}>
+      <canvas ref={canvas} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onWheel={wheel} onContextMenu={(e) => e.preventDefault()} />
+      <div className="rmap-labels" ref={labels} />
+      {!map && <div className="rmap-loading">{t('Loading the map…')}</div>}
+      <div className="rmap-bar">
+        <button className="rmap-btn" onClick={() => setPlaying((p) => !p)} title={playing ? t('Pause') : t('Play')}>{playing ? '❚❚' : '▶'}</button>
+        <button className="rmap-btn" onClick={() => setSpeed(SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length])} title={t('Speed')}>{speed}×</button>
+        <span className="rmap-time">{clock(time)}</span>
+        <span className="rmap-gap" />
+        <button className={'rmap-btn' + (mode === '2d' ? ' on' : '')} onClick={() => setMode(mode === '2d' ? '3d' : '2d')} title={t('Top-down or 3D')}>{mode === '2d' ? '2D' : '3D'}</button>
+        <button className={'rmap-btn' + (trees ? ' on' : '')} onClick={() => setTrees(!trees)} title={t('Trees')}>🌲</button>
+        <button className={'rmap-btn' + (fx ? ' on' : '')} onClick={() => setFx(!fx)} title={t('Shots and impacts')}>✸</button>
+        <button className="rmap-btn" onClick={() => onFull(!full)} title={full ? t('Exit full screen') + ' (Esc)' : t('Full screen')}>{full ? '✕' : '⤢'}</button>
+      </div>
+      {full && (
+        <input
+          className="rmap-scrub"
+          type="range"
+          min={0}
+          max={r.length}
+          step={0.1}
+          value={time}
+          onChange={(e) => onTime(Number(e.target.value))}
+          aria-label={t('Replay time')}
+        />
+      )}
+    </div>
+  )
+}

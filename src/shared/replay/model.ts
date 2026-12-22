@@ -58,6 +58,8 @@ export interface ReplayDeath {
 export interface ReplayView {
   fid: string
   map: string
+  /** The game's scene name for the map (picks the replay map's terrain) */
+  scene: string
   mapId: number | null
   /** Replay start (ms): the start of the deployment phase */
   startedAt: number
@@ -153,6 +155,7 @@ export function buildReplay(meta: any, playersFile: any, model: any, mapName: (r
   return {
     fid: String(meta?.fightId ?? model?.Id ?? ''),
     map: mapName(String(meta?.mapName || '')),
+    scene: String(meta?.mapSceneName || meta?.mapName || ''),
     mapId: meta?.mapId ?? model?.MapId ?? null,
     startedAt,
     length,

@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { gameMapName } from '@shared/maps'
 import { buildReplay, type ReplayFile, type ReplayView } from '@shared/replay/model'
 import { readScoreboard } from '@shared/replay/stream'
+import { readScene, type ReplayScene } from '@shared/replay/scene'
 import { zipRead } from '../zip'
 
 export function replaysDir(): string {
@@ -94,4 +95,22 @@ export function replayOfMatch(fid: string | null, playerIds: string[]): string |
     if (same >= Math.max(4, Math.ceil(want.length * 0.8))) return f.fid
   }
   return null
+}
+
+const sceneCache = new Map<string, { at: number; scene: ReplayScene }>()
+
+/** Unit movement, shots, missiles and zone owners for the replay map (read once per replay, kept for the last one) */
+export function readReplayScene(fid: string): ReplayScene {
+  const f = listReplays().find((x) => x.fid === String(fid))
+  if (!f) throw new Error('That replay is not in the Replays folder.')
+  const hit = sceneCache.get(f.file)
+  if (hit && hit.at === f.savedAt) return hit.scene
+  const view = readReplay(fid)
+  const parts = zipRead(readFileSync(join(replaysDir(), f.file)), ['stream/session.bin'])
+  const stream = parts.get('stream/session.bin')
+  if (!stream) throw new Error('The replay has no recording to draw the map from.')
+  const scene = readScene(new Uint8Array(stream.buffer, stream.byteOffset, stream.byteLength), view)
+  sceneCache.clear()
+  sceneCache.set(f.file, { at: f.savedAt, scene })
+  return scene
 }

@@ -4386,3 +4386,121 @@ body.winter .content::after {
     grid-template-columns: 16px 40px minmax(150px, 1fr) 100px 66px 60px 96px 54px 140px;
   }
 }
+
+/* Replay map: a small window in the corner of the Replays page, or full screen beside the scoreboard */
+.rmap {
+  position: fixed;
+  z-index: 40;
+  overflow: hidden;
+  background: #111318;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  user-select: none;
+}
+.rmap.small {
+  right: 16px;
+  bottom: 16px;
+  width: 400px;
+  height: 290px;
+}
+.rmap.full {
+  inset: 0 34vw 0 0;
+  border-radius: 0;
+  border: 0;
+  z-index: 61;
+}
+.page.rp-full {
+  position: fixed;
+  inset: 0 0 0 66vw;
+  z-index: 60;
+  overflow: auto;
+  background: var(--bg);
+  padding: 12px 14px 40px;
+}
+.page.rp-with-map {
+  padding-bottom: 320px;
+}
+.rmap canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: none;
+}
+.rmap canvas:active {
+  cursor: grabbing;
+}
+.rmap.err {
+  display: grid;
+  place-items: center;
+  height: 80px;
+}
+.rmap-loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--dim);
+}
+.rmap-labels {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.rmap-labels span {
+  position: absolute;
+  left: 0;
+  top: 0;
+  color: #fff;
+  font: 600 11px var(--f-head);
+  text-shadow: 0 1px 3px #000, 0 0 2px #000;
+  white-space: nowrap;
+}
+.rmap-bar {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  top: 8px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  pointer-events: none;
+}
+.rmap-bar > * {
+  pointer-events: auto;
+}
+.rmap-gap {
+  flex: 1;
+  pointer-events: none !important;
+}
+.rmap-btn {
+  min-width: 28px;
+  height: 26px;
+  padding: 0 7px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 5px;
+  background: rgba(16, 18, 24, 0.78);
+  color: var(--text);
+  font: 600 12px var(--f-num);
+  cursor: pointer;
+}
+.rmap-btn:hover {
+  background: rgba(40, 46, 58, 0.9);
+}
+.rmap-btn.on {
+  border-color: rgba(120, 170, 255, 0.55);
+}
+.rmap-time {
+  padding: 0 6px;
+  color: #fff;
+  font: 600 13px var(--f-num);
+  text-shadow: 0 1px 3px #000;
+}
+.rmap-scrub {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 14px;
+  width: calc(100% - 32px);
+}

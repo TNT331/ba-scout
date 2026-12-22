@@ -18,6 +18,7 @@ const api = {
   eloNow: (pid: string) => invoke('game:eloNow', pid),
   replays: () => invoke('replays:list', undefined),
   replay: (fid: string) => invoke('replay:get', fid),
+  replayScene: (fid: string) => invoke('replay:scene', fid),
   openReplaysFolder: () => invoke('replays:openFolder', undefined),
   setReplayBar: (fid: string | null) => invoke('replayBar:set', fid),
   getReplayBar: () => invoke('replayBar:get', undefined),

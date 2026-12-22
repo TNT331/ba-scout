@@ -6,6 +6,7 @@ import { KILL_STEP, PHASE_SEC, phaseOf, replayAt, scoreAt, surrenderedTeam } fro
 import { ZONE_STEP } from '@shared/replay/stream'
 import { useStore } from '../store'
 import { ReplayGraphs } from '../components/ReplayGraphs'
+import { ReplayMap } from '../components/ReplayMap'
 import { Button } from '../components/ui'
 import { Flag } from '../components/PlayerBits'
 import { FightId, ResultRibbon, SpecIcons } from '../components/GameBits'
@@ -66,6 +67,7 @@ function ReplayView({ fid }: { fid: string }): React.JSX.Element {
   const [error, setError] = useState<string | null>(null)
   const [time, setTime] = useState(0)
   const [onGame, setOnGame] = useState<string | null>(null)
+  const [full, setFull] = useState(false)
   useEffect(() => void window.BA.getReplayBar().then(setOnGame), [])
   useEffect(() => {
     void window.BA.replay(fid).then((x) => {
@@ -116,7 +118,8 @@ function ReplayView({ fid }: { fid: string }): React.JSX.Element {
   const reached = [0, 1, 2].map((k) => r.length - r.deployment > k * PHASE_SEC)
 
   return (
-    <div className="page">
+    <div className={'page' + (full ? ' rp-full' : ' rp-with-map')}>
+      <ReplayMap fid={fid} r={r} time={time} onTime={setTime} full={full} onFull={setFull} />
       <header className="page-head">
         <div className="title-row">
           <Button kind="quiet" onClick={goBack} keys="Esc">{t('Back')}</Button>

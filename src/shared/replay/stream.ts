@@ -3,7 +3,7 @@
 // Wire format: protobuf-style fields; each outer field 1 is { 2: ms, 3: payload }, and game-state
 // payloads start 0x00 0x51 with a 2-byte length, then { 1: type, 2: body }.
 
-class Reader {
+export class Reader {
   pos = 0
   constructor(readonly b: Uint8Array) {}
   varint(): number {

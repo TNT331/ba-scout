@@ -12,7 +12,7 @@ import { log, logDir } from './logger'
 import { openAdminWindow } from './adminWindow'
 import { mapName } from './services/players'
 import { storedRaw } from './services/sampleStore'
-import { listReplays, readReplay, replaysDir } from './services/replays'
+import { listReplays, readReplay, readReplayScene, replaysDir } from './services/replays'
 
 export function registerIpc(s: Services): void {
   const on = <K extends keyof IpcMap>(ch: K, fn: (arg: IpcMap[K][0]) => IpcMap[K][1] | Promise<IpcMap[K][1]>): void => {
@@ -187,6 +187,14 @@ export function registerIpc(s: Services): void {
   on('replay:get', (fid) => {
     try {
       return readReplay(String(fid))
+    } catch (e) {
+      log('WARN', 'replay', (e as Error).message, { fid })
+      return { error: (e as Error).message }
+    }
+  })
+  on('replay:scene', (fid) => {
+    try {
+      return readReplayScene(String(fid))
     } catch (e) {
       log('WARN', 'replay', (e as Error).message, { fid })
       return { error: (e as Error).message }
