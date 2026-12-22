@@ -236,12 +236,12 @@ export function ReplayMap({ fid, r, time, onTime, full, onFull }: { fid: string;
         while (box.children.length < zs.length) box.appendChild(document.createElement('span'))
         zs.forEach((z, i) => {
           const el = box.children[i] as HTMLSpanElement
-          const p = rd.toScreen(z.x, map.heightAt(z.x, z.z) + 40, z.z)
+          const p = rd.toScreen(z.x, map.heightAt(z.x, z.z) + 25, z.z)
           if (!p) { el.style.display = 'none'; return }
           el.style.display = ''
-          // Just the zone's letter, big and raised, floating above the zone in its owner's colour
+          // Just the zone's letter, facing the viewer and raised a little above the zone, in its owner's colour
           const letter = z.name.trim().charAt(0).toUpperCase()
-          if (el.textContent !== letter) { el.textContent = letter; el.title = z.name; el.style.animationDelay = `${-(i * 0.37) % 3}s` }
+          if (el.textContent !== letter) { el.textContent = letter; el.title = z.name }
           const zc = zoneNow[i]
           el.style.color = zc ? `rgb(${Math.round(zc.r * 255)},${Math.round(zc.g * 255)},${Math.round(zc.b * 255)})` : ''
           el.style.translate = `${Math.round(p[0])}px ${Math.round(p[1])}px`
