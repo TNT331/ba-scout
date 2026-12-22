@@ -21,6 +21,8 @@ export interface MapMeta {
   hmin: number
   flat?: boolean
   zones: MapZone[]
+  /** Where each side's units come in: team 0 Alpha / 1 Bravo; kind ground, heli or air; yaw = facing */
+  spawns?: { team: 0 | 1; kind: 'ground' | 'heli' | 'air'; x: number; z: number; yaw: number }[]
 }
 
 export interface MapData {

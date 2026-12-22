@@ -25,6 +25,16 @@ const isSmoke = (id: number): boolean => /smoke/i.test(String(AMMO[String(id)]?.
 // Colours of rounds on their way (aim rings): shells orange, bombs red; blasts warm orange
 const AIM_SHELL: [number, number, number] = [1, 0.64, 0.1]
 const AIM_BOMB: [number, number, number] = [1, 0.24, 0.37]
+/** Gun artillery and mortars: a quiet grey aim ring and a white ripple on impact */
+const AIM_GUN: [number, number, number] = [0.62, 0.66, 0.72]
+/** Smoke rounds: screen radius (m) from the game's ammo data (SmokeRadius, via BA-Briefing / BA-Units): 50 m, the
+ *  small rocket screen 30 m. Mortar smoke (81 / 82 / 120 mm) lasts 30 s, bigger guns 40 s */
+const smokeOf = (id: number): { r: number; s: number } => {
+  const name = String(AMMO[String(id)]?.[0] ?? '')
+  return { r: id === 73 ? 30 : 50, s: /^(81|82|120)mm/.test(name) ? 30 : 40 }
+}
+/** Shot lines (who is shooting at what) stay this long (s) */
+const FIRE_S = 2
 const BLAST: [number, number, number] = [1, 0.65, 0.3]
 /** Supply dumps resupply units within this range (m): patch 1.1.1, 30 July 2026, raised it from 50 to 75 */
 const SUPPLY_RANGE = 75
@@ -94,6 +104,23 @@ export function trackAt(tr: UnitTrack, t: number, out: number[]): boolean {
     out[0] = tr.x[lo] + (tr.x[lo + 1] - tr.x[lo]) * u
     out[1] = tr.y[lo] + (tr.y[lo + 1] - tr.y[lo]) * u
     out[2] = tr.z[lo] + (tr.z[lo + 1] - tr.z[lo]) * u
+    // Smooth curve through the samples (Hermite, with each point's speed from its neighbours), so turns are rounded
+    // instead of sharp corners. A point where the unit stops or jumps keeps zero speed, so it doesn't overshoot
+    if (u > 0 && u < 1 && jump > 0.5) {
+      const tan = (i: number): [number, number] => {
+        if (i <= 0 || i >= n - 1) return [0, 0]
+        const a = i - 1, b = i + 1
+        const da = Math.hypot(tr.x[i] - tr.x[a], tr.z[i] - tr.z[a]), db = Math.hypot(tr.x[b] - tr.x[i], tr.z[b] - tr.z[i])
+        const span = tr.t[b] - tr.t[a]
+        if (da < 0.5 || db < 0.5 || span <= 0 || da / Math.max(tr.t[i] - tr.t[a], 1e-3) > 400 || db / Math.max(tr.t[b] - tr.t[i], 1e-3) > 400) return [0, 0]
+        return [((tr.x[b] - tr.x[a]) / span) * dt, ((tr.z[b] - tr.z[a]) / span) * dt]
+      }
+      const m0 = tan(lo), m1 = tan(lo + 1)
+      const u2 = u * u, u3 = u2 * u
+      const h00 = 2 * u3 - 3 * u2 + 1, h10 = u3 - 2 * u2 + u, h01 = -2 * u3 + 3 * u2, h11 = u3 - u2
+      out[0] = h00 * tr.x[lo] + h10 * m0[0] + h01 * tr.x[lo + 1] + h11 * m1[0]
+      out[2] = h00 * tr.z[lo] + h10 * m0[1] + h01 * tr.z[lo + 1] + h11 * m1[1]
+    }
   } else {
     out[0] = tr.x[lo]; out[1] = tr.y[lo]; out[2] = tr.z[lo]
   }
@@ -123,6 +150,10 @@ export class FrameBuilder {
   private unit = new Map<number, { owner: string; team: 0 | 1; color: [number, number, number]; air: boolean; death: number | null; refunded: boolean; icon: string | null; model: ModelKind; length: number }>()
   /** Last direction each unit faced (kept while it stands still) */
   private facing = new Map<number, number>()
+  /** Artillery fire missions: where one gun's rounds were aimed, and the shape of the order */
+  private missions: { gun: number; from: number; to: number; x: number; z: number; yaw: number; radius: number; k: number; type: 7 | 8 | 9 }[] = []
+  /** Shown facing and when, so units turn at a natural rate instead of snapping */
+  private turned = new Map<number, [number, number]>()
   /** Icon file → atlas cell, once the atlas is ready */
   iconCell: Map<string, number> | null = null
   private shots: { t: number; shooter: number; ammo: number; target: number | null; x?: number; y?: number; z?: number; kind: Kind; aoe: number }[]
@@ -139,6 +170,7 @@ export class FrameBuilder {
       const tm = (team.get(u.owner) ?? 0) as 0 | 1
       this.unit.set(u.net, { owner: u.owner, team: tm, color: rgb(this.playerColor.get(u.owner) || '#cccccc'), air: u.group === 'heli' || u.group === 'jet' || u.group === 'bomber' || u.group === 'cas', death: u.death, refunded: u.refunded, icon: unitIconOf(u.unitId, u.options, u.cost), ...((m) => ({ model: m.kind, length: m.length }))(modelOf(u.unitId)) })
     }
+    this.findCarried(scene)
     for (const [net, tr] of scene.tracks) {
       const u = this.unit.get(net)
       if (u) scene.tracks.set(net, cleanTrack(tr, u.air ? 150 : 35))
@@ -150,8 +182,9 @@ export class FrameBuilder {
         const jump = Math.hypot(tr.x[i + 1] - tr.x[i], tr.z[i + 1] - tr.z[i])
         if (jump > 60 && jump / Math.max(dt, 0.01) > 300) out.push([tr.t[i - 1], tr.t[i + 1]])
       }
-      if (out.length) this.aboard.set(net, out)
+      if (out.length) this.aboard.set(net, [...(this.aboard.get(net) ?? []), ...out])
     }
+    this.findMissions()
     // A shot that launched a tracked missile is drawn as that missile, not as a tracer
     for (const m of scene.missiles) if (m.source != null) this.missileOf.add(m.source + ':' + m.ammo)
     this.shots = scene.shots
@@ -220,7 +253,120 @@ export class FrameBuilder {
     }
     yaw ??= 0
     this.facing.set(net, yaw)
+    // Turn towards that at about 100°/s (aircraft 70°/s) of game time; jumps in time (scrubbing) snap
+    const prev = this.turned.get(net)
+    if (prev && Math.abs(t - prev[1]) < 3) {
+      const rate = (this.unit.get(net)?.air ? 1.2 : 1.75) * Math.abs(t - prev[1])
+      let d = yaw - prev[0]
+      d = Math.atan2(Math.sin(d), Math.cos(d))
+      yaw = prev[0] + Math.max(-rate, Math.min(rate, d))
+    }
+    this.turned.set(net, [yaw, t])
     return { yaw, pitch }
+  }
+  /**
+   * Infantry riding in a vehicle (method from BA-Briefing / BAX, MIT). The game stops sending a soldier's position
+   * while it's aboard: it stays where it got in (or where it was bought) and reappears next to the vehicle when it
+   * gets out. So a still stretch that ends with a jump to beside one of the same player's vehicles is time aboard
+   * (from when that vehicle came by to pick it up), and so is a still stretch ending in death together with a vehicle.
+   */
+  private findCarried(scene: ReplayScene): void {
+    const carriers = new Map<string, { net: number; tr: UnitTrack; born: number; gone: number }[]>()
+    for (const [net, tr] of scene.tracks) {
+      const u = this.unit.get(net)
+      if (!u || u.model.startsWith('inf') || u.model === 'jet' || u.model === 'bomber' || !tr.t.length) continue
+      const l = carriers.get(u.owner) ?? []
+      l.push({ net, tr, born: tr.t[0], gone: u.death ?? tr.end ?? Infinity })
+      carriers.set(u.owner, l)
+    }
+    const q = [0, 0, 0]
+    const at = (tr: UnitTrack, t: number): number[] => (trackAt(tr, Math.min(Math.max(t, tr.t[0]), tr.t[tr.t.length - 1]), q), [q[0], q[1], q[2]])
+    const flat = (a: number[], b: number[]): number => Math.hypot(a[0] - b[0], a[2] - b[2])
+    const pickup = (c: { tr: UnitTrack }, here: number[], t0: number, t1: number): number | null => {
+      let near: number | null = null
+      for (let t = t0; t <= t1; t += 1) {
+        const d = flat(at(c.tr, t), here)
+        if (near === null && d < 25) near = t
+        else if (near !== null && d > 80) return near
+      }
+      return null
+    }
+    for (const [net, tr] of scene.tracks) {
+      const u = this.unit.get(net)
+      const list = u ? carriers.get(u.owner) : undefined
+      if (!u || !list || !u.model.startsWith('inf') || tr.t.length < 2) continue
+      const pos = (i: number): number[] => [tr.x[i], tr.y[i], tr.z[i]]
+      const out: [number, number][] = []
+      let first = 0
+      for (let i = 1; i <= tr.t.length; i++) {
+        if (i < tr.t.length && Math.hypot(tr.x[i] - tr.x[first], tr.y[i] - tr.y[first], tr.z[i] - tr.z[first]) <= 0.5) continue
+        const last = i - 1, here = pos(first), t0 = tr.t[first]
+        if (i < tr.t.length && Math.hypot(tr.x[i] - tr.x[last], tr.y[i] - tr.y[last], tr.z[i] - tr.z[last]) > 40) {
+          // Got out: which of the player's vehicles is next to where it reappeared?
+          const t1 = tr.t[i], there = pos(i)
+          let best: { gap: number; c: (typeof list)[number] } | null = null
+          for (const c of list) {
+            if (c.born > t1 || c.gone < t1 - 5) continue
+            const gap = flat(at(c.tr, t1), there)
+            if (!best || gap < best.gap) best = { gap, c }
+          }
+          if (best && best.gap <= 40) out.push([pickup(best.c, here, t0, t1) ?? t0, t1])
+        } else if (i === tr.t.length && u.death != null) {
+          // Died aboard: a vehicle of the same player died within 3 s after picking it up
+          for (const c of list) {
+            if (c.gone === Infinity || Math.abs(c.gone - u.death) > 3 || c.born > u.death) continue
+            const near = pickup(c, here, t0, u.death)
+            if (near !== null) { out.push([near, u.death]); break }
+          }
+        }
+        first = i
+      }
+      if (out.length) this.aboard.set(net, out)
+    }
+  }
+  /**
+   * Artillery fire missions, read from the rounds themselves (the replay has the shots, not the order given): one
+   * gun's rounds less than 15 s apart that land within 200 m of each other. Their spread gives the shape: in a line
+   * (line fire), spread out (area fire) or all on one spot (point / precision fire).
+   */
+  private findMissions(): void {
+    const byGun = new Map<number, { t: number; x: number; z: number; aoe: number }[]>()
+    for (const s of this.scene.shots) {
+      const info = ammoInfo(s.ammo)
+      if (info.kind !== 'indirect' || s.x == null || s.z == null) continue
+      const l = byGun.get(s.shooter) ?? []
+      l.push({ t: s.t, x: s.x, z: s.z, aoe: info.aoe })
+      byGun.set(s.shooter, l)
+    }
+    for (const [gun, list] of byGun) {
+      list.sort((a, b) => a.t - b.t)
+      const close = (g: typeof list, s: (typeof list)[number]): boolean => {
+        const cx = g.reduce((a, v) => a + v.x, 0) / g.length, cz = g.reduce((a, v) => a + v.z, 0) / g.length
+        return Math.hypot(s.x - cx, s.z - cz) < 200
+      }
+      let g: typeof list = []
+      const flush = (): void => {
+        if (!g.length) return
+        const n = g.length
+        const cx = g.reduce((a, v) => a + v.x, 0) / n, cz = g.reduce((a, v) => a + v.z, 0) / n
+        let sxx = 0, szz = 0, sxz = 0
+        for (const v of g) { sxx += (v.x - cx) ** 2; szz += (v.z - cz) ** 2; sxz += (v.x - cx) * (v.z - cz) }
+        sxx /= n; szz /= n; sxz /= n
+        const tr = sxx + szz, det = sxx * szz - sxz * sxz, l1 = tr / 2 + Math.sqrt(Math.max(0, tr * tr / 4 - det)), l2 = Math.max(0, tr - l1)
+        // Main axis as a facing (0 = +z): its direction in (x, z) is (sxz, l1 - sxx)
+        const ax = Math.abs(sxz) > 1e-6 ? Math.atan2(sxz, l1 - sxx) : sxx >= szz ? Math.PI / 2 : 0
+        const aoe = Math.max(10, g[0].aoe)
+        const major = 2 * Math.sqrt(l1) + aoe, minor = 2 * Math.sqrt(l2) + aoe
+        const type: 7 | 8 | 9 = major < aoe * 1.6 + 15 ? 9 : major > minor * 2.2 ? 7 : 8
+        this.missions.push({ gun, from: g[0].t, to: g[n - 1].t, x: cx, z: cz, yaw: ax, radius: type === 9 ? Math.max(aoe, 15) : major, k: type === 9 ? 1 : minor / major, type })
+        g = []
+      }
+      for (const s of list) {
+        if (g.length && (s.t - g[g.length - 1].t > 15 || !close(g, s))) flush()
+        g.push(s)
+      }
+      flush()
+    }
   }
   /** A player's colour (supply piles carry the player id as a number) */
   private playerRgb(player: number): [number, number, number] {
@@ -244,6 +390,8 @@ export class FrameBuilder {
 
   build(t: number, opts: { effects: boolean; iconSize?: number; models?: boolean }): { marks: Mark[]; lines: Line[]; units: UnitAt[]; models: ModelDraw[]; trails: Trail[]; decals: Decal[]; piles: PileAt[] } {
     const decals: Decal[] = []
+    const fought = new Set<string>()
+    const q2 = [0, 0, 0]
     const decal = (x: number, y: number, z: number, radius: number, minPx: number, type: Decal['type'], pr: number, c: number[]): void => {
       decals.push({ x, y, z, radius, minPx, type, p: pr, r: c[0], g: c[1], b: c[2] })
     }
@@ -285,10 +433,21 @@ export class FrameBuilder {
         if (s.x != null && s.z != null) { tx = s.x; ty = s.y ?? this.map.heightAt(s.x, s.z); tz = s.z }
         else if (tt && trackAt(tt, s.t, q)) { tx = q[0]; ty = q[1]; tz = q[2] }
         else continue
-        if (this.missileOf.has(s.shooter + ':' + s.ammo) && s.kind !== 'bullet') continue
         const d = Math.hypot(tx - p[0], tz - p[2])
         const u = this.unit.get(s.shooter)
         const c = u ? u.color : NEUTRAL
+        // Shot line: a faint line from shooter to target in the shooter's colour for 2 s, so fights read at a glance
+        // (one per shooter and target; missiles and direct fire, not artillery or bombs)
+        if (opts.effects && age < FIRE_S && s.kind !== 'indirect' && s.kind !== 'bomb') {
+          const key = s.shooter + ':' + (s.target ?? Math.round(tx / 20) + ',' + Math.round(tz / 20))
+          if (!fought.has(key)) {
+            fought.add(key)
+            const sp = this.scene.tracks.get(s.shooter)
+            const from = sp && trackAt(sp, t, q2) ? q2 : p
+            trails.push({ pts: [tx, ty + 2, tz, from[0], from[1] + 2, from[2]], r: c[0], g: c[1], b: c[2], a: 0.4 * (1 - age / FIRE_S), width: s.kind === 'bullet' ? 1.2 : 1.8 })
+          }
+        }
+        if (this.missileOf.has(s.shooter + ':' + s.ammo) && s.kind !== 'bullet') continue
         if (s.kind === 'indirect' || s.kind === 'bomb') {
           // Shell arc or bomb fall. While it's on its way, a dashed aim ring at the blast radius where it will land;
           // then the blast, and a scorch mark left on the ground. Flight time is our estimate (the replay has the shot only)
@@ -313,7 +472,8 @@ export class FrameBuilder {
           if (age < FLASH_S && !bomb) marks.push({ x: p[0], y: fy, z: p[2], r: 1, g: 0.85, b: 0.55, a: (1 - age / FLASH_S) ** 0.65, size: 16, shape: 5 })
           if (age < flight) {
             const f = age / flight
-            decal(tx, ty, tz, Math.max(s.aoe, 4), 9, 0, f, bomb ? AIM_BOMB : AIM_SHELL)
+            const gun = !bomb && this.artyStyle(s.shooter) !== 'rocket'
+            decal(tx, ty, tz, Math.max(s.aoe, 4), 9, 0, f, bomb ? AIM_BOMB : gun ? AIM_GUN : AIM_SHELL)
             const h = at(f)
             if (use3d) {
               // The round itself, nose along its path, with a glowing trail of its last 1.4 s
@@ -324,11 +484,20 @@ export class FrameBuilder {
               const span = Math.min(1.4, flight, age)
               for (let k = 0; k <= 10; k++) pts.push(...at((age - (span * k) / 10) / flight))
               const col = bomb ? AIM_BOMB : AIM_SHELL
-              trails.push({ pts, r: col[0], g: col[1] * 1.2, b: col[2] + 0.3, a: 0.75, width: rocket ? 3 : 2 })
+              trails.push({ pts, r: Math.min(1, col[0] + 0.2), g: Math.min(1, col[1] * 1.1 + 0.1), b: Math.min(1, col[2] + 0.3), a: 0.75, width: rocket ? 3 : 2 })
             } else marks.push({ x: h[0], y: h[1], z: h[2], r: 1, g: 0.85, b: 0.4, a: 0.95, size: 5, shape: 5 })
-          } else if (!smoke) {
+          } else if (smoke) {
+            // Smoke screen where it landed, in three layers so it has some height
+            const sm = smokeOf(s.ammo), ia = age - flight
+            if (ia < sm.s)
+              for (const [k, h] of [[0, 1], [0.5, 9], [1, 18]])
+                decals.push({ x: tx, y: ty + h, z: tz, radius: sm.r * (1 - k * 0.18), minPx: 0, type: 10, p: ia / sm.s, r: (i * 0.618 + k) % 1, g: k, b: 0 })
+          } else {
             const ia = age - flight
-            if (ia < BLAST_S) decal(tx, ty, tz, Math.max(s.aoe, 2), 6, 1, ia / BLAST_S, BLAST)
+            if (ia < BLAST_S) {
+              if (!bomb && this.artyStyle(s.shooter) !== 'rocket') decal(tx, ty, tz, Math.max(s.aoe, 4), 9, 5, ia / BLAST_S, [1, 1, 1])
+              else decal(tx, ty, tz, Math.max(s.aoe, 2), 6, 1, ia / BLAST_S, BLAST)
+            }
             if (ia < 0.25) marks.push({ x: tx, y: ty + 2, z: tz, r: 1, g: 0.8, b: 0.5, a: 1 - ia / 0.25, size: 22, shape: 5 })
             decal(tx, ty, tz, Math.max(s.aoe * 0.55, 2.5), 3, 2, ia / SCORCH_S, [((i * 0.6180339) % 1), 0, 0])
           }
@@ -399,15 +568,18 @@ export class FrameBuilder {
         const tr = this.scene.tracks.get(u.net)!
         const pts: number[] = [u.x, u.y + 0.5, u.z]
         let moved = 0
-        for (let k = 1; k <= 20; k++) {
+        // Aircraft leave a longer, thinner trail of the last 15 s
+        const jet = info.model === 'jet' || info.model === 'bomber' || info.model === 'cargoPlane'
+        const back = info.air ? (jet ? 15 : 10) : 20
+        for (let k = 1; k <= back; k++) {
           if (!trackAt(tr, t - k, q)) break
           const n = pts.length
           const step = Math.hypot(q[0] - pts[n - 3], q[2] - pts[n - 1])
-          if (step > 150) break // got out of a vehicle: not a drive
+          if (step > (info.air ? 700 : 150)) break // got out of a vehicle: not a drive
           moved += step
           pts.push(q[0], q[1] + 0.5, q[2])
         }
-        if (moved > 8 && !info.air) trails.push({ pts, r: c[0], g: c[1], b: c[2], a: 0.55, width: 2 })
+        if (moved > 8) trails.push({ pts, r: c[0], g: c[1], b: c[2], a: info.air ? 0.45 : 0.55, width: info.air ? 1.5 : 2 })
       }
       if (use3d) {
         const tr = this.scene.tracks.get(u.net)!
@@ -415,11 +587,9 @@ export class FrameBuilder {
         // Size on screen: infantry smaller than vehicles, aircraft a bit bigger
         const sc = info.model.startsWith('inf') ? 0.75 : info.air ? 1.15 : 1
         models.push({ kind: info.model, x: u.x, y: u.y, z: u.z, yaw: h.yaw, pitch: info.air ? h.pitch : 0, r: c[0], g: c[1], b: c[2], scale: sc })
-        if (u.inForest) marks.push({ x: u.x, y: u.y, z: u.z, r: 0.35, g: 0.85, b: 0.4, a: 0.85, size: 26, shape: 2 })
         continue
       }
       const cell = info.icon != null ? this.iconCell?.get(info.icon) : undefined
-      if (u.inForest) marks.push({ x: u.x, y: u.y, z: u.z, r: 0.35, g: 0.85, b: 0.4, a: 0.9, size: opts.iconSize ? opts.iconSize * 0.95 : 15, shape: 2 })
       if (cell != null && opts.iconSize) marks.push({ x: u.x, y: u.y, z: u.z, r: c[0], g: c[1], b: c[2], a: 1, size: opts.iconSize, shape: 6, icon: cell })
       else marks.push({ x: u.x, y: u.y, z: u.z, r: c[0], g: c[1], b: c[2], a: 1, size: u.air ? 12 : 9, shape: u.air ? 1 : 0 })
     }
@@ -442,9 +612,23 @@ export class FrameBuilder {
       const c = this.playerRgb(s.player)
       const y = Math.max(s.y, this.map.heightAt(s.x, s.z) + 0.2)
       piles.push({ net: s.net, x: s.x, y, z: s.z, kg, player: s.player })
-      if (use3d) models.push({ kind: `sup${kg >= 10000 ? 4 : kg >= 5000 ? 3 : kg >= 2500 ? 2 : 1}` as ModelKind, x: s.x, y, z: s.z, yaw: (s.net % 628) / 100, pitch: 0, r: c[0], g: c[1], b: c[2] })
+      if (use3d) models.push({ kind: `sup${kg >= 10000 ? 4 : kg >= 5000 ? 3 : kg >= 2500 ? 2 : 1}` as ModelKind, x: s.x, y, z: s.z, yaw: (s.net % 628) / 100, pitch: 0, r: c[0], g: c[1], b: c[2], scale: 0.6 })
       else marks.push({ x: s.x, y, z: s.z, r: c[0], g: c[1], b: c[2], a: 1, size: 10, shape: 4 })
-      decal(s.x, y, s.z, SUPPLY_RANGE, 0, 4, 0, [c[0] * 0.8 + 0.15, c[1] * 0.8 + 0.15, c[2] * 0.8 + 0.15])
+      // Range ring; while units draw from the pile a bright arc sweeps round it
+      const used = s.used.some(([a, b]) => t >= a && t < b)
+      decal(s.x, y, s.z, SUPPLY_RANGE, 0, 4, used ? ((t * 0.5) % 1) + 0.001 : 0, [c[0] * 0.8 + 0.15, c[1] * 0.8 + 0.15, c[2] * 0.8 + 0.15])
+    }
+    // Artillery fire missions on the ground, from the first round fired until about the last one lands
+    if (opts.effects)
+      for (const m of this.missions) {
+        if (t < m.from || t > m.to + 25) continue
+        const c = this.unit.get(m.gun)?.color ?? NEUTRAL
+        decals.push({ x: m.x, y: this.map.heightAt(m.x, m.z), z: m.z, radius: m.radius, minPx: 10, type: m.type, p: m.k, yaw: m.yaw, r: c[0] * 0.35 + 0.55, g: c[1] * 0.35 + 0.55, b: c[2] * 0.35 + 0.58 })
+      }
+    // Spawn points: chevron for ground, H for helicopters, a plane for aircraft, in the side's colour, facing into the map
+    for (const sp of this.map.meta.spawns ?? []) {
+      const c = TEAM_RGB[sp.team]
+      decals.push({ x: sp.x, y: this.map.heightAt(sp.x, sp.z), z: sp.z, radius: 0, minPx: 13, type: 6, p: sp.kind === 'ground' ? 0 : sp.kind === 'heli' ? 1 : 2, yaw: sp.yaw, r: c[0], g: c[1], b: c[2] })
     }
     return { marks, lines, units, models, trails, decals, piles }
   }

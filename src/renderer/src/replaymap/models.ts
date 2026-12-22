@@ -212,7 +212,7 @@ class Builder {
   }
 }
 
-// Paints: 0 player colour, 3 darker player colour (details), 1 bright, 2 dark (rubber, glass, metal), 6 wood, 7 dark wood, 8 light player colour
+// Paints: 0 player colour, 3 darker player colour (details), 1 bright, 2 dark (rubber, glass, metal), 6 wood, 7 dark wood, 8 light player colour, 9 rotor blade (spins), 10 spinning-rotor blur disc
 
 /** Outline moved along z */
 const mv = (pts: number[][], oz: number, ox = 0): number[][] => pts.map(([x, z]) => [x + ox, z + oz])
@@ -466,35 +466,62 @@ function make(kind: ModelKind): Mesh {
       b.wing(-2.2, 0.15, 0.45, 0.9, 0.2, 0.25, 3, 0.06)
       b.lathe('y', [0, -0.3, 1.6], [[0, -0.2], [0.2, -0.1], [0.2, 0.05], [0, 0.1]], 1, 6, 1, 1, 0, false)
       return b.done(true)
-    case 'heli':
-      b.loft(0, [[-2.4, 0.6, 0.9, 0.15, 0.5], [-1.4, 2.1, 2.2, 0, 0.45], [1.6, 2.1, 2.0, -0.05, 0.45], [2.8, 1.5, 1.4, -0.2, 0.5], [3.5, 0.5, 0.5, -0.35, 0.5]])
-      b.loft(0, [[1.6, 1.6, 0.9, 0.55, 0.5], [2.8, 1.2, 0.6, 0.2, 0.5]], 2)
-      b.loft(0, [[-2.3, 0.7, 0.7, 0.4, 0.5], [-7.6, 0.25, 0.3, 0.5, 0.5]])
-      b.side([[-6.8, 0.4], [-7.7, 0.5], [-8.0, 2.0], [-7.6, 2.0]], -0.06, 0.06, 0)
-      b.box(0.25, 1.2, -7.6, 0.04, 1.5, 0.18, 2)
-      b.loft(0, [[-0.9, 1.2, 0.55, 1.35, 0.5], [1.2, 1.1, 0.5, 1.3, 0.5]], 3)
-      b.lathe('y', [0, 1.6, 0.2], [[0.2, 0], [0.2, 0.25], [0, 0.3]], 2, 6, 1, 1, 0, false)
-      for (const a of [0.4, 1.97, 3.54, 5.11]) b.box(Math.sin(a) * 3.6, 1.85, 0.2 + Math.cos(a) * 3.6, 0.4, 0.05, 7.2, 2, 0, a)
+    case 'heli': {
+      // Utility / transport helicopter: bulky cabin, glass nose, engine hump, tail boom with fin and tail rotor.
+      // The main rotor hub sits at the model's origin so the blades can spin around it
+      b.loft(0, [[-2.4, 1.6, 1.7, 0, 0.5], [-1.0, 2.3, 2.1, 0, 0.4], [2.2, 2.3, 2.1, 0, 0.4], [3.4, 1.9, 1.7, -0.15, 0.5], [4.4, 1.0, 1.0, -0.35, 0.6], [4.8, 0.4, 0.4, -0.45, 0.8]])
+      b.loft(0, [[3.05, 1.95, 0.8, 0.45, 0.5], [3.9, 1.5, 0.6, 0.22, 0.5], [4.5, 0.85, 0.3, -0.05, 0.6]], 2)
       for (const sx of [-1, 1]) {
-        b.box(sx * 0.95, -1.2, 0.3, 0.1, 0.1, 4.0, 2)
-        for (const z of [-0.6, 1.2]) b.box(sx * 0.85, -0.9, z, 0.08, 0.6, 0.08, 2)
+        b.box(sx * 1.16, 0.25, 0.6, 0.02, 0.9, 1.6, 2)
+        b.box(sx * 1.16, 0.35, -1.2, 0.02, 0.5, 0.6, 2)
       }
+      b.loft(0, [[-1.7, 1.3, 0.6, 1.25, 0.5], [1.2, 1.4, 0.65, 1.25, 0.5], [1.9, 1.0, 0.45, 1.2, 0.6]], 3)
+      for (const sx of [-1, 1]) b.box(sx * 0.55, 1.25, -1.85, 0.3, 0.3, 0.3, 2)
+      b.loft(0, [[-2.3, 0.9, 1.0, 0.35, 0.5], [-8.6, 0.35, 0.45, 0.75, 0.5]])
+      b.side([[-8.0, 0.6], [-9.0, 0.7], [-9.6, 2.4], [-9.0, 2.4]], -0.07, 0.07, 0)
+      b.box(0, 0.75, -8.2, 2.6, 0.08, 0.7, 0)
+      for (const [x, z] of [[-1.1, 2.8], [1.1, 2.8], [-1.25, -1.0], [1.25, -1.0]]) {
+        b.box(x * 0.8, -0.95, z, 0.08, 0.5, 0.08, 2)
+        b.lathe('x', [x, -1.25, z], [[0, -0.09], [0.24, -0.09], [0.24, 0.09], [0, 0.09]], 2, 8, 1, 1, 0, false)
+      }
+      b.lathe('y', [0, 1.5, 0], [[0.18, 0], [0.18, 0.25], [0.28, 0.3], [0, 0.35]], 2, 8, 1, 1, 0, false)
+      for (const a of [0.4, 1.97, 3.54, 5.11]) b.box(Math.sin(a) * 4, 1.82, Math.cos(a) * 4, 0.45, 0.05, 8, 9, 0, a)
+      b.lathe('x', [0.32, 1.9, -9.25], [[0, -0.02], [1.4, -0.02], [1.4, 0.02], [0, 0.02]], 10, 16, 1, 1, 0, false)
+      b.lathe('y', [0, 1.8, 0], [[0, 0], [8, 0], [8, 0.01], [0, 0.01]], 10, 28, 1, 1, 0, false)
       return b.done(true)
-    case 'attackHeli':
-      b.loft(0, [[-2.0, 0.5, 0.8, 0.1, 0.5], [-1.0, 1.25, 1.6, 0, 0.45], [1.6, 1.15, 1.5, 0, 0.45], [2.8, 0.8, 0.9, -0.2, 0.5], [3.5, 0.3, 0.4, -0.35, 0.5]])
-      b.loft(0, [[-0.1, 0.95, 0.6, 0.85, 0.5], [0.9, 0.9, 0.55, 0.8, 0.5], [1.3, 0.85, 0.5, 0.65, 0.5], [2.6, 0.7, 0.4, 0.35, 0.5]], 2)
-      b.loft(0, [[-1.9, 0.6, 0.6, 0.3, 0.5], [-8.2, 0.22, 0.3, 0.45, 0.5]])
-      b.side([[-7.4, 0.35], [-8.3, 0.45], [-8.6, 1.8], [-8.1, 1.8]], -0.06, 0.06, 0)
-      b.box(0, 0.45, -7.4, 2.0, 0.06, 0.55, 3)
-      b.wing(0.3, -0.15, 1.1, 2.4, 0.15, 0.8, 3, 0.16, 0.5)
+    }
+    case 'attackHeli': {
+      // Attack helicopter: narrow body, stepped tandem canopy, engines on the sides, stub wings with rocket pods
+      // and missiles, chin gun, tail wheel
+      b.loft(0, [[-2.6, 0.7, 1.0, 0.1, 0.5], [-1.4, 1.15, 1.6, 0, 0.45], [1.6, 1.05, 1.55, -0.05, 0.45], [3.3, 0.75, 1.05, -0.25, 0.5], [4.2, 0.3, 0.4, -0.42, 0.7]])
+      b.loft(0, [[0.5, 0.88, 0.7, 0.85, 0.5], [1.55, 0.84, 0.62, 0.8, 0.5]], 2)
+      b.loft(0, [[1.85, 0.82, 0.55, 0.55, 0.5], [3.0, 0.68, 0.42, 0.22, 0.5], [3.55, 0.38, 0.2, -0.02, 0.6]], 2)
       for (const sx of [-1, 1]) {
-        b.loft(sx * 1.6, [[-0.8, 0.4, 0.4, -0.5, 0.5], [0.8, 0.4, 0.4, -0.5, 0.5]], 2)
-        b.loft(sx * 2.45, [[-0.6, 0.3, 0.3, -0.45, 0.5], [0.8, 0.3, 0.3, -0.45, 0.5]], 1)
+        b.loft(sx * 0.82, [[-1.8, 0.55, 0.6, 0.75, 0.6], [0.5, 0.6, 0.62, 0.75, 0.6], [0.8, 0.45, 0.45, 0.75, 0.7]], 3)
+        b.box(sx * 0.82, 0.75, -1.95, 0.4, 0.4, 0.3, 2)
       }
-      b.lathe('y', [0, 1.05, 0.4], [[0.2, 0], [0.2, 0.25], [0, 0.3]], 2, 6, 1, 1, 0, false)
-      for (const a of [0.2, 1.77, 3.34, 4.91]) b.box(Math.sin(a) * 3.5, 1.3, 0.4 + Math.cos(a) * 3.5, 0.38, 0.05, 7, 2, 0, a)
-      barrel(b, 0, -0.75, 2.4, 3.6, 0.05, 2, -0.1, false)
+      b.box(0, 0.0, 0.1, 3.8, 0.1, 0.95, 3)
+      for (const sx of [-1, 1]) {
+        b.loft(sx * 1.2, [[-0.8, 0.5, 0.5, -0.38, 0.6], [0.8, 0.5, 0.5, -0.38, 0.6], [1.0, 0.36, 0.36, -0.38, 0.7]], 2)
+        for (const dx of [-0.13, 0.13]) b.lathe('z', [sx * 1.85 + dx, -0.3, 0], [[0, -0.6], [0.09, -0.55], [0.09, 0.6], [0, 0.75]], 1, 6, 1, 1, 0, false)
+        b.box(sx * 1.85, -0.12, 0, 0.4, 0.1, 0.9, 2)
+      }
+      b.lathe('y', [0, -0.95, 2.9], [[0, 0], [0.22, 0.1], [0.2, 0.32], [0, 0.4]], 2, 8, 1, 1, 0, false)
+      barrel(b, 0, -0.8, 2.95, 4.1, 0.05, 2, 0, false)
+      b.loft(0, [[-2.4, 0.6, 0.7, 0.3, 0.5], [-8.4, 0.3, 0.4, 0.5, 0.5]])
+      b.side([[-7.7, 0.4], [-8.6, 0.5], [-9.0, 2.3], [-8.4, 2.3]], -0.06, 0.06, 0)
+      b.box(0, 0.45, -7.6, 2.0, 0.06, 0.6, 0)
+      for (const [x, z] of [[-1.0, 1.4], [1.0, 1.4]]) {
+        b.box(x * 0.85, -0.8, z, 0.08, 0.6, 0.08, 2)
+        b.lathe('x', [x, -1.15, z], [[0, -0.09], [0.22, -0.09], [0.22, 0.09], [0, 0.09]], 2, 8, 1, 1, 0, false)
+      }
+      b.lathe('x', [0, -0.1, -8.0], [[0, -0.05], [0.15, -0.05], [0.15, 0.05], [0, 0.05]], 2, 8, 1, 1, 0, false)
+      b.lathe('y', [0, 1.0, 0], [[0.16, 0], [0.16, 0.3], [0.24, 0.35], [0, 0.4]], 2, 8, 1, 1, 0, false)
+      for (const a of [0.2, 1.77, 3.34, 4.91]) b.box(Math.sin(a) * 3.6, 1.35, Math.cos(a) * 3.6, 0.42, 0.05, 7.2, 9, 0, a)
+      b.lathe('x', [0.28, 1.75, -8.75], [[0, -0.02], [1.3, -0.02], [1.3, 0.02], [0, 0.02]], 10, 16, 1, 1, 0, false)
+      b.lathe('y', [0, 1.33, 0], [[0, 0], [7.3, 0], [7.3, 0.01], [0, 0.01]], 10, 28, 1, 1, 0, false)
       return b.done(true)
+    }
     case 'jet':
       b.loft(0, [[-7.8, 1.1, 0.9, 0, 0.4], [-5.5, 1.9, 1.3, 0, 0.4], [2.0, 1.7, 1.3, 0, 0.4], [5.0, 1.1, 1.0, -0.05, 0.5], [7.6, 0.4, 0.4, -0.1, 0.5], [8.4, 0.05, 0.05, -0.1, 0.5]])
       b.loft(0, [[2.4, 0.4, 0.3, 0.55, 0.5], [3.2, 0.75, 0.6, 0.75, 0.5], [4.4, 0.7, 0.55, 0.7, 0.5], [5.4, 0.3, 0.25, 0.5, 0.5]], 2)
@@ -571,11 +598,19 @@ export function modelOf(unitId: number): { kind: ModelKind; length: number } {
 }
 
 const ALL: ModelKind[] = ['tank', 'ifv', 'apc', 'atgm', 'recon', 'drone', 'truck', 'sam', 'shorad', 'mlrs', 'mortar', 'arty', 'heli', 'attackHeli', 'jet', 'bomber', 'cargoPlane', 'shell', 'missile', 'rocket', 'bomb']
-export interface RenderMesh { pos: Float32Array; nrm: Float32Array; accent: Float32Array; length: number }
+export interface RenderMesh {
+  pos: Float32Array; nrm: Float32Array; accent: Float32Array; length: number
+  /** Size used to keep units the same size on screen when zoomed out: a ground unit's footprint (its shadow,
+   *  so a long gun barrel doesn't make the tank look small), an aircraft's length */
+  body: number
+  air: boolean
+}
 /** A model for the renderer: accent 1 = bright part, -1 = dark part, 0 = player colour */
 export function renderMesh(k: ModelKind): RenderMesh {
   const m = mesh(k)
-  return { pos: m.pos, nrm: m.nrm, accent: m.paint.map((p) => (p === 1 ? 1 : p === 2 ? -1 : p === 3 ? -0.25 : p === 4 ? -2 : p === 5 ? -3 : p === 6 ? 2 : p === 7 ? 3 : p === 8 ? 0.35 : 0)), length: m.length }
+  let foot = 0
+  for (let i = 0; i < m.paint.length; i++) if (m.paint[i] === 5) foot = Math.max(foot, Math.abs(m.pos[i * 3 + 2]) * 2, Math.abs(m.pos[i * 3]) * 2)
+  return { air: m.air, body: m.air || !foot ? m.length : foot, pos: m.pos, nrm: m.nrm, accent: m.paint.map((p) => (p === 1 ? 1 : p === 2 ? -1 : p === 3 ? -0.25 : p === 4 ? -2 : p === 5 ? -3 : p === 6 ? 2 : p === 7 ? 3 : p === 8 ? 0.35 : p === 9 ? 5 : p === 10 ? 6 : 0)), length: m.length }
 }
 /** The vehicle, aircraft and shell models (squads are made when first needed) */
 export const MODELS = Object.fromEntries(ALL.map((k) => [k, renderMesh(k)])) as Record<string, RenderMesh>

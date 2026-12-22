@@ -136,6 +136,23 @@ def zones_of(mission):
                     'sx': round(o['scale']['X'], 1), 'sz': round(o['scale']['Z'], 1), 'yaw': round(yaw, 4)})
     return out
 
+SPAWN_KIND = {1: 'ground', 4: 'heli', 5: 'air'}
+
+def spawns_of(mission):
+    """Spawn points (objects of type 10): side (from the team objects' teamSide), kind (spawnType2: 1 ground,
+    4 helicopter, 5 aircraft), position and facing."""
+    objs = mission['objects.bam']
+    side = {o['_uid']: o.get('teamSide') for o in objs if o.get('_type') == 3}
+    out = []
+    for o in objs:
+        if o.get('_type') != 10: continue
+        kinds = [SPAWN_KIND[k] for k in o.get('spawnType2', []) if k in SPAWN_KIND]
+        team = side.get((o.get('team') or {}).get('id'))
+        if not kinds or team not in (0, 1): continue
+        q = o['rotate']
+        out.append({'team': team, 'kind': kinds[0], 'x': round(o['pos']['X'], 1), 'z': round(o['pos']['Z'], 1), 'yaw': round(2 * math.atan2(q['Y'], q['W']), 4)})
+    return out
+
 def build(slug, scene, bundle_path, mission_path, out_root):
     settings, bake = find_settings(bundle_path)
     if not settings: raise SystemExit('no MapSettings / bake in ' + bundle_path)
@@ -174,7 +191,8 @@ def build(slug, scene, bundle_path, mission_path, out_root):
     col[edge] *= 0.8
     Image.fromarray(np.clip(col, 0, 255).astype('u1')).save(os.path.join(out, 'color.webp'), quality=82, method=6)
     meta = {'scene': scene, 'size': size, 'grid': [gw, gh], 'tex': [W, H], 'hmin': round(hmin, 2),
-            'zones': zones_of(read_mission(mission_path)) if mission_path else []}
+            'zones': zones_of(read_mission(mission_path)) if mission_path else [],
+            'spawns': spawns_of(read_mission(mission_path)) if mission_path else []}
     json.dump(meta, open(os.path.join(out, 'meta.json'), 'w'), separators=(',', ':'))
     return meta
 
@@ -206,6 +224,7 @@ def build_from_minimap(slug, scene, size, rgba, mission_path, out_root):
     fmask = np.array([names[i] == 'forest' for i in range(len(names))])[nearest].reshape(img.shape[:2])
     save_forest(ndimage.zoom(fmask.astype('u1'), 2, order=0) > 0, out)
     meta = {'scene': scene, 'size': size, 'grid': [gw, gh], 'tex': [W, H], 'hmin': 0, 'flat': True,
-            'zones': zones_of(read_mission(mission_path))}
+            'zones': zones_of(read_mission(mission_path)),
+            'spawns': spawns_of(read_mission(mission_path))}
     json.dump(meta, open(os.path.join(out, 'meta.json'), 'w'), separators=(',', ':'))
     return meta

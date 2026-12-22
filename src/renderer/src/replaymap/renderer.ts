@@ -161,36 +161,49 @@ void main(){
 }`
 export const MODEL_VS = `
 in vec3 a_pos; in vec3 a_nrm; in float a_acc; in vec4 a_i0; in vec4 a_i1; in vec3 a_ic;
-uniform mat4 u_mvp; uniform float u_ol; out vec3 v_n; out float v_acc; out vec3 v_c; out vec3 v_w; out float v_h;
+uniform mat4 u_mvp; uniform float u_ol; uniform float u_spin; out vec3 v_n; out float v_acc; out vec3 v_c; out vec3 v_w; out float v_h; out float v_g;
 void main(){
   float cy = cos(a_i0.w), sy = sin(a_i0.w), cp = cos(a_i1.x), sp = sin(a_i1.x), s = a_i1.y;
-  vec3 p = a_pos * s; vec3 n = a_nrm;
+  vec3 lp = a_pos; vec3 n = a_nrm;
+  // Rotor blades spin round the hub (the model's origin); each helicopter at its own phase
+  if (a_acc > 4.5 && a_acc < 5.5) {
+    float an = u_spin + a_i0.x * 0.37, ca = cos(an), sa = sin(an);
+    lp.xz = vec2(lp.x * ca + lp.z * sa, -lp.x * sa + lp.z * ca);
+    n.xz = vec2(n.x * ca + n.z * sa, -n.x * sa + n.z * ca);
+  }
+  vec3 p = lp * s;
   // pitch about x (nose up), then yaw about y
   p = vec3(p.x, p.y * cp + p.z * sp, -p.y * sp + p.z * cp); n = vec3(n.x, n.y * cp + n.z * sp, -n.y * sp + n.z * cp);
   p = vec3(p.x * cy + p.z * sy, p.y, -p.x * sy + p.z * cy); n = vec3(n.x * cy + n.z * sy, n.y, -n.x * sy + n.z * cy);
   // Outline pass: the shell pushed out along the normals by u_ol metres
   p += n * u_ol;
-  v_n = n; v_acc = a_acc; v_c = a_ic; v_h = a_pos.y; v_w = p + a_i0.xyz;
+  v_n = n; v_acc = a_acc; v_c = a_ic; v_h = a_pos.y; v_g = a_i1.z; v_w = p + a_i0.xyz;
   gl_Position = u_mvp * vec4(v_w, 1.0);
 }`
 export const MODEL_FS = `
-in vec3 v_n; in float v_acc; in vec3 v_c; in vec3 v_w; in float v_h; uniform vec3 u_sun; uniform vec3 u_eye; uniform float u_alpha; uniform float u_ol; out vec4 o;
+in vec3 v_n; in float v_acc; in vec3 v_c; in vec3 v_w; in float v_h; in float v_g;
+uniform vec3 u_sun; uniform vec3 u_eye; uniform float u_alpha; uniform float u_ol; uniform float u_pass; uniform float u_dpr; out vec4 o;
 void main(){
-  if (u_ol > 0.0) { if (v_acc < -1.5) discard; o = vec4(0.03, 0.035, 0.05, 0.9); return; }
+  // Depth pass: only the solid body (so the see-through colour pass shows just the front-most surface)
+  if (u_pass < 0.5) { if (v_acc < -1.5 || v_acc > 5.5) discard; o = vec4(0.0); return; }
   // Ground shadow: dark in the middle, fading out at the rim (not drawn in the see-through pass)
-  if (v_acc < -1.5) { o = vec4(0.0, 0.0, 0.0, u_alpha > 0.99 ? 0.62 * (1.0 - clamp(-2.0 - v_acc, 0.0, 1.0)) : 0.0); return; }
+  if (v_acc < -1.5) { o = vec4(0.0, 0.0, 0.0, u_alpha > 0.99 ? 0.55 * (1.0 - clamp(-2.0 - v_acc, 0.0, 1.0)) : 0.0); return; }
+  // Spinning rotor: a faint disc
+  if (v_acc > 5.5) { o = vec4(0.82, 0.86, 0.9, 0.12 * u_alpha); return; }
   vec3 V = normalize(u_eye - v_w);
   vec3 n = normalize(v_n); if (dot(n, V) < 0.0) n = -n;
-  // Armour paint: the player's colour, a little muted; details darker; tracks, glass and metal dark; bright parts light
-  vec3 paint = mix(v_c, vec3(0.3, 0.32, 0.3), 0.15);
-  vec3 base = v_acc > 2.5 ? vec3(0.34, 0.24, 0.14) : v_acc > 1.5 ? vec3(0.64, 0.47, 0.28) : v_acc < -0.5 ? vec3(0.15, 0.16, 0.17) : v_acc < 0.0 ? paint * 0.58 : mix(paint, vec3(0.86, 0.86, 0.82), v_acc);
-  float dif = max(dot(n, u_sun), 0.0);
-  vec3 amb = mix(vec3(0.1, 0.11, 0.14), vec3(0.32, 0.35, 0.42), 0.5 + 0.5 * n.y);
-  float spec = pow(max(dot(n, normalize(u_sun + V)), 0.0), 40.0) * 0.22;
-  float rim = 0.0;
-  float ao = clamp(0.62 + 0.3 * v_h, 0.62, 1.0);
-  vec3 c = base * (amb + dif * vec3(1.0, 0.96, 0.9) * 1.05) * ao + spec + rim * (base * 0.5 + 0.15);
-  o = vec4(c, u_alpha);
+  // Holographic look (after BA-Briefing): lit body in the player's colour, half see-through, glowing edges,
+  // faint scan lines, fading out at the bottom like a projection on the ground
+  vec3 base = v_acc > 4.5 ? vec3(0.1, 0.11, 0.12) : v_acc > 2.5 ? vec3(0.34, 0.24, 0.14) : v_acc > 1.5 ? vec3(0.64, 0.47, 0.28)
+    : v_acc < -0.5 ? v_c * 0.32 : v_acc < 0.0 ? v_c * 0.62 : mix(v_c, vec3(1.0), v_acc * 0.85);
+  float lam = max(dot(n, u_sun), 0.0);
+  vec3 c = base * (0.3 + 0.75 * lam + 0.35 * (n.y * 0.5 + 0.5)) * 1.2 + base * 0.12 * smoothstep(0.7, 1.0, n.y);
+  c *= 1.0 - 0.14 * step(0.5, fract(gl_FragCoord.y / (3.0 * u_dpr)));
+  float rim = pow(1.0 - abs(dot(n, V)), 2.0);
+  c += mix(base, vec3(1.0), 0.35) * rim * 0.95;
+  float a = (0.56 + 0.3 * max(min(v_acc, 1.0), 0.0)) + 0.55 * rim;
+  a *= mix(1.0, mix(0.45, 1.0, smoothstep(0.0, 0.5, v_h)), v_g);
+  o = vec4(c, clamp(a, 0.0, 1.0) * u_alpha);
 }`
 const TRAIL_VS = `
 in vec3 a_p0; in vec3 a_p1; in vec2 a_st; in vec4 a_col; in float a_w;
@@ -214,18 +227,24 @@ export interface Decal {
   x: number; y: number; z: number
   /** Radius in metres, but at least minPx screen pixels */
   radius: number; minPx: number
-  /** 0 aim (shell/bomb on its way), 1 blast, 2 scorch left behind, 3 kill pulse, 4 supply range */
-  type: 0 | 1 | 2 | 3 | 4
-  /** 0..1 through its life */
+  /** 0 aim (shell/bomb on its way), 1 blast, 2 scorch left behind, 3 kill pulse, 4 supply range,
+   *  5 artillery impact ripple, 6 spawn point, 7 fire mission (line), 8 fire mission (area), 9 fire mission (point), 10 smoke screen */
+  type: 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10
+  /** 0..1 through its life. Supply range: 0 idle, else the spin; spawn point: 0 ground, 1 helicopter, 2 aircraft */
   p: number
+  /** Turn on the ground (spawn points face into the map) */
+  yaw?: number
   r: number; g: number; b: number
 }
 const DECAL_VS = `
-in vec2 a_q; in vec4 a_d0; in vec2 a_d1; in vec3 a_c;
+in vec2 a_q; in vec4 a_d0; in vec3 a_d1; in vec3 a_c;
 uniform mat4 u_mvp; out vec2 v_uv; out float v_t; out float v_p; out vec3 v_c;
 void main(){
+  float cy = cos(a_d1.z), sy = sin(a_d1.z);
+  // Quad corner turned by yaw on the map; v_uv keeps the unturned corner, so a symbol's "up" points along yaw
   v_uv = a_q; v_t = a_d1.x; v_p = a_d1.y; v_c = a_c;
-  gl_Position = u_mvp * vec4(a_d0.x + a_q.x * a_d0.w, a_d0.y + 0.8, a_d0.z + a_q.y * a_d0.w, 1.0);
+  vec2 q = vec2(a_q.x * cy + a_q.y * sy, -a_q.x * sy + a_q.y * cy);
+  gl_Position = u_mvp * vec4(a_d0.x + q.x * a_d0.w, a_d0.y + 0.8, a_d0.z + q.y * a_d0.w, 1.0);
 }`
 const DECAL_FS = `
 in vec2 v_uv; in float v_t; in float v_p; in vec3 v_c; out vec4 o;
@@ -255,12 +274,63 @@ void main(){
     float core = 1.0 - smoothstep(0.0, 0.45, r);
     a = (0.5 * blot + 0.25 * core) * (1.0 - p) * (1.0 - p);
     o = vec4(0.02, 0.018, 0.015, a); return;
+  } else if (v_t > 9.5) {
+    // Smoke screen: a soft, lumpy grey cloud filling its radius; p = 0..1 through its life (fades in and out).
+    // v_c.x seeds the lumps, v_c.y is this layer's height share (upper layers are thinner)
+    float ang = atan(v_uv.y, v_uv.x), sd = v_c.x * 50.0, drift = p * 3.0;
+    float lump = 0.06 * sin(ang * 5.0 + sd + drift) + 0.04 * sin(ang * 9.0 - sd * 1.3 - drift * 1.5) + 0.03 * sin(ang * 14.0 + sd * 0.7);
+    float edge = 1.0 - smoothstep(0.72 + lump, 0.98 + lump, r);
+    float puff = 0.85 + 0.15 * sin(v_uv.x * 9.0 + sd + drift) * sin(v_uv.y * 8.0 - sd + drift);
+    float life = smoothstep(0.0, 0.06, p) * (1.0 - smoothstep(0.88, 1.0, p));
+    o = vec4(vec3(0.74, 0.76, 0.79) * puff, edge * life * (0.62 - 0.3 * v_c.y)); return;
+  } else if (v_t > 6.5) {
+    // Artillery fire mission, on the ground while the rounds are coming: a dotted outline in a soft grey tint.
+    // Line: a long capsule along yaw; area: an ellipse; point: a circle with a cross. p = width / length
+    float k = clamp(p, 0.05, 1.0), sd;
+    if (v_t < 7.5) sd = length(vec2(v_uv.x, max(abs(v_uv.y) - (1.0 - k), 0.0))) - k;
+    else if (v_t < 8.5) sd = (length(vec2(v_uv.x / k, v_uv.y)) - 1.0) * k;
+    else sd = r - 0.96;
+    float w = max(fwidth(sd), 0.004);
+    float edge = 1.0 - smoothstep(w, w * 2.2, abs(sd + w * 1.5));
+    float along = v_t < 8.5 ? atan(v_uv.y, v_uv.x / max(k, 0.05)) : atan(v_uv.y, v_uv.x);
+    float dots = step(0.5, fract(along / 6.2831853 * (v_t < 8.5 ? 40.0 : 24.0)));
+    float cross = v_t > 8.5 ? (1.0 - smoothstep(w, w * 2.0, min(abs(v_uv.x), abs(v_uv.y)))) * step(r, 0.35) : 0.0;
+    float fill = (1.0 - smoothstep(-w, 0.0, sd)) * 0.06;
+    a = edge * dots * 0.8 + cross * 0.7 + fill; c = v_c;
+  } else if (v_t > 5.5) {
+    // Spawn point: a dark disc with a thin ring and a symbol: chevron (ground), H (helicopter), plane (aircraft)
+    vec2 u = v_uv / 0.62;
+    float ring = 1.0 - smoothstep(aa, aa * 2.0, abs(r - 0.94));
+    float sym;
+    if (p < 0.5) {
+      float outer = step(-0.45, u.y) * step(u.y, 0.55) * step(abs(u.x), 0.6 * (0.55 - u.y));
+      float notch = step(abs(u.x), 0.6 * (0.0 - u.y));
+      sym = outer * (1.0 - notch);
+    } else if (p < 1.5) {
+      sym = max(step(abs(abs(u.x) - 0.3), 0.09) * step(abs(u.y), 0.5), step(abs(u.y), 0.08) * step(abs(u.x), 0.3));
+    } else {
+      float body = step(abs(u.x), 0.08) * step(abs(u.y), 0.6);
+      float wing = step(abs(u.x), 0.62) * step(-0.12 - abs(u.x) * 0.45, u.y) * step(u.y, 0.1 - abs(u.x) * 0.45);
+      float tail = step(abs(u.x), 0.26) * step(-0.58, u.y) * step(u.y, -0.44);
+      sym = max(body, max(wing, tail));
+    }
+    o = vec4(mix(vec3(0.05, 0.06, 0.08), v_c * 1.2, max(ring, sym)), 0.45 + 0.5 * max(ring, sym)); return;
+  } else if (v_t > 4.5) {
+    // Artillery impact: a white ripple from the middle out to the blast radius
+    float q = 1.0 - pow(1.0 - p, 2.0);
+    float ring = 1.0 - smoothstep(0.0, 0.06 + aa, abs(r - q));
+    float inside = (1.0 - smoothstep(q - 0.02, q, r)) * (0.35 - 0.3 * r);
+    a = pow(1.0 - p, 1.3) * (0.85 * ring + inside); c = vec3(0.95, 0.96, 0.98);
   } else if (v_t > 3.5) {
-    // Supply range: a thin rim with a soft glow just inside it
-    float band = max(0.012, aa * 1.5);
+    // Supply range: a thin rim; while units draw from it, a bright arc sweeps round it
+    float band = max(0.004, aa);
     float rim = 1.0 - smoothstep(band, band + aa, abs(r - (1.0 - band)));
-    float halo = smoothstep(0.86, 1.0, r) * 0.18;
-    a = 0.6 * rim + halo; c = v_c;
+    a = 0.45 * rim + smoothstep(0.93, 1.0, r) * 0.08; c = v_c;
+    if (p > 0.0) {
+      float ang = fract(atan(v_uv.y, v_uv.x) / 6.2831853 - p);
+      float sweep = pow(ang, 6.0);
+      a += rim * 0.9 * sweep + smoothstep(0.85, 1.0, r) * 0.2 * sweep; c = mix(v_c, vec3(1.0), 0.3 * sweep);
+    }
   } else {
     // Kill pulse: a ring with a soft halo
     float d = abs(r - 0.82);
@@ -293,7 +363,7 @@ export class MapRenderer {
   private markBuf: WebGLBuffer
   private trailBuf: WebGLBuffer
   private decalBuf: WebGLBuffer
-  private modelVao = new Map<ModelKind, { vao: WebGLVertexArrayObject; ib: WebGLBuffer; n: number; len: number }>()
+  private modelVao = new Map<ModelKind, { vao: WebGLVertexArrayObject; ib: WebGLBuffer; n: number; len: number; air: boolean }>()
   /** Metres per screen pixel at the look-at point (for keeping models readable when zoomed out) */
   worldPerPx = 1
   private iconTex: WebGLTexture | null = null
@@ -320,9 +390,9 @@ export class MapRenderer {
     this.vaos.decal = gl.createVertexArray()!
     gl.bindVertexArray(this.vaos.decal)
     attrib(gl, this.progs.decal, 'a_q', buffer(gl, new Float32Array([-1, -1, 1, -1, 1, 1, -1, -1, 1, 1, -1, 1])), 2)
-    attrib(gl, this.progs.decal, 'a_d0', this.decalBuf, 4, 36, 0, 1)
-    attrib(gl, this.progs.decal, 'a_d1', this.decalBuf, 2, 36, 16, 1)
-    attrib(gl, this.progs.decal, 'a_c', this.decalBuf, 3, 36, 24, 1)
+    attrib(gl, this.progs.decal, 'a_d0', this.decalBuf, 4, 40, 0, 1)
+    attrib(gl, this.progs.decal, 'a_d1', this.decalBuf, 3, 40, 16, 1)
+    attrib(gl, this.progs.decal, 'a_c', this.decalBuf, 3, 40, 28, 1)
     this.trailBuf = gl.createBuffer()!
     this.vaos.trail = gl.createVertexArray()!
     gl.bindVertexArray(this.vaos.trail)
@@ -340,7 +410,7 @@ export class MapRenderer {
     canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true })
   }
 
-  private addModel(kind: ModelKind, m: RenderMesh): { vao: WebGLVertexArrayObject; ib: WebGLBuffer; n: number; len: number } {
+  private addModel(kind: ModelKind, m: RenderMesh): { vao: WebGLVertexArrayObject; ib: WebGLBuffer; n: number; len: number; air: boolean } {
     const gl = this.gl, mp = this.progs.model
     const vao = gl.createVertexArray()!
     gl.bindVertexArray(vao)
@@ -351,7 +421,7 @@ export class MapRenderer {
     attrib(gl, mp, 'a_i0', ib, 4, 44, 0, 1)
     attrib(gl, mp, 'a_i1', ib, 4, 44, 16, 1)
     attrib(gl, mp, 'a_ic', ib, 3, 44, 32, 1)
-    const v = { vao, ib, n: m.pos.length / 3, len: m.length }
+    const v = { vao, ib, n: m.pos.length / 3, len: m.body, air: m.air }
     this.modelVao.set(kind, v)
     return v
   }
@@ -428,7 +498,7 @@ export class MapRenderer {
     return [a[0] + (b[0] - a[0]) * t, a[2] + (b[2] - a[2]) * t]
   }
 
-  draw(c: Camera, zones: ZoneDraw[], marks: Mark[], lines: Line[], models: ModelDraw[] = [], trails: Trail[] = [], minModelPx = 22, decals: Decal[] = []): void {
+  draw(c: Camera, zones: ZoneDraw[], marks: Mark[], lines: Line[], models: ModelDraw[] = [], trails: Trail[] = [], minModelPx = 22, decals: Decal[] = [], spin = 0): void {
     const gl = this.gl
     const m = this.map
     if (!m || this.lost) return
@@ -474,8 +544,8 @@ export class MapRenderer {
     gl.bindVertexArray(this.vaos.terrain)
     gl.drawElements(gl.TRIANGLES, this.counts.terrain, gl.UNSIGNED_INT, 0)
     gl.disable(gl.CULL_FACE)
-    // Scorch marks on the ground, under buildings, trees and units
-    this.decals(mvp, decals.filter((d) => d.type === 2), false)
+    // Scorch marks and spawn points on the ground, under buildings, trees and units
+    this.decals(mvp, decals.filter((d) => d.type === 2 || d.type === 6), false)
     // Buildings (both faces: the boxes are built without caring about winding)
     if (this.showBuildings && this.counts.bld) {
       const bp = this.progs.bld
@@ -501,6 +571,8 @@ export class MapRenderer {
       gl.uniformMatrix4fv(gl.getUniformLocation(mp, 'u_mvp'), false, mvp)
       gl.uniform3fv(gl.getUniformLocation(mp, 'u_sun'), sunN)
       gl.uniform3fv(gl.getUniformLocation(mp, 'u_eye'), eye)
+      gl.uniform1f(gl.getUniformLocation(mp, 'u_spin'), spin)
+      gl.uniform1f(gl.getUniformLocation(mp, 'u_dpr'), dpr)
       // Blending on for the soft ground shadows under vehicles and soldiers
       gl.enable(gl.BLEND)
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
@@ -520,44 +592,46 @@ export class MapRenderer {
         // Squad models (one per squad size) are made the first time they're needed
         const v = this.modelVao.get(kind) ?? this.addModel(kind, renderMesh(kind))
         gl.useProgram(mp)
-        const grow = Math.max(1, (minModelPx * this.worldPerPx) / v.len)
+        // Zoomed out, every unit keeps the same body size on screen (aircraft a little bigger)
+        const grow = Math.max(1, (minModelPx * (kind === 'heli' || kind === 'attackHeli' ? 1.7 : v.air ? 1.2 : 1) * this.worldPerPx) / v.len)
         const d = new Float32Array(list.length * 11)
         let k = 0
         for (const m of list) {
-          d.set([m.x, m.y, m.z, m.yaw, m.pitch, grow * (m.scale ?? 1), 0, 0, m.r, m.g, m.b], k)
+          d.set([m.x, m.y, m.z, m.yaw, m.pitch, grow * (m.scale ?? 1), v.air ? 0 : 1, 0, m.r, m.g, m.b], k)
           k += 11
         }
         gl.bindBuffer(gl.ARRAY_BUFFER, v.ib)
         gl.bufferData(gl.ARRAY_BUFFER, d, gl.STREAM_DRAW)
         batches.push([v, list.length])
       }
-      // Hidden by trees or buildings: a see-through copy first (only where the scene is in front),
-      // then the solid models over it, so units in tree lines and towns stay visible
+      const all = (): void => {
+        for (const [v, n] of batches) {
+          gl.bindVertexArray(v.vao)
+          gl.drawArraysInstanced(gl.TRIANGLES, 0, v.n, n)
+        }
+      }
+      const pass = gl.getUniformLocation(mp, 'u_pass'), alpha = gl.getUniformLocation(mp, 'u_alpha')
+      gl.uniform1f(gl.getUniformLocation(mp, 'u_ol'), 0)
+      gl.enable(gl.CULL_FACE)
+      gl.cullFace(gl.BACK)
+      // Hidden by trees or buildings: a faint copy where the scene is in front, so units in tree lines and towns show
       gl.depthFunc(gl.GREATER)
       gl.depthMask(false)
-      gl.uniform1f(gl.getUniformLocation(mp, 'u_ol'), 0)
-      gl.uniform1f(gl.getUniformLocation(mp, 'u_alpha'), 0.4)
-      for (const [v, n] of batches) {
-        gl.bindVertexArray(v.vao)
-        gl.drawArraysInstanced(gl.TRIANGLES, 0, v.n, n)
-      }
+      gl.uniform1f(pass, 1)
+      gl.uniform1f(alpha, 0.35)
+      all()
+      // Then the see-through models: depth first, then colour on the front-most surface only (no inner edges)
       gl.depthFunc(gl.LESS)
       gl.depthMask(true)
-      gl.uniform1f(gl.getUniformLocation(mp, 'u_alpha'), 1)
-      gl.enable(gl.CULL_FACE)
-      // Dark outline: the back of a slightly bigger copy, about 1.3 px wide
-      gl.cullFace(gl.FRONT)
-      gl.uniform1f(gl.getUniformLocation(mp, 'u_ol'), 1.3 * this.worldPerPx)
-      for (const [v, n] of batches) {
-        gl.bindVertexArray(v.vao)
-        gl.drawArraysInstanced(gl.TRIANGLES, 0, v.n, n)
-      }
-      gl.cullFace(gl.BACK)
-      gl.uniform1f(gl.getUniformLocation(mp, 'u_ol'), 0)
-      for (const [v, n] of batches) {
-        gl.bindVertexArray(v.vao)
-        gl.drawArraysInstanced(gl.TRIANGLES, 0, v.n, n)
-      }
+      gl.colorMask(false, false, false, false)
+      gl.uniform1f(pass, 0)
+      all()
+      gl.colorMask(true, true, true, true)
+      gl.depthFunc(gl.LEQUAL)
+      gl.depthMask(false)
+      gl.uniform1f(pass, 1)
+      gl.uniform1f(alpha, 1)
+      all()
       gl.disable(gl.CULL_FACE)
       gl.depthFunc(gl.LESS)
       gl.depthMask(true)
@@ -594,8 +668,10 @@ export class MapRenderer {
     }
     // Lines (tracers, trails) and marks (units, impacts) on top of everything, so units in tree lines stay visible
     gl.disable(gl.DEPTH_TEST)
+    // Smoke screens over the units they hide
+    this.decals(mvp, decals.filter((d) => d.type === 10), false)
     // Aim rings, blasts and kill pulses glow over everything (so they show in towns and tree lines too)
-    this.decals(mvp, decals.filter((d) => d.type !== 2), true)
+    this.decals(mvp, decals.filter((d) => d.type !== 2 && d.type !== 6 && d.type !== 10), true)
     gl.enable(gl.BLEND)
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
     if (lines.length) {
@@ -640,11 +716,11 @@ export class MapRenderer {
   private decals(mvp: Mat4, list: Decal[], glow: boolean): void {
     if (!list.length) return
     const gl = this.gl
-    const d = new Float32Array(list.length * 9)
+    const d = new Float32Array(list.length * 10)
     let k = 0
     for (const m of list) {
-      d.set([m.x, m.y, m.z, Math.max(m.radius, m.minPx * this.worldPerPx), m.type, m.p, m.r, m.g, m.b], k)
-      k += 9
+      d.set([m.x, m.y, m.z, Math.max(m.radius, m.minPx * this.worldPerPx), m.type, m.p, m.yaw ?? 0, m.r, m.g, m.b], k)
+      k += 10
     }
     const dp = this.progs.decal
     gl.useProgram(dp)
