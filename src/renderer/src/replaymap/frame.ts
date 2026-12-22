@@ -131,7 +131,9 @@ export class FrameBuilder {
       const ab = this.aboard.get(net)
       if (ab && ab.some(([a, b]) => t > a && t < b)) continue
       if (!trackAt(tr, t, p)) continue
-      out.push({ net, x: p[0], y: p[1], z: p[2], team: u.team, air: u.air, inForest: !u.air && this.map.inForest(p[0], p[2]) })
+      // Ground units sit on our terrain (the game's height can be a little under our coarser ground mesh)
+      const y = u.air ? p[1] : Math.max(p[1], this.map.heightAt(p[0], p[2]) + 0.4)
+      out.push({ net, x: p[0], y, z: p[2], team: u.team, air: u.air, inForest: !u.air && this.map.inForest(p[0], p[2]) })
     }
     return out
   }

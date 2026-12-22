@@ -161,22 +161,31 @@ void main(){
 }`
 const MODEL_VS = `
 in vec3 a_pos; in vec3 a_nrm; in float a_acc; in vec4 a_i0; in vec4 a_i1; in vec3 a_ic;
-uniform mat4 u_mvp; out vec3 v_n; out float v_acc; out vec3 v_c;
+uniform mat4 u_mvp; out vec3 v_n; out float v_acc; out vec3 v_c; out vec3 v_w; out float v_h;
 void main(){
   float cy = cos(a_i0.w), sy = sin(a_i0.w), cp = cos(a_i1.x), sp = sin(a_i1.x), s = a_i1.y;
   vec3 p = a_pos * s; vec3 n = a_nrm;
   // pitch about x (nose up), then yaw about y
   p = vec3(p.x, p.y * cp + p.z * sp, -p.y * sp + p.z * cp); n = vec3(n.x, n.y * cp + n.z * sp, -n.y * sp + n.z * cp);
   p = vec3(p.x * cy + p.z * sy, p.y, -p.x * sy + p.z * cy); n = vec3(n.x * cy + n.z * sy, n.y, -n.x * sy + n.z * cy);
-  v_n = n; v_acc = a_acc; v_c = a_ic;
-  gl_Position = u_mvp * vec4(p + a_i0.xyz, 1.0);
+  v_n = n; v_acc = a_acc; v_c = a_ic; v_h = a_pos.y; v_w = p + a_i0.xyz;
+  gl_Position = u_mvp * vec4(v_w, 1.0);
 }`
 const MODEL_FS = `
-in vec3 v_n; in float v_acc; in vec3 v_c; uniform vec3 u_sun; uniform float u_alpha; out vec4 o;
+in vec3 v_n; in float v_acc; in vec3 v_c; in vec3 v_w; in float v_h; uniform vec3 u_sun; uniform vec3 u_eye; uniform float u_alpha; out vec4 o;
 void main(){
-  float l = 0.5 + 0.6 * abs(dot(normalize(v_n), u_sun));
-  vec3 c = v_acc < -0.5 ? vec3(0.15, 0.16, 0.18) : mix(v_c, vec3(0.95, 0.94, 0.9), v_acc);
-  o = vec4(c * l, u_alpha);
+  // Ground shadow: dark in the middle, fading out at the rim (not drawn in the see-through pass)
+  if (v_acc < -1.5) { o = vec4(0.0, 0.0, 0.0, u_alpha > 0.99 ? 0.62 * (1.0 - clamp(-2.0 - v_acc, 0.0, 1.0)) : 0.0); return; }
+  vec3 V = normalize(u_eye - v_w);
+  vec3 n = normalize(v_n); if (dot(n, V) < 0.0) n = -n;
+  vec3 base = v_acc < -0.5 ? vec3(0.24, 0.25, 0.28) : v_acc < 0.0 ? v_c * 0.62 : mix(v_c, vec3(0.92, 0.92, 0.88), v_acc);
+  float dif = max(dot(n, u_sun), 0.0);
+  vec3 amb = mix(vec3(0.12, 0.13, 0.17), vec3(0.36, 0.4, 0.48), 0.5 + 0.5 * n.y);
+  float spec = pow(max(dot(n, normalize(u_sun + V)), 0.0), 28.0) * (v_acc < -0.5 ? 0.5 : 0.3);
+  float rim = pow(1.0 - max(dot(n, V), 0.0), 3.0) * 0.18;
+  float ao = clamp(0.62 + 0.3 * v_h, 0.62, 1.0);
+  vec3 c = base * (amb + dif * vec3(1.0, 0.96, 0.9) * 0.95) * ao + spec + rim * (base * 0.5 + 0.15);
+  o = vec4(c, u_alpha);
 }`
 const TRAIL_VS = `
 in vec3 a_p0; in vec3 a_p1; in vec2 a_st; in vec4 a_col; in float a_w;
@@ -352,7 +361,7 @@ export class MapRenderer {
     gl.viewport(0, 0, w, h)
     gl.clearColor(0.06, 0.08, 0.11, 1)
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
-    const { mvp } = this.camera(c, w, h)
+    const { mvp, eye } = this.camera(c, w, h)
     this.mvp = mvp
     this.worldPerPx = (2 * c.dist * Math.tan(0.75 / 2)) / (h / dpr)
     const sun = [0.45, 0.8, 0.38]
@@ -412,13 +421,16 @@ export class MapRenderer {
       gl.useProgram(mp)
       gl.uniformMatrix4fv(gl.getUniformLocation(mp, 'u_mvp'), false, mvp)
       gl.uniform3fv(gl.getUniformLocation(mp, 'u_sun'), sunN)
+      gl.uniform3fv(gl.getUniformLocation(mp, 'u_eye'), eye)
+      // Blending on for the soft ground shadows under vehicles and soldiers
+      gl.enable(gl.BLEND)
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
       const byKind = new Map<ModelKind, ModelDraw[]>()
       for (const m of models) {
         const l = byKind.get(m.kind)
         if (l) l.push(m)
         else byKind.set(m.kind, [m])
       }
-      gl.uniform1f(gl.getUniformLocation(mp, 'u_alpha'), 1)
       const batches: [{ vao: WebGLVertexArrayObject; n: number }, number][] = []
       for (const [kind, list] of byKind) {
         // Squad models (one per squad size) are made the first time they're needed
@@ -433,16 +445,20 @@ export class MapRenderer {
         }
         gl.bindBuffer(gl.ARRAY_BUFFER, v.ib)
         gl.bufferData(gl.ARRAY_BUFFER, d, gl.STREAM_DRAW)
-        gl.bindVertexArray(v.vao)
-        gl.drawArraysInstanced(gl.TRIANGLES, 0, v.n, list.length)
         batches.push([v, list.length])
       }
-      // Hidden by trees or buildings: a see-through copy on top, so units in tree lines and towns stay visible
-      gl.enable(gl.BLEND)
-      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
+      // Hidden by trees or buildings: a see-through copy first (only where the scene is in front),
+      // then the solid models over it, so units in tree lines and towns stay visible
       gl.depthFunc(gl.GREATER)
       gl.depthMask(false)
-      gl.uniform1f(gl.getUniformLocation(mp, 'u_alpha'), 0.5)
+      gl.uniform1f(gl.getUniformLocation(mp, 'u_alpha'), 0.4)
+      for (const [v, n] of batches) {
+        gl.bindVertexArray(v.vao)
+        gl.drawArraysInstanced(gl.TRIANGLES, 0, v.n, n)
+      }
+      gl.depthFunc(gl.LESS)
+      gl.depthMask(true)
+      gl.uniform1f(gl.getUniformLocation(mp, 'u_alpha'), 1)
       for (const [v, n] of batches) {
         gl.bindVertexArray(v.vao)
         gl.drawArraysInstanced(gl.TRIANGLES, 0, v.n, n)
