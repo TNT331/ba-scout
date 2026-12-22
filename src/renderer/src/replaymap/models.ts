@@ -10,6 +10,8 @@ export type ModelKind =
   | 'shell' | 'missile' | 'rocket' | 'bomb'
   /** Infantry squad with this many members */
   | `inf${number}`
+  /** Infantry from afar: three pawns */
+  | 'infFar'
   /** Supply pile, size tier 1-4 */
   | `sup${number}`
 
@@ -280,16 +282,13 @@ function ammoBox(b: Builder, x: number, y0: number, z: number, w: number, h: num
     b.box(x + sn * dz, y0 + h + 0.004, z + c * dz, w + 0.01, 0.02, 0.07, 2, 0, yaw)
   }
 }
-/** One soldier, 1.8 m: legs, torso, helmeted head, rifle */
-function soldier(b: Builder, x: number, z: number): void {
-  b.shadow(0.55, 0.55)
+/** One soldier as a clean diamond pawn with a small diamond head (style from BA-Briefing), 1.8 m tall */
+function soldier(b: Builder, x: number, z: number, s = 1): void {
+  b.shadow(0.5 * s, 0.5 * s)
   const n = 18 * 3
   for (let i = b.pos.length / 3 - n; i < b.pos.length / 3; i++) { b.pos[i * 3] += x; b.pos[i * 3 + 2] += z }
-  b.lathe('y', [x, 0, z], [[0, 0], [0.2, 0], [0.23, 0.45], [0.24, 0.85], [0, 0.85]], 3, 6, 1.1, 0.75, 0, false)
-  b.lathe('y', [x, 0, z], [[0, 0.82], [0.27, 0.82], [0.32, 1.25], [0.28, 1.42], [0.14, 1.5], [0, 1.5]], 0, 6, 1.15, 0.8, 0, false)
-  b.lathe('y', [x, 0, z], [[0, 1.48], [0.13, 1.5], [0.15, 1.62], [0.1, 1.72], [0, 1.73]], 3, 6, 1, 1, 0, false)
-  b.lathe('y', [x, 0, z + 0.02], [[0.2, 1.64], [0.2, 1.7], [0.15, 1.8], [0.06, 1.85], [0, 1.86]], 3, 6, 1, 1, 0, false)
-  b.box(x + 0.22, 1.2, z + 0.25, 0.09, 0.12, 1.05, 2, 0.2)
+  b.lathe('y', [x, 0, z], [[0, 0], [0.36 * s, 0.75 * s], [0, 1.35 * s]], 0, 4, 1, 1, 0, false)
+  b.lathe('y', [x, 0, z], [[0, 1.38 * s], [0.2 * s, 1.58 * s], [0, 1.8 * s]], 0, 4, 1, 1, 0, false)
 }
 
 function make(kind: ModelKind): Mesh {
@@ -309,7 +308,13 @@ function make(kind: ModelKind): Mesh {
     }
     return b.done(false)
   }
+  if (kind === 'infFar') {
+    // Infantry seen from afar: three pawns in a triangle, leader in front
+    soldier(b, 0, 1.0, 1.15); soldier(b, -1.1, -0.8); soldier(b, 1.1, -0.8)
+    return b.done(false)
+  }
   if (kind.startsWith('inf')) {
+    // A squad close up: one pawn per member, in a loose wedge (leader in front), 2.4 m apart
     const n = Math.max(1, Math.min(16, Number(kind.slice(3)) || 3))
     const rows: number[] = []
     let left = n, row = 1

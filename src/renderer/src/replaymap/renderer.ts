@@ -182,7 +182,7 @@ void main(){
   vec3 V = normalize(u_eye - v_w);
   vec3 n = normalize(v_n); if (dot(n, V) < 0.0) n = -n;
   // Armour paint: the player's colour, a little muted; details darker; tracks, glass and metal dark; bright parts light
-  vec3 paint = mix(v_c, vec3(0.3, 0.32, 0.3), 0.45) * 0.9;
+  vec3 paint = mix(v_c, vec3(0.3, 0.32, 0.3), 0.15);
   vec3 base = v_acc > 2.5 ? vec3(0.34, 0.24, 0.14) : v_acc > 1.5 ? vec3(0.64, 0.47, 0.28) : v_acc < -0.5 ? vec3(0.15, 0.16, 0.17) : v_acc < 0.0 ? paint * 0.58 : mix(paint, vec3(0.86, 0.86, 0.82), v_acc);
   float dif = max(dot(n, u_sun), 0.0);
   vec3 amb = mix(vec3(0.1, 0.11, 0.14), vec3(0.32, 0.35, 0.42), 0.5 + 0.5 * n.y);
@@ -506,10 +506,10 @@ export class MapRenderer {
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
       const byKind = new Map<ModelKind, ModelDraw[]>()
       for (const m of models) {
-        // Infantry: every squad member only when zoomed in close enough to see them at real size; one figure further out
-        if (m.kind.startsWith('inf') && m.kind !== 'inf1') {
+        // Infantry: every squad member only when zoomed in close enough to see them at real size; three pawns further out
+        if (m.kind.startsWith('inf') && m.kind !== 'infFar') {
           const v = this.modelVao.get(m.kind) ?? this.addModel(m.kind, renderMesh(m.kind))
-          if (minModelPx * this.worldPerPx > v.len * (m.scale ?? 1)) m.kind = 'inf1'
+          if (minModelPx * this.worldPerPx > v.len * (m.scale ?? 1)) m.kind = 'infFar'
         }
         const l = byKind.get(m.kind)
         if (l) l.push(m)

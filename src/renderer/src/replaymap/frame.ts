@@ -42,6 +42,38 @@ const TEAM_RGB = [rgb('#4c8dff'), rgb('#ff5a5a')]
 const NEUTRAL: [number, number, number] = [0.85, 0.86, 0.88]
 
 /** Position of a track at time t (linear between samples); null outside its life */
+/**
+ * Tidy a unit's track for smooth playback (method from BA-Briefing / BAX, MIT). The game sends a unit's position
+ * about once a second, with repeats in between (the same message updating other values). Played as is, units go,
+ * stop, go. So: repeats between two moves less than 3 s apart are dropped (the unit kept moving); after a real stop
+ * it starts moving 1 s before its next new position; a jump too fast for the unit (getting out of a vehicle,
+ * entering a building) waits in place and then jumps, instead of sliding across the map.
+ */
+export function cleanTrack(tr: UnitTrack, maxSpeed: number): UnitTrack {
+  const n = tr.t.length
+  if (n < 3) return tr
+  const T: number[] = [], X: number[] = [], Y: number[] = [], Z: number[] = []
+  const put = (t: number, i: number): void => { T.push(t); X.push(tr.x[i]); Y.push(tr.y[i]); Z.push(tr.z[i]) }
+  const same = (i: number, j: number): boolean => Math.hypot(tr.x[i] - tr.x[j], tr.y[i] - tr.y[j], tr.z[i] - tr.z[j]) <= 0.05
+  put(tr.t[0], 0)
+  let a = 0
+  for (let b = 1; b < n; b++) {
+    if (same(b, b - 1)) continue
+    const ta = tr.t[a], tb = tr.t[b]
+    if (tb - ta > 3) {
+      const hold = Math.max(b - 1 > a ? tr.t[b - 1] : ta, tb - 1)
+      if (hold > ta) put(hold, a)
+    }
+    const k = T.length - 1
+    const d = Math.hypot(tr.x[b] - X[k], tr.y[b] - Y[k], tr.z[b] - Z[k])
+    if (d > 40 && d / Math.max(tb - T[k], 1e-3) > maxSpeed && tb - 0.01 > T[k]) { T.push(tb - 0.01); X.push(X[k]); Y.push(Y[k]); Z.push(Z[k]) }
+    put(tb, b)
+    a = b
+  }
+  if (a < n - 1) put(tr.t[n - 1], n - 1)
+  return { net: tr.net, t: Float32Array.from(T), x: Float32Array.from(X), y: Float32Array.from(Y), z: Float32Array.from(Z), end: tr.end }
+}
+
 export function trackAt(tr: UnitTrack, t: number, out: number[]): boolean {
   const n = tr.t.length
   if (!n || t < tr.t[0]) return false
@@ -108,6 +140,10 @@ export class FrameBuilder {
       this.unit.set(u.net, { owner: u.owner, team: tm, color: rgb(this.playerColor.get(u.owner) || '#cccccc'), air: u.group === 'heli' || u.group === 'jet' || u.group === 'bomber' || u.group === 'cas', death: u.death, refunded: u.refunded, icon: unitIconOf(u.unitId, u.options, u.cost), ...((m) => ({ model: m.kind, length: m.length }))(modelOf(u.unitId)) })
     }
     for (const [net, tr] of scene.tracks) {
+      const u = this.unit.get(net)
+      if (u) scene.tracks.set(net, cleanTrack(tr, u.air ? 150 : 35))
+    }
+    for (const [net, tr] of scene.tracks) {
       const out: [number, number][] = []
       for (let i = 1; i < tr.t.length - 1; i++) {
         const dt = tr.t[i + 1] - tr.t[i]
@@ -164,12 +200,16 @@ export class FrameBuilder {
     const q = [0, 0, 0]
     let yaw = this.facing.get(net)
     let pitch = 0
-    if (trackAt(tr, Math.max(tr.t[0], t - 0.8), q)) {
+    // Facing: the way it moved, looking back until it has moved more than 2 m (1, 2, 4 … 16 s)
+    for (let back = 1; back <= 16; back *= 2) {
+      if (!trackAt(tr, Math.max(tr.t[0], t - back), q)) break
       const dx = p[0] - q[0], dz = p[2] - q[2], dy = p[1] - q[1], d = Math.hypot(dx, dz)
-      if (d > 0.4) {
+      if (d > 2) {
         yaw = Math.atan2(dx, dz)
         pitch = Math.max(-0.5, Math.min(0.5, Math.atan2(dy, d)))
+        break
       }
+      if (t - back <= tr.t[0]) break
     }
     if (yaw == null) {
       // Standing still since it appeared: look for the last time it moved

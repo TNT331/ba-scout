@@ -28,8 +28,12 @@ export function ReplayMap({ fid, r, time, onTime, full, onFull }: { fid: string;
   const [speed, setSpeed] = useState(4)
   const rend = useRef<MapRenderer | null>(null)
   const cam = useRef<Camera>({ tx: 4500, tz: 4500, dist: 6000, yaw: 0, pitch: 1.1 })
+  // The map's own clock: playback moves it every frame; the page (graph, tables) hears about it 5 times a second
   const timeRef = useRef(time)
-  timeRef.current = time
+  const sentRef = useRef(time)
+  useEffect(() => {
+    if (Math.abs(time - sentRef.current) > 1e-6) { timeRef.current = time; sentRef.current = time }
+  }, [time])
   const dirty = useRef(true)
   const shown = useRef<UnitAt[]>([])
   const shownPiles = useRef<PileAt[]>([])
@@ -156,18 +160,24 @@ export function ReplayMap({ fid, r, time, onTime, full, onFull }: { fid: string;
   // Playback: moves the shared replay time (graph, scoreboard and tables follow)
   useEffect(() => {
     if (!playing) return
-    let last = performance.now()
+    let last = performance.now(), told = 0
     let raf = 0
     const step = (now: number): void => {
       const dt = (now - last) / 1000
       last = now
       const next = Math.min(r.length, timeRef.current + dt * speed)
-      onTime(next)
+      timeRef.current = next
+      dirty.current = true
+      if (now - told > 200 || next >= r.length) { told = now; sentRef.current = next; onTime(next) }
       if (next >= r.length) setPlaying(false)
       else raf = requestAnimationFrame(step)
     }
     raf = requestAnimationFrame(step)
-    return () => cancelAnimationFrame(raf)
+    return () => {
+      cancelAnimationFrame(raf)
+      // Paused: the page gets the exact time it stopped at
+      if (sentRef.current !== timeRef.current) { sentRef.current = timeRef.current; onTime(timeRef.current) }
+    }
   }, [playing, speed, r.length, onTime])
 
   // Esc leaves full screen; Space plays / pauses there
