@@ -10,7 +10,7 @@ export type ModelKind =
   | 'shell' | 'missile' | 'rocket' | 'bomb'
   /** Infantry squad with this many members */
   | `inf${number}`
-  /** Supply pile with this many crates */
+  /** Supply pile, size tier 1-4 */
   | `sup${number}`
 
 export interface Mesh {
@@ -277,6 +277,13 @@ function crate(b: Builder, x: number, y0: number, z: number, yaw = 0, s = 1): vo
   b.box(x, y0 + 0.62 * s, z, 1.19 * s, 0.1 * s, 1.19 * s, 1, 0, yaw)
   b.box(x, y0 + 1.08 * s, z, 0.14 * s, 0.03 * s, 1.17 * s, 1, 0, yaw)
 }
+/** One ammo box lying lengthwise (along z), bottom at y0: lid seam, end handles and a stencil band */
+function ammoBox(b: Builder, x: number, y0: number, z: number, w: number, h: number, d: number): void {
+  b.box(x, y0 + h / 2, z, w, h, d, 0)
+  b.box(x, y0 + h * 0.72, z, w + 0.02, 0.03, d + 0.02, 3)
+  b.box(x, y0 + h * 0.5, z + d * 0.18, w + 0.015, h * 0.55, 0.12, 1)
+  for (const sz of [-1, 1]) b.box(x, y0 + h * 0.55, z + sz * (d / 2 + 0.02), w * 0.45, 0.06, 0.05, 2)
+}
 /** One soldier, 1.8 m: legs, torso, helmeted head, rifle */
 function soldier(b: Builder, x: number, z: number): void {
   b.shadow(0.55, 0.55)
@@ -292,15 +299,14 @@ function soldier(b: Builder, x: number, z: number): void {
 function make(kind: ModelKind): Mesh {
   const b = new Builder()
   if (kind.startsWith('sup')) {
-    // Supply pile: crates on pallets, more crates for more supply (1 to 6)
-    const n = Math.max(1, Math.min(6, Number(kind.slice(3)) || 1))
-    const spots = [[-0.7, 0, -0.7, 0.05], [0.7, 0, -0.65, -0.08], [-0.68, 0, 0.72, 0.1], [0.72, 0, 0.7, -0.04], [0, 1.24, 0, 0.3], [-0.65, 1.24, -0.6, -0.15]]
-    b.shadow(2.0, 2.0)
-    for (let i = 0; i < n; i++) {
-      const [x, y, z, yaw] = spots[i]
-      // A single crate sits in the middle
-      if (n === 1) crate(b, 0, 0, 0, 0.1)
-      else crate(b, x, y, z, yaw)
+    // Supply pile: long ammo boxes stacked in a pyramid; tier 1-4 = 2, 3, 4 or 5 boxes on the bottom row
+    const tier = Math.max(1, Math.min(4, Number(kind.slice(3)) || 1))
+    const w = 0.62, h = 0.42, d = 1.7
+    const base = tier + 1
+    b.shadow((base * w) / 2 + 0.6, d / 2 + 0.6)
+    for (let row = 0; row < base; row++) {
+      const n = base - row
+      for (let i = 0; i < n; i++) ammoBox(b, (i - (n - 1) / 2) * w, row * h, 0, w - 0.04, h - 0.02, d)
     }
     return b.done(false)
   }

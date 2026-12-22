@@ -381,7 +381,7 @@ export class FrameBuilder {
       if (cell != null && opts.iconSize) marks.push({ x: u.x, y: u.y, z: u.z, r: c[0], g: c[1], b: c[2], a: 1, size: opts.iconSize, shape: 6, icon: cell })
       else marks.push({ x: u.x, y: u.y, z: u.z, r: c[0], g: c[1], b: c[2], a: 1, size: u.air ? 12 : 9, shape: u.air ? 1 : 0 })
     }
-    // Supply piles: crates (more crates for more supply); rings ripple out while units draw from them; a blast when destroyed
+    // Supply piles: a pyramid of ammo boxes, bigger at 2,500 / 5,000 / 10,000 kg; rings ripple out while units draw from them; a blast when destroyed
     const piles: PileAt[] = []
     for (const s of this.scene.supplies ?? []) {
       if (t < s.born) continue
@@ -400,7 +400,7 @@ export class FrameBuilder {
       const c = this.playerRgb(s.player)
       const y = Math.max(s.y, this.map.heightAt(s.x, s.z) + 0.2)
       piles.push({ net: s.net, x: s.x, y, z: s.z, kg, player: s.player })
-      if (use3d) models.push({ kind: `sup${Math.min(6, Math.max(1, Math.ceil(kg / 1000)))}` as ModelKind, x: s.x, y, z: s.z, yaw: (s.net % 628) / 100, pitch: 0, r: c[0], g: c[1], b: c[2] })
+      if (use3d) models.push({ kind: `sup${kg >= 10000 ? 4 : kg >= 5000 ? 3 : kg >= 2500 ? 2 : 1}` as ModelKind, x: s.x, y, z: s.z, yaw: (s.net % 628) / 100, pitch: 0, r: c[0], g: c[1], b: c[2] })
       else marks.push({ x: s.x, y, z: s.z, r: c[0], g: c[1], b: c[2], a: 1, size: 10, shape: 4 })
       if (opts.effects && s.used.some(([a, b]) => t >= a && t < b)) decal(s.x, y, s.z, 0, 46, 4, (t * 0.8) % 1, [0.55, 0.85, 1])
     }
