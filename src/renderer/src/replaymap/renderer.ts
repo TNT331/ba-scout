@@ -31,6 +31,8 @@ export interface ModelDraw {
   b: number
   /** Extra size factor (1 = normal) */
   scale?: number
+  /** Turret turn relative to the hull (radians) */
+  turret?: number
 }
 
 /** A wide line in screen pixels (trails, tracers) */
@@ -117,12 +119,29 @@ void main(){
   o = vec4(c, 1.0);
 }`
 const BLD_VS = `
-in vec3 a_pos; in vec3 a_nrm; in float a_shade;
-uniform mat4 u_mvp; out vec3 v_n; out float v_s; out float v_h;
-void main(){ v_n = a_nrm; v_s = a_shade; v_h = a_pos.y; gl_Position = u_mvp * vec4(a_pos, 1.0); }`
+in vec3 a_pos; in vec3 a_nrm; in float a_shade; in float a_bid; in float a_along;
+uniform mat4 u_mvp; out vec3 v_n; out float v_s; out float v_h; flat out int v_bid; out float v_u;
+void main(){ v_n = a_nrm; v_s = a_shade; v_h = a_pos.y; v_bid = int(a_bid + 0.5); v_u = a_along; gl_Position = u_mvp * vec4(a_pos, 1.0); }`
 const BLD_FS = `
-in vec3 v_n; in float v_s; in float v_h; uniform vec3 u_sun; out vec4 o;
-void main(){ float l = 0.55 + 0.5 * max(dot(v_n, u_sun), 0.0); o = vec4(vec3(0.27, 0.32, 0.4) * v_s * l, 1.0); }`
+precision highp int;
+in vec3 v_n; in float v_s; in float v_h; flat in int v_bid; in float v_u;
+uniform vec3 u_sun; uniform highp sampler2D u_garrison; uniform int u_hasGarrison; out vec4 o;
+void main(){
+  float l = 0.55 + 0.5 * max(dot(v_n, u_sun), 0.0);
+  vec3 c = vec3(0.27, 0.32, 0.4) * v_s;
+  // Held by infantry: the building takes the holder's colour; several players split it in equal stripes
+  if (u_hasGarrison == 1) {
+    int n = 0;
+    for (int k = 0; k < 4; k++) if (texelFetch(u_garrison, ivec2(k, v_bid), 0).a > 0.5) n = k + 1;
+    if (n > 0) {
+      int k = min(int(clamp(v_u, 0.0, 0.999) * float(n)), n - 1);
+      vec3 g = texelFetch(u_garrison, ivec2(k, v_bid), 0).rgb;
+      c = mix(c, g * 0.95, 0.72);
+      l += 0.15;
+    }
+  }
+  o = vec4(c * l, 1.0);
+}`
 const TREE_VS = `
 in vec3 a_pos; in vec4 a_inst;
 uniform mat4 u_mvp; uniform float u_scale; out float v_l; out float v_k;
@@ -160,7 +179,7 @@ void main(){
   o = vec4(c, v_col.a * a);
 }`
 export const MODEL_VS = `
-in vec3 a_pos; in vec3 a_nrm; in float a_acc; in vec4 a_i0; in vec4 a_i1; in vec3 a_ic;
+in vec3 a_pos; in vec3 a_nrm; in float a_acc; in vec3 a_tur; in vec4 a_i0; in vec4 a_i1; in vec3 a_ic;
 uniform mat4 u_mvp; uniform float u_ol; uniform float u_spin; out vec3 v_n; out float v_acc; out vec3 v_c; out vec3 v_w; out float v_h; out float v_g;
 void main(){
   float cy = cos(a_i0.w), sy = sin(a_i0.w), cp = cos(a_i1.x), sp = sin(a_i1.x), s = a_i1.y;
@@ -170,6 +189,13 @@ void main(){
     float an = u_spin + a_i0.x * 0.37, ca = cos(an), sa = sin(an);
     lp.xz = vec2(lp.x * ca + lp.z * sa, -lp.x * sa + lp.z * ca);
     n.xz = vec2(n.x * ca + n.z * sa, -n.x * sa + n.z * ca);
+  }
+  // Turret parts turn round their pivot towards what the vehicle is shooting at
+  if (a_tur.x > 0.5) {
+    float ct = cos(a_i1.w), st = sin(a_i1.w);
+    vec2 d = lp.xz - a_tur.yz;
+    lp.xz = a_tur.yz + vec2(d.x * ct + d.y * st, -d.x * st + d.y * ct);
+    n.xz = vec2(n.x * ct + n.z * st, -n.x * st + n.z * ct);
   }
   vec3 p = lp * s;
   // pitch about x (nose up), then yaw about y
@@ -295,8 +321,8 @@ void main(){
     float along = v_t < 8.5 ? atan(v_uv.y, v_uv.x / max(k, 0.05)) : atan(v_uv.y, v_uv.x);
     float dots = step(0.5, fract(along / 6.2831853 * (v_t < 8.5 ? 40.0 : 24.0)));
     float cross = v_t > 8.5 ? (1.0 - smoothstep(w, w * 2.0, min(abs(v_uv.x), abs(v_uv.y)))) * step(r, 0.35) : 0.0;
-    float fill = (1.0 - smoothstep(-w, 0.0, sd)) * 0.06;
-    a = edge * dots * 0.8 + cross * 0.7 + fill; c = v_c;
+    float fill = (1.0 - smoothstep(-w, 0.0, sd)) * 0.025;
+    a = edge * dots * 0.32 + cross * 0.3 + fill; c = v_c;
   } else if (v_t > 5.5) {
     // Spawn point: a dark disc with a thin ring and a symbol: chevron (ground), H (helicopter), plane (aircraft)
     vec2 u = v_uv / 0.62;
@@ -373,6 +399,9 @@ export class MapRenderer {
   showTrees = true
   showBuildings = true
   private lost = false
+  private buildings = 0
+  private garrisonTex: WebGLTexture | null = null
+  private garrisonKey = ''
 
   constructor(private canvas: HTMLCanvasElement) {
     const gl = canvas.getContext('webgl2', { antialias: true, alpha: false, preserveDrawingBuffer: false })
@@ -417,6 +446,7 @@ export class MapRenderer {
     attrib(gl, mp, 'a_pos', buffer(gl, m.pos), 3)
     attrib(gl, mp, 'a_nrm', buffer(gl, m.nrm), 3)
     attrib(gl, mp, 'a_acc', buffer(gl, m.accent), 1)
+    attrib(gl, mp, 'a_tur', buffer(gl, m.tur), 3)
     const ib = gl.createBuffer()!
     attrib(gl, mp, 'a_i0', ib, 4, 44, 0, 1)
     attrib(gl, mp, 'a_i1', ib, 4, 44, 16, 1)
@@ -443,7 +473,20 @@ export class MapRenderer {
     attrib(gl, this.progs.bld, 'a_pos', buffer(gl, b.pos), 3)
     attrib(gl, this.progs.bld, 'a_nrm', buffer(gl, b.nrm), 3)
     attrib(gl, this.progs.bld, 'a_shade', buffer(gl, b.shade), 1)
+    if (b.bid && b.along) {
+      attrib(gl, this.progs.bld, 'a_bid', buffer(gl, b.bid), 1)
+      attrib(gl, this.progs.bld, 'a_along', buffer(gl, b.along), 1)
+    }
     this.counts.bld = b.pos.length / 3
+    this.buildings = m.boxes ? m.boxes.length / 6 : 0
+    this.garrisonKey = ''
+    if (this.buildings) {
+      this.garrisonTex = gl.createTexture()
+      gl.bindTexture(gl.TEXTURE_2D, this.garrisonTex)
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 4, this.buildings, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(16 * this.buildings))
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST)
+    }
     const trees = treeInstances(m)
     this.vaos.tree = gl.createVertexArray()!
     gl.bindVertexArray(this.vaos.tree)
@@ -552,6 +595,10 @@ export class MapRenderer {
       gl.useProgram(bp)
       gl.uniformMatrix4fv(gl.getUniformLocation(bp, 'u_mvp'), false, mvp)
       gl.uniform3fv(gl.getUniformLocation(bp, 'u_sun'), sunN)
+      gl.uniform1i(gl.getUniformLocation(bp, 'u_hasGarrison'), this.garrisonTex ? 1 : 0)
+      gl.activeTexture(gl.TEXTURE2)
+      gl.bindTexture(gl.TEXTURE_2D, this.garrisonTex)
+      gl.uniform1i(gl.getUniformLocation(bp, 'u_garrison'), 2)
       gl.bindVertexArray(this.vaos.bld)
       gl.drawArrays(gl.TRIANGLES, 0, this.counts.bld)
     }
@@ -597,7 +644,7 @@ export class MapRenderer {
         const d = new Float32Array(list.length * 11)
         let k = 0
         for (const m of list) {
-          d.set([m.x, m.y, m.z, m.yaw, m.pitch, grow * (m.scale ?? 1), v.air ? 0 : 1, 0, m.r, m.g, m.b], k)
+          d.set([m.x, m.y, m.z, m.yaw, m.pitch, grow * (m.scale ?? 1), v.air ? 0 : 1, m.turret ?? 0, m.r, m.g, m.b], k)
           k += 11
         }
         gl.bindBuffer(gl.ARRAY_BUFFER, v.ib)
@@ -711,6 +758,22 @@ export class MapRenderer {
     }
     gl.disable(gl.BLEND)
     gl.bindVertexArray(null)
+  }
+
+  /** Buildings held by infantry: building index → the holders' colours (up to 4, in order) */
+  setGarrison(held: Map<number, number[][]>): void {
+    if (!this.garrisonTex) return
+    const key = [...held].map(([b, cs]) => b + ':' + cs.map((c) => c.join(',')).join('|')).join(';')
+    if (key === this.garrisonKey) return
+    this.garrisonKey = key
+    const d = new Uint8Array(16 * this.buildings)
+    for (const [b, cs] of held) {
+      if (b < 0 || b >= this.buildings) continue
+      cs.slice(0, 4).forEach((c, k) => d.set([c[0] * 255, c[1] * 255, c[2] * 255, 255], (b * 4 + k) * 4))
+    }
+    const gl = this.gl
+    gl.bindTexture(gl.TEXTURE_2D, this.garrisonTex)
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 4, this.buildings, gl.RGBA, gl.UNSIGNED_BYTE, d)
   }
 
   private decals(mvp: Mat4, list: Decal[], glow: boolean): void {

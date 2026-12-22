@@ -8,6 +8,8 @@ export type ModelKind =
   | 'infantry' | 'tank' | 'ifv' | 'apc' | 'atgm' | 'recon' | 'drone' | 'truck' | 'sam' | 'shorad' | 'mlrs' | 'mortar' | 'arty'
   | 'heli' | 'attackHeli' | 'jet' | 'bomber' | 'cargoPlane'
   | 'shell' | 'missile' | 'rocket' | 'bomb'
+  /** Missiles by job: anti-tank, surface-to-air (small / large), air-to-air, air-to-ground */
+  | 'mAtgm' | 'mSam' | 'mSamBig' | 'mAam' | 'mAsm'
   /** Infantry squad with this many members */
   | `inf${number}`
   /** Infantry from afar: three pawns */
@@ -19,6 +21,8 @@ export interface Mesh {
   pos: Float32Array
   nrm: Float32Array
   paint: Float32Array
+  /** Per vertex: [1, pivot x, pivot z] for turret parts (they turn towards the target), else [0, 0, 0] */
+  tur: Float32Array
   /** Longest side, metres (model space), to scale it to the unit's length */
   length: number
   air: boolean
@@ -32,6 +36,11 @@ class Builder {
   pos: number[] = []
   nrm: number[] = []
   paint: number[] = []
+  /** Per-vertex turret tag (see Mesh.tur) */
+  tv: number[] = []
+  /** While set, new parts belong to the turret, which turns round this point (x, z) */
+  turret: [number, number] | null = null
+  private tag(): void { const t = this.turret; this.tv.push(t ? 1 : 0, t ? t[0] : 0, t ? t[1] : 0) }
   private start = 0
   /** Triangle; the normal points away from `ref` (a point inside the part) */
   private tri(a: V3, b: V3, c: V3, p: number, ref: V3): void {
@@ -44,7 +53,7 @@ class Builder {
     const cx = (a[0] + b[0] + c[0]) / 3 - ref[0], cy = (a[1] + b[1] + c[1]) / 3 - ref[1], cz = (a[2] + b[2] + c[2]) / 3 - ref[2]
     // Facing outwards, and wound counter-clockwise seen from outside (so back faces can be culled)
     if (nx * cx + ny * cy + nz * cz < 0) { nx = -nx; ny = -ny; nz = -nz; const t = b; b = c; c = t }
-    for (const v of [a, b, c]) { this.pos.push(v[0], v[1], v[2]); this.nrm.push(nx, ny, nz); this.paint.push(p) }
+    for (const v of [a, b, c]) { this.pos.push(v[0], v[1], v[2]); this.nrm.push(nx, ny, nz); this.paint.push(p); this.tag() }
   }
   private begin(): void { this.start = this.pos.length / 3 }
   /** Smooth shading across the part's faces that meet at under ~50°; sharper edges stay crisp */
@@ -80,6 +89,7 @@ class Builder {
       this.pos.push(0, y, 0, Math.cos(a1) * rx, y, Math.sin(a1) * rz, Math.cos(a0) * rx, y, Math.sin(a0) * rz)
       for (let k = 0; k < 3; k++) this.nrm.push(0, 1, 0)
       this.paint.push(4, 5, 5)
+      this.tag(); this.tag(); this.tag()
     }
   }
   /** Box centred at (x, y, z) with size (w, h, d); optional tilt (radians, nose up) and yaw */
@@ -208,7 +218,7 @@ class Builder {
   done(air: boolean): Mesh {
     let len = 0
     for (let i = 2; i < this.pos.length; i += 3) len = Math.max(len, Math.abs(this.pos[i]) * 2)
-    return { pos: new Float32Array(this.pos), nrm: new Float32Array(this.nrm), paint: new Float32Array(this.paint), length: len || 1, air }
+    return { pos: new Float32Array(this.pos), nrm: new Float32Array(this.nrm), paint: new Float32Array(this.paint), tur: new Float32Array(this.tv), length: len || 1, air }
   }
 }
 
@@ -334,6 +344,7 @@ function make(kind: ModelKind): Mesh {
       b.box(0, 1.27, -2.9, 2.2, 0.04, 1.4, 2)
       for (const sx of [-1, 1]) b.box(sx * 1.45, 1.38, -2.4, 0.55, 0.26, 1.8, 3)
       const ty = 1.25
+      b.turret = [0, -0.4]
       b.plates(ty, 0.72, mv(WEDGE, -0.7), 0.9)
       b.plates(ty + 0.05, 0.55, rect(-1.35, 1.35, -3.45, -2.6), 0.94, 3)
       b.plates(ty + 0.1, 0.55, [[-0.45, 1.15], [0.45, 1.15], [0.38, 1.55], [-0.38, 1.55]], 0.9, 3)
@@ -346,6 +357,7 @@ function make(kind: ModelKind): Mesh {
         b.box(sx * 1.45, ty + 0.55, 0.15, 0.38, 0.24, 0.42, 2, 0.35, sx * 0.55)
         b.box(sx * 1.2, ty + 1.45, -2.7, 0.03, 1.5, 0.03, 2)
       }
+      b.turret = null
       return b.done(false)
     }
     case 'ifv': {
@@ -355,10 +367,12 @@ function make(kind: ModelKind): Mesh {
       b.box(0, 1.77, 2.3, 1.2, 0.04, 0.9, 2)
       const T = [[-0.95, -1.0], [0.95, -1.0], [1.05, 0.4], [0.65, 1.05], [-0.65, 1.05], [-1.05, 0.4]]
       const ty = 1.75
+      b.turret = [0.2, -0.2]
       b.plates(ty, 0.6, T, 0.82, 0, 0.2, -0.2)
       barrel(b, 0.2, ty + 0.32, 0.8, 4.0, 0.07, 2, 0, false)
       b.plates(ty + 0.1, 0.45, rect(-1.55, -1.15, -1.0, 0.4), 0.9, 3, 0.2, -0.2)
       hatch(b, 0.65, ty + 0.6, -0.7, 0.3, 0.15)
+      b.turret = null
       hatch(b, -0.9, ty, -2.2, 0.35, 0.05)
       hatch(b, 0.9, ty, -2.2, 0.35, 0.05)
       b.box(0, 1.15, -3.42, 1.3, 0.85, 0.06, 3)
@@ -370,9 +384,11 @@ function make(kind: ModelKind): Mesh {
       tyres(b, 7.6, 2.9, 4, 0.55, [0, 0, 0.5, 0.5])
       b.side([[-3.8, 0.55], [3.1, 0.55], [3.5, 0.85], [-3.8, 0.85]], -1.0, 1.0, 3)
       b.side([[-3.8, 0.8], [3.35, 0.8], [3.85, 1.2], [2.0, 1.95], [-3.75, 1.95], [-3.82, 1.75]], -1.45, 1.45)
+      b.turret = [0, 0.5]
       b.plates(1.95, 0.32, rect(-0.45, 0.45, 0.1, 0.9), 0.85, 3)
       barrel(b, 0, 2.15, 0.9, 2.7, 0.06, 2, 0, false)
       b.box(0.3, 2.42, 0.4, 0.2, 0.2, 0.3, 2)
+      b.turret = null
       for (const z of [-0.6, -1.6, -2.6]) b.box(0, 1.97, z, 1.6, 0.05, 0.5, 3)
       b.box(0, 1.35, -3.82, 1.2, 0.9, 0.06, 3)
       for (const sx of [-1, 1]) b.box(sx * 1.15, 2.6, -3.3, 0.03, 1.4, 0.03, 2)
@@ -384,16 +400,20 @@ function make(kind: ModelKind): Mesh {
       b.side([[-2.5, 0.55], [2.15, 0.55], [2.5, 0.95], [1.9, 1.2], [0.9, 1.25], [0.45, 1.85], [-2.4, 1.85], [-2.5, 1.6]], -1.1, 1.1)
       b.side([[0.9, 1.27], [0.45, 1.8], [0.38, 1.8], [0.84, 1.27]], -1.0, 1.0, 2)
       b.box(0, 2.2, -0.8, 0.14, 0.7, 0.14, 2)
+      b.turret = [0, -0.8]
       for (const x of [-0.16, 0.16]) b.lathe('z', [x, 2.6, -0.8], [[0.15, -0.8], [0.15, 0.85], [0, 0.86]], 1, 6, 1, 1, 0.06, false)
       b.box(0.35, 2.6, -0.75, 0.25, 0.3, 0.35, 2)
+      b.turret = null
       return b.done(false)
     }
     case 'recon': {
       // Wheeled scout: low hull, small turret, tall sensor mast
       tyres(b, 5.4, 2.5, 2, 0.5)
       b.side([[-2.7, 0.55], [2.3, 0.55], [2.7, 0.95], [1.5, 1.6], [-2.6, 1.6], [-2.7, 1.4]], -1.2, 1.2)
+      b.turret = [0, 0]
       b.plates(1.6, 0.4, [[-0.6, -0.6], [0.6, -0.6], [0.65, 0.3], [0.3, 0.75], [-0.3, 0.75], [-0.65, 0.3]], 0.82, 3)
       barrel(b, 0, 1.8, 0.6, 2.4, 0.05, 2, 0, false)
+      b.turret = null
       b.box(0, 2.6, -1.5, 0.1, 2.0, 0.1, 2)
       b.box(0, 3.65, -1.45, 0.7, 0.3, 0.35, 1)
       return b.done(false)
@@ -424,6 +444,7 @@ function make(kind: ModelKind): Mesh {
       tracks(b, 6.8, 3.3)
       b.side([[-3.4, 0.62], [3.0, 0.62], [3.45, 1.0], [2.2, 1.5], [-3.35, 1.5], [-3.42, 1.3]], -1.55, 1.55)
       const T = [[-1.0, -1.3], [1.0, -1.3], [1.1, 0.6], [0.65, 1.25], [-0.65, 1.25], [-1.1, 0.6]]
+      b.turret = [0, 0]
       b.plates(1.5, 0.95, T, 0.86)
       for (const sx of [-1, 1]) {
         b.box(sx * 1.25, 2.05, 0.1, 0.4, 0.22, 0.22, 2)
@@ -431,6 +452,7 @@ function make(kind: ModelKind): Mesh {
       }
       barrel(b, -0.45, 2.05, 1.0, 3.4, 0.05, 2, 0, false); barrel(b, 0.45, 2.05, 1.0, 3.4, 0.05, 2, 0, false)
       b.box(0, 2.85, -0.9, 1.7, 0.9, 0.1, 2, 0.3)
+      b.turret = null
       return b.done(false)
     }
     case 'mlrs': {
@@ -453,11 +475,13 @@ function make(kind: ModelKind): Mesh {
       // Self-propelled howitzer: big boxy turret at the back, very long gun raised over the nose
       tracks(b, 7.4, 3.4)
       b.side([[-3.7, 0.62], [3.15, 0.62], [3.7, 0.95], [2.4, 1.3], [-3.65, 1.3], [-3.72, 1.1]], -1.6, 1.6)
+      b.turret = [0, -1.2]
       b.plates(1.3, 1.35, [[-1.55, -3.5], [1.55, -3.5], [1.55, 0.4], [1.15, 1.0], [-1.15, 1.0], [-1.55, 0.4]], 0.92)
       b.plates(1.65, 0.75, [[-0.5, 0.9], [0.5, 0.9], [0.42, 1.35], [-0.42, 1.35]], 0.9, 3)
       barrel(b, 0, 2.0, 1.2, 8.4, 0.15, 3, 0.15)
       hatch(b, 0.8, 2.65, -1.6, 0.4, 0.2)
       b.box(-0.8, 2.75, -0.8, 0.4, 0.25, 0.5, 2)
+      b.turret = null
       return b.done(false)
     }
     case 'drone':
@@ -558,6 +582,40 @@ function make(kind: ModelKind): Mesh {
       b.box(0, 0, -1.4, 0.9, 0.04, 0.4, 1); b.box(0, 0, -1.4, 0.04, 0.9, 0.4, 1)
       b.box(0, 0, 0.4, 0.5, 0.03, 0.3, 1); b.box(0, 0, 0.4, 0.03, 0.5, 0.3, 1)
       return b.done(true)
+    // Missiles: white bodies, the class colour on the nose (paint 0), each with its own shape
+    case 'mAtgm':
+      // Short, fat body with a big cruciform wing in the middle and a tracker flare at the tail
+      b.lathe('z', [0, 0, 0], [[0.06, -0.6], [0.11, -0.5], [0.11, 0.35], [0.09, 0.5], [0, 0.6]], 1, 8, 1, 1, 0, false)
+      b.lathe('z', [0, 0, 0], [[0.1, 0.3], [0.1, 0.5], [0, 0.62]], 0, 8, 1, 1, 0, false)
+      b.box(0, 0, -0.05, 0.75, 0.025, 0.22, 1); b.box(0, 0, -0.05, 0.025, 0.75, 0.22, 1)
+      return b.done(true)
+    case 'mSam':
+      // Shoulder / short-range SAM: thin and long, small canards at the nose, fins at the tail
+      b.lathe('z', [0, 0, 0], [[0.05, -0.8], [0.06, -0.7], [0.06, 0.6], [0, 0.85]], 1, 8, 1, 1, 0, false)
+      b.lathe('z', [0, 0, 0], [[0.06, 0.45], [0.06, 0.62], [0, 0.85]], 0, 8, 1, 1, 0, false)
+      b.box(0, 0, 0.45, 0.28, 0.02, 0.1, 1); b.box(0, 0, 0.45, 0.02, 0.28, 0.1, 1)
+      b.box(0, 0, -0.68, 0.36, 0.02, 0.14, 1); b.box(0, 0, -0.68, 0.02, 0.36, 0.14, 1)
+      return b.done(true)
+    case 'mSamBig':
+      // Long-range SAM: big, long body with a sharp nose and large tail fins
+      b.lathe('z', [0, 0, 0], [[0.16, -2.6], [0.2, -2.4], [0.2, 1.6], [0.1, 2.3], [0, 2.6]], 1, 10, 1, 1, 0, false)
+      b.lathe('z', [0, 0, 0], [[0.18, 1.5], [0.18, 1.8], [0.1, 2.3], [0, 2.6]], 0, 10, 1, 1, 0, false)
+      b.box(0, 0, -2.2, 1.0, 0.04, 0.5, 1); b.box(0, 0, -2.2, 0.04, 1.0, 0.5, 1)
+      return b.done(true)
+    case 'mAam':
+      // Air-to-air: slender, long strakes along the body, delta fins at the tail
+      b.lathe('z', [0, 0, 0], [[0.07, -1.5], [0.08, -1.4], [0.08, 1.1], [0, 1.5]], 1, 8, 1, 1, 0, false)
+      b.lathe('z', [0, 0, 0], [[0.08, 0.9], [0.08, 1.15], [0, 1.5]], 0, 8, 1, 1, 0, false)
+      b.box(0, 0, 0.1, 0.3, 0.02, 1.4, 1); b.box(0, 0, 0.1, 0.02, 0.3, 1.4, 1)
+      b.box(0, 0, -1.3, 0.55, 0.02, 0.3, 1); b.box(0, 0, -1.3, 0.02, 0.55, 0.3, 1)
+      return b.done(true)
+    case 'mAsm':
+      // Air-to-ground: heavy body with flat pop-out wings
+      b.lathe('z', [0, 0, 0], [[0.14, -1.6], [0.18, -1.45], [0.18, 1.0], [0.12, 1.45], [0, 1.6]], 1, 8, 1, 1, 0, false)
+      b.lathe('z', [0, 0, 0], [[0.17, 0.9], [0.17, 1.1], [0.12, 1.45], [0, 1.6]], 0, 8, 1, 1, 0, false)
+      b.box(0, 0, -0.1, 1.5, 0.04, 0.4, 1)
+      b.box(0, 0, -1.4, 0.6, 0.03, 0.25, 1); b.box(0, 0, -1.4, 0.03, 0.6, 0.25, 1)
+      return b.done(true)
     case 'bomb':
       b.lathe('z', [0, 0, 0], [[0.15, -1.2], [0.28, -0.8], [0.33, 0.2], [0.25, 1.0], [0, 1.4]], 1, 10)
       b.box(0, 0, -1.2, 1.0, 0.05, 0.5, 1); b.box(0, 0, -1.2, 0.05, 1.0, 0.5, 1)
@@ -597,9 +655,9 @@ export function modelOf(unitId: number): { kind: ModelKind; length: number } {
   return { kind: k === 'infantry' ? (`inf${squadSize(unitId)}` as ModelKind) : k, length: k === 'infantry' ? 4 : len }
 }
 
-const ALL: ModelKind[] = ['tank', 'ifv', 'apc', 'atgm', 'recon', 'drone', 'truck', 'sam', 'shorad', 'mlrs', 'mortar', 'arty', 'heli', 'attackHeli', 'jet', 'bomber', 'cargoPlane', 'shell', 'missile', 'rocket', 'bomb']
+const ALL: ModelKind[] = ['mAtgm', 'mSam', 'mSamBig', 'mAam', 'mAsm', 'tank', 'ifv', 'apc', 'atgm', 'recon', 'drone', 'truck', 'sam', 'shorad', 'mlrs', 'mortar', 'arty', 'heli', 'attackHeli', 'jet', 'bomber', 'cargoPlane', 'shell', 'missile', 'rocket', 'bomb']
 export interface RenderMesh {
-  pos: Float32Array; nrm: Float32Array; accent: Float32Array; length: number
+  pos: Float32Array; nrm: Float32Array; accent: Float32Array; tur: Float32Array; length: number
   /** Size used to keep units the same size on screen when zoomed out: a ground unit's footprint (its shadow,
    *  so a long gun barrel doesn't make the tank look small), an aircraft's length */
   body: number
@@ -610,7 +668,7 @@ export function renderMesh(k: ModelKind): RenderMesh {
   const m = mesh(k)
   let foot = 0
   for (let i = 0; i < m.paint.length; i++) if (m.paint[i] === 5) foot = Math.max(foot, Math.abs(m.pos[i * 3 + 2]) * 2, Math.abs(m.pos[i * 3]) * 2)
-  return { air: m.air, body: m.air || !foot ? m.length : foot, pos: m.pos, nrm: m.nrm, accent: m.paint.map((p) => (p === 1 ? 1 : p === 2 ? -1 : p === 3 ? -0.25 : p === 4 ? -2 : p === 5 ? -3 : p === 6 ? 2 : p === 7 ? 3 : p === 8 ? 0.35 : p === 9 ? 5 : p === 10 ? 6 : 0)), length: m.length }
+  return { tur: m.tur, air: m.air, body: m.air || !foot ? m.length : foot, pos: m.pos, nrm: m.nrm, accent: m.paint.map((p) => (p === 1 ? 1 : p === 2 ? -1 : p === 3 ? -0.25 : p === 4 ? -2 : p === 5 ? -3 : p === 6 ? 2 : p === 7 ? 3 : p === 8 ? 0.35 : p === 9 ? 5 : p === 10 ? 6 : 0)), length: m.length }
 }
 /** The vehicle, aircraft and shell models (squads are made when first needed) */
 export const MODELS = Object.fromEntries(ALL.map((k) => [k, renderMesh(k)])) as Record<string, RenderMesh>

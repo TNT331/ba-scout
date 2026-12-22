@@ -172,7 +172,7 @@ export function terrainMesh(m: MapData): { pos: Float32Array; nrm: Float32Array;
   return { pos, nrm, idx }
 }
 
-type Mesh = { pos: Float32Array; nrm: Float32Array; shade: Float32Array }
+type Mesh = { pos: Float32Array; nrm: Float32Array; shade: Float32Array; bid?: Float32Array; along?: Float32Array }
 
 /** Buildings as rotated boxes (top and four walls) */
 export function buildingMesh(m: MapData): Mesh {
@@ -181,10 +181,15 @@ export function buildingMesh(m: MapData): Mesh {
   const n = b.length / 6
   // 5 faces of 6 vertices per box
   const pos = new Float32Array(n * 90), nrm = new Float32Array(n * 90), shade = new Float32Array(n * 30)
-  let v = 0
+  // Which building each vertex belongs to, and where it is along the building's long side (0..1), for colouring
+  // a building by the players holding it (split in equal stripes when several do)
+  const bid = new Float32Array(n * 30), along = new Float32Array(n * 30)
+  let v = 0, cur = 0, cw = 1, cd = 1
   const quad = (a: number[], bb: number[], c: number[], d: number[], nx: number, ny: number, nz: number, s: number): void => {
     for (const p of [a, bb, c, a, c, d]) {
-      pos.set(p, v * 3)
+      bid[v] = cur
+      along[v] = p[3]
+      pos.set(p.slice(0, 3), v * 3)
       nrm[v * 3] = nx
       nrm[v * 3 + 1] = ny
       nrm[v * 3 + 2] = nz
@@ -197,7 +202,8 @@ export function buildingMesh(m: MapData): Mesh {
     const base = m.heightAt(cx, cz) - 1
     const top = base + 1 + h
     const s = 0.85 + ((i * 7) % 11) * 0.015
-    const at = (lx: number, y: number, lz: number): number[] => [cx + lx * cos + lz * sin, y, cz - lx * sin + lz * cos]
+    cur = i; cw = w; cd = d
+    const at = (lx: number, y: number, lz: number): number[] => [cx + lx * cos + lz * sin, y, cz - lx * sin + lz * cos, cw >= cd ? lx / cw + 0.5 : lz / cd + 0.5]
     const x = w / 2, z = d / 2
     quad(at(-x, top, -z), at(-x, top, z), at(x, top, z), at(x, top, -z), 0, 1, 0, s + 0.1)
     quad(at(-x, base, -z), at(-x, top, -z), at(x, top, -z), at(x, base, -z), -sin, 0, -cos, s)
@@ -205,7 +211,7 @@ export function buildingMesh(m: MapData): Mesh {
     quad(at(-x, base, z), at(-x, top, z), at(-x, top, -z), at(-x, base, -z), -cos, 0, sin, s)
     quad(at(x, base, -z), at(x, top, -z), at(x, top, z), at(x, base, z), cos, 0, -sin, s)
   }
-  return { pos, nrm, shade }
+  return { pos, nrm, shade, bid, along }
 }
 
 /** For assets without buildings.bin: runs of building pixels along each row, merged when their heights are close */
