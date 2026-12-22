@@ -140,7 +140,9 @@ def build(slug, scene, bundle_path, mission_path, out_root):
     settings, bake = find_settings(bundle_path)
     if not settings: raise SystemExit('no MapSettings / bake in ' + bundle_path)
     W, H = bake['m_Width'], bake['m_Height']
-    a = np.frombuffer(bake['image data'], dtype='<f4').reshape(H, W, 4)[::-1]  # Unity rows are bottom-up
+    # Unity stores texture rows bottom-up (row 0 = v 0), and the bake's v runs with the game's Z, so row 0 is already z = 0
+    # (checked with vehicles on roads in 3 replays: flipping it put them off the roads)
+    a = np.frombuffer(bake['image data'], dtype='<f4').reshape(H, W, 4)
     maxh = float(settings['MaxHeight']); size = (settings['MapSize']['x'], settings['MapSize']['y'])
     h = a[..., 0].astype('f4') * maxh
     gt = np.rint(a[..., 1] * 30).astype('i2')
