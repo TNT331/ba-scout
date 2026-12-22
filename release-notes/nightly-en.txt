@@ -1,3 +1,4 @@
+Improved: replay map sounds are louder, and explosions now have a sharp crack and a rumble you can hear on laptop speakers
 New: quiet battle sounds on the replay map (shots, missile launches, explosions, hits, kills, smoke, helicopters and jets), only for what is on screen while the replay plays; a speaker button mutes them and remembers your choice
 New: My decks page in the sidebar (moved from your profile). Remove a deck of the signed-in account, with a confirmation; BA Scout keeps a copy in its removed-decks folder
 New: 2D replay map shows simple symbols for each unit type, and each unit's own game icon when you zoom right in
