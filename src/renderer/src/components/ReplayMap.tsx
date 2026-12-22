@@ -10,6 +10,28 @@ import { MapRenderer, type Camera } from '../replaymap/renderer'
 import { FrameBuilder, type PileAt, type UnitAt } from '../replaymap/frame'
 import { buildAtlas } from '../replaymap/icons'
 import { t } from '../lib/i18n'
+import { iconRatio, unitIconOf } from '@shared/replay/unitIcons'
+
+interface KillSide { player: string; unit: string; color: string; icon: string | null; cost: number }
+
+/** One side of a kill: player name, unit icon (or name) in the player's colour, the unit's points */
+function KillUnit({ s, name }: { s: KillSide; name: 'left' | 'right' }): React.JSX.Element {
+  const label = <b style={{ color: s.color }}>{s.player}</b>
+  return (
+    <>
+      {name === 'left' && label}
+      <span className="rmap-ku" title={s.unit}>
+        {s.icon ? (
+          <i style={{ width: 18 * Math.min(3, iconRatio(s.icon)), background: s.color, WebkitMaskImage: `url(unit-icons/${s.icon}.png)`, maskImage: `url(unit-icons/${s.icon}.png)` }} />
+        ) : (
+          <em style={{ color: s.color }}>{s.unit}</em>
+        )}
+        <small>{s.cost}</small>
+      </span>
+      {name === 'right' && label}
+    </>
+  )
+}
 
 const SPEEDS = [1, 2, 4, 8, 16]
 const clock = (s: number): string => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
@@ -64,20 +86,25 @@ export function ReplayMap({ fid, r, time, onTime, full, onFull }: { fid: string;
 
   const frames = useMemo(() => (map && scene ? new FrameBuilder(r, scene, map) : null), [map, scene, r])
 
-  // Kill feed: the last 5 kills of the past 12 s, newest on top, in the players' colours
+  // Kill feed (like the replay overlay's): killer [unit icon] ⌖ [unit icon] victim, each unit with its points;
+  // the last 5 kills of the past 12 s, newest on top, in the players' colours
   const feed = useMemo(() => {
     if (!frames) return []
-    const col = (net: number | null): string => {
-      const u = net != null ? r.units.find((x) => x.net === net) : undefined
-      return (u && frames.playerColor.get(u.owner)) || '#9aa3ad'
+    const byNet = new Map(r.units.map((u) => [u.net, u]))
+    const pname = new Map(r.players.map((p) => [p.id, p.name]))
+    const side = (net: number | null): KillSide | null => {
+      const u = net != null ? byNet.get(net) : undefined
+      if (!u) return null
+      return { player: pname.get(u.owner) || '?', unit: u.name, color: frames.playerColor.get(u.owner) || '#9aa3ad', icon: unitIconOf(u.unitId, u.options, u.cost), cost: u.cost }
     }
     return r.deaths
       .map((d, i) => ({ ...d, i }))
       .filter((d) => d.t <= time && time - d.t < 12)
       .slice(-5)
       .reverse()
-      .map((d) => ({ i: d.i, killer: d.killer != null ? names.get(d.killer)?.name || '?' : '?', victim: names.get(d.victim)?.name || '?', kc: col(d.killer), vc: col(d.victim), fade: time - d.t > 9 ? Math.max(0, (12 - (time - d.t)) / 3) : 1 }))
-  }, [frames, r, names, time])
+      .map((d) => ({ i: d.i, killer: side(d.killer), victim: side(d.victim), fade: time - d.t > 9 ? Math.max(0, (12 - (time - d.t)) / 3) : 1 }))
+      .filter((k) => k.victim)
+  }, [frames, r, time])
 
 
   // Renderer on the canvas; frame the zones
@@ -295,10 +322,13 @@ export function ReplayMap({ fid, r, time, onTime, full, onFull }: { fid: string;
       {feed.length > 0 && (
         <div className="rmap-feed">
           {feed.map((k) => (
-            <div key={k.i} style={{ opacity: k.fade }}>
-              <b style={{ color: k.kc }}>{k.killer}</b>
-              <i>›</i>
-              <b style={{ color: k.vc }}>{k.victim}</b>
+            <div key={k.i} className="rmap-kill" style={{ opacity: k.fade }}>
+              {k.killer && <KillUnit s={k.killer} name="left" />}
+              <svg className="rmap-kx" viewBox="0 0 24 24" aria-hidden>
+                <circle cx="12" cy="12" r="7" fill="none" stroke="#e9eef2" strokeWidth="2" />
+                <path d="M12 2v6M12 16v6M2 12h6M16 12h6" stroke="#e9eef2" strokeWidth="2" />
+              </svg>
+              <KillUnit s={k.victim!} name="right" />
             </div>
           ))}
         </div>

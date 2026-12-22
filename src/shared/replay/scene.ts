@@ -67,6 +67,8 @@ export interface ReplayScene {
   tracks: Map<number, UnitTrack>
   /** Health over time per unit: [time, hit points] (the game's own number; full health is the first value) */
   health?: Map<number, [number, number][]>
+  /** A unit popped its smoke screen (ability ammo 268): [time, net]. Vehicles only */
+  unitSmoke?: [number, number][]
   shots: Shot[]
   missiles: Missile[]
   zones: ZoneOwner[]
@@ -182,6 +184,8 @@ export function readScene(stream: Uint8Array, view: ReplayView): ReplayScene {
   const owners = new Map<number, 0 | 1 | null>()
   const piles = new Map<number, Pile>()
   const health = new Map<number, [number, number][]>()
+  const unitSmoke: [number, number][] = []
+  const lastSmoke = new Map<number, number>()
   const allPiles: Pile[] = []
   const spawnOf = new Map(view.units.map((u) => [u.net, u.spawn]))
   let low = Infinity
@@ -357,6 +361,22 @@ export function readScene(stream: Uint8Array, view: ReplayView): ReplayScene {
           path.end = ms
           live.delete(path.net)
         }
+      } else if (a === 0x02 && b === 0xaa) {
+        // Unit abilities (method from BA-Briefing, MIT): the smoke screen is a one-shot ability; an update without
+        // field 2 holding an entry whose field 1 is 1 means it was just used
+        const r = new Reader(p)
+        r.pos = 4
+        const id = signed(r)
+        if (!units.has(id) || lastSmoke.get(id) === ms) continue
+        r.varint() // component address
+        const bytes = r.varint() - 1
+        if (bytes <= 0 || bytes !== p.length - r.pos) continue
+        const fields = [...new Reader(r.take(bytes)).fields()]
+        if (fields.some(([tag, v]) => tag === 2 && typeof v === 'number' && v !== 0)) continue
+        if (fields.some(([tag, v]) => tag === 1 && v instanceof Uint8Array && int(message(v), 1) === 1)) {
+          unitSmoke.push([ms, id])
+          lastSmoke.set(id, ms)
+        }
       } else if (a === 0x02 && b === 0x64) {
         const r = new Reader(p)
         r.pos = 4
@@ -414,5 +434,5 @@ export function readScene(stream: Uint8Array, view: ReplayView): ReplayScene {
     .filter((q) => !q.falling)
     .map((q) => ({ net: q.net, player: q.player, x: q.x, y: q.y, z: q.z, born: sec(q.born), end: q.end == null ? null : sec(q.end), stock: q.stock.map(([t, kg]) => [sec(t), kg] as [number, number]), used: q.used.map(([a2, b2]) => [sec(a2), sec(b2)] as [number, number]), destroyed: q.destroyed }))
   for (const h of health.values()) for (const x of h) x[0] += offset
-  return { tracks, shots, missiles, zones, supplies, health }
+  return { tracks, shots, missiles, zones, supplies, health, unitSmoke: unitSmoke.map(([ms, id]) => [sec(ms), id] as [number, number]) }
 }

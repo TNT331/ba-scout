@@ -33,6 +33,8 @@ const smokeOf = (id: number): { r: number; s: number } => {
   const name = String(AMMO[String(id)]?.[0] ?? '')
   return { r: id === 73 ? 30 : 50, s: /^(81|82|120)mm/.test(name) ? 30 : 40 }
 }
+/** Vehicle smoke screen (ability ammo 268): radius (m) and how long it lasts (s), BA-Units game data via BA-Briefing */
+const UNIT_SMOKE = { r: 35, s: 30 }
 /** Shot lines (who is shooting at what) stay this long (s) */
 const FIRE_S = 2
 const BLAST: [number, number, number] = [1, 0.65, 0.3]
@@ -262,8 +264,17 @@ export class FrameBuilder {
     }
     let yaw = this.facing.get(net)
     let pitch = 0
-    // Facing: the way it moved, looking back until it has moved more than 2 m (1, 2, 4 … 16 s)
-    for (let back = 1; back <= 16; back *= 2) {
+    // Facing: the way it is going right now (the path's direction around this moment, so the hull doesn't lag behind
+    // and slide sideways); standing still, the way it last moved (looking back 1, 2, 4 … 16 s)
+    let moving = false
+    {
+      const a = [0, 0, 0], b = [0, 0, 0]
+      if (trackAt(tr, Math.max(tr.t[0], t - 0.4), a) && trackAt(tr, Math.min(tr.t[tr.t.length - 1], t + 0.4), b)) {
+        const dx = b[0] - a[0], dz = b[2] - a[2], d = Math.hypot(dx, dz)
+        if (d > 0.6) { yaw = Math.atan2(dx, dz); pitch = Math.max(-0.5, Math.min(0.5, Math.atan2(b[1] - a[1], d))); moving = true }
+      }
+    }
+    if (!moving) for (let back = 1; back <= 16; back *= 2) {
       if (!trackAt(tr, Math.max(tr.t[0], t - back), q)) break
       const dx = p[0] - q[0], dz = p[2] - q[2], dy = p[1] - q[1], d = Math.hypot(dx, dz)
       if (d > 2) {
@@ -290,7 +301,7 @@ export class FrameBuilder {
     if (prev && t > prev[2] && t - prev[2] < 3) {
       let y = prev[0]
       vel = prev[1]
-      const w = air ? 2.2 : 3.2, max = air ? 1.2 : 1.75
+      const w = air ? 2.2 : 6, max = air ? 1.2 : 2.6
       for (let left = t - prev[2]; left > 1e-4; left -= 0.02) {
         const h = Math.min(0.02, left)
         let d = yaw - y
@@ -671,6 +682,7 @@ export class FrameBuilder {
             const sx2 = p[0] + (tx - p[0]) * Math.max(0, f1 - 0.35), sy2 = p[1] + 2 + (ty - p[1]) * Math.max(0, f1 - 0.35), sz2 = p[2] + (tz - p[2]) * Math.max(0, f1 - 0.35)
             trails.push({ pts: [hx, hy, hz, sx2, sy2, sz2], r: 0.82, g: 0.83, b: 0.85, a: 0.35, width: 1.1 })
             trails.push({ pts: [hx, hy, hz, bx, by, bz], r: 1, g: 0.85, b: 0.55, a: 0.9, width: 1.4 })
+            shell(s.kind === 'rocket' ? 'rocket' : 'shell', hx, hy, hz, tx - p[0], ty - p[1], tz - p[2], s.kind === 'rocket' ? 0.4 : 0.35)
           }
         } else if (f0 < 1) {
           const hx = p[0] + (tx - p[0]) * f1, hy = p[1] + 2 + (ty - p[1]) * f1, hz = p[2] + (tz - p[2]) * f1
@@ -701,8 +713,13 @@ export class FrameBuilder {
             shell(cl.kind, p[0], p[1], p[2], p[0] - q[0], p[1] - q[1], p[2] - q[2], cl.scale, cl.col)
           }
           const pts: number[] = [p[0], p[1], p[2]]
+          // At most 400 m long: very fast missiles (long-range SAMs) would otherwise draw kilometres
+          let len = 0
           for (let k = 1; k <= 15; k++) {
             if (!trackAt(tr, tNow - k * 0.2, q)) break
+            const n = pts.length
+            len += Math.hypot(q[0] - pts[n - 3], q[1] - pts[n - 2], q[2] - pts[n - 1])
+            if (len > 400) break
             pts.push(q[0], q[1], q[2])
           }
           trails.push({ pts, r: 0.85, g: 0.86, b: 0.88, a: 0.55 * fade, width: 2.5 })
@@ -733,6 +750,44 @@ export class FrameBuilder {
       if (!l.some((c) => c === info.color)) l.push(info.color)
       held.set(b, l)
     }
+    // Occupied buildings: a glowing outline in the shape of the building (roof edge, corners, foot), split
+    // between the players inside like the walls
+    if (this.map.boxes) {
+      const B = this.map.boxes
+      for (const [bi, cols] of held) {
+        const [cx, cz, w, d, yaw, hgt] = B.subarray(bi * 6, bi * 6 + 6)
+        const cs = Math.cos(yaw), sn = Math.sin(yaw)
+        const g = this.map.heightAt(cx, cz)
+        const corner = (i: number): [number, number] => {
+          const lx = (i === 0 || i === 3 ? -1 : 1) * w / 2, lz = (i < 2 ? -1 : 1) * d / 2
+          return [cx + lx * cs + lz * sn, cz - lx * sn + lz * cs]
+        }
+        const per = 2 * (w + d)
+        const at = (u: number): [number, number] => {
+          let s = ((u % 1) + 1) % 1 * per
+          for (let i = 0; i < 4; i++) {
+            const e = i % 2 === 0 ? w : d
+            if (s <= e || i === 3) { const a = corner(i), b = corner((i + 1) % 4), f = Math.min(1, s / e); return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f] }
+            s -= e
+          }
+          return corner(0)
+        }
+        const fr = [0, w / per, (w + d) / per, (2 * w + d) / per, 1]
+        cols.forEach((c, j) => {
+          const u0 = j / cols.length, u1 = (j + 1) / cols.length
+          for (const y of [g + hgt + 0.3, g + 0.4]) {
+            const pts: number[] = []
+            const us = [u0, ...fr.filter((f) => f > u0 && f < u1), u1]
+            for (const u of us) { const [x, z] = at(u); pts.push(x, y, z) }
+            trails.push({ pts, r: Math.min(1, c[0] + 0.12), g: Math.min(1, c[1] + 0.12), b: Math.min(1, c[2] + 0.12), a: y > g + 1 ? 0.95 : 0.5, width: y > g + 1 ? 2.2 : 1.6, flat: true })
+          }
+        })
+        for (let i = 0; i < 4; i++) {
+          const [x, z] = corner(i), c = cols[Math.min(cols.length - 1, Math.floor((fr[i] + 1e-6) * cols.length))]
+          trails.push({ pts: [x, g + hgt + 0.3, z, x, g + 0.4, z], r: c[0], g: c[1], b: c[2], a: 0.6, width: 1.4, flat: true })
+        }
+      }
+    }
     for (const u of units) {
       if (inside.has(u.net)) continue
       const info = this.unit.get(u.net)!
@@ -742,15 +797,17 @@ export class FrameBuilder {
         const tr = this.scene.tracks.get(u.net)!
         const pts: number[] = [u.x, u.y + 0.5, u.z]
         let moved = 0
-        // Aircraft leave a longer, thinner trail of the last 15 s
+        // Trails of the last few seconds, at most ~1.2 km long (fast jets would draw across half the map)
         const jet = isJet(info.model)
-        const back = info.air ? (jet ? 15 : 10) : 20
+        const back = info.air ? (jet ? 5 : 6) : 12
+        const maxLen = info.air ? 1200 : 400
         const dt = info.air ? 0.25 : 1 // aircraft: fine steps so curves stay round
         for (let k = 1; k <= back / dt; k++) {
           if (!trackAt(tr, t - k * dt, q)) break
           const n = pts.length
           const step = Math.hypot(q[0] - pts[n - 3], q[2] - pts[n - 1])
           if (step > (info.air ? 700 * dt : 150)) break // got out of a vehicle: not a drive
+          if (moved + step > maxLen) break
           moved += step
           pts.push(q[0], q[1] + 0.5, q[2])
         }
@@ -816,6 +873,20 @@ export class FrameBuilder {
       const used = s.used.some(([a, b]) => t >= a && t < b)
       decal(s.x, y, s.z, SUPPLY_RANGE, 0, 4, used ? ((t * 0.5) % 1) + 0.001 : 0, [c[0] * 0.8 + 0.15, c[1] * 0.8 + 0.15, c[2] * 0.8 + 0.15])
     }
+    // Vehicle smoke screens (the smoke ability): a 35 m cloud just in front of the vehicle for 30 s (BA-Units game data,
+    // via BA-Briefing; to confirm in our game files)
+    if (opts.effects && this.scene.unitSmoke)
+      for (const [t0, net] of this.scene.unitSmoke) {
+        if (t < t0 || t > t0 + UNIT_SMOKE.s) continue
+        const u = this.unit.get(net), tr = this.scene.tracks.get(net)
+        if (!u || u.air || u.model.startsWith('inf') || !tr || !trackAt(tr, t0, p)) continue
+        let yaw = NaN
+        for (const back of [1, 2, 4, 8]) if (trackAt(tr, t0 - back, q) && Math.hypot(p[0] - q[0], p[2] - q[2]) > 2) { yaw = Math.atan2(p[0] - q[0], p[2] - q[2]); break }
+        const x = p[0] + (Number.isFinite(yaw) ? Math.sin(yaw) * 7 : 0), z = p[2] + (Number.isFinite(yaw) ? Math.cos(yaw) * 7 : 0)
+        const y = this.map.heightAt(x, z)
+        for (const [k, h] of [[0, 1], [0.5, 6], [1, 12]])
+          decals.push({ x, y: y + h, z, radius: UNIT_SMOKE.r * (1 - k * 0.18), minPx: 0, type: 10, p: (t - t0) / UNIT_SMOKE.s, r: ((net % 97) * 0.618 + k) % 1, g: k, b: 0 })
+      }
     // Artillery fire missions on the ground, from the first round fired until about the last one lands
     if (opts.effects)
       for (const m of this.missions) {

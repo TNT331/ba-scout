@@ -4517,22 +4517,48 @@ body.winter .content::after {
   gap: 2px;
   pointer-events: none;
 }
-.rmap-feed div {
+.rmap-kill {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 2px 7px;
-  border-radius: 4px;
-  background: rgba(14, 16, 21, 0.72);
+  gap: 7px;
+  padding: 3px 9px;
+  border-radius: 5px;
+  background: rgba(14, 19, 27, 0.7);
   font-size: 11px;
   white-space: nowrap;
 }
-.rmap-feed b {
+.rmap-kill b {
+  font-weight: 600;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+}
+.rmap-ku {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.rmap-ku i {
+  display: block;
+  height: 18px;
+  -webkit-mask-size: contain;
+  mask-size: contain;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  mask-position: center;
+}
+.rmap-ku em {
+  font-style: normal;
   font-weight: 600;
 }
-.rmap-feed i {
-  font-style: normal;
+.rmap-ku small {
+  font-size: 9.5px;
   color: var(--dim);
+  font-variant-numeric: tabular-nums;
+}
+.rmap-kx {
+  flex: none;
+  width: 13px;
+  height: 13px;
 }
 .rmap-tip {
   position: absolute;

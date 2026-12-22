@@ -300,12 +300,18 @@ function make(kind: ModelKind): Mesh {
       b.wing(-14.5, 2.6, 3.4, 7, 1.4, 1.8, 0, 0.3)
       b.side([[-11, 2.0], [-15, 2.2], [-17.5, 8.0], [-14.5, 8.0]], -0.18, 0.18, 0)
       return b.done(true)
+    // Unguided rounds in real-looking paint (11 steel, 12 olive drab, 13 brass): shells are short and stubby with a
+    // pointed nose and a brass driving band; rockets long and thin with tail fins. Missiles are white (below)
     case 'shell':
-      b.lathe('z', [0, 0, 0], [[0.1, -0.6], [0.12, -0.5], [0.12, 0.25], [0.07, 0.55], [0, 0.7]], 1, 8)
+      b.lathe('z', [0, 0, 0], [[0.09, -0.42], [0.1, -0.36], [0.1, 0.08], [0.085, 0.2], [0.05, 0.3]], 12, 10, 1, 1, 0, false)
+      b.lathe('z', [0, 0, 0], [[0.104, -0.3], [0.104, -0.2]], 13, 10, 1, 1, 0, false)
+      b.lathe('z', [0, 0, 0], [[0.05, 0.3], [0.03, 0.37], [0, 0.42]], 11, 10, 1, 1, 0, false)
+      b.lathe('z', [0, 0, 0], [[0, -0.42], [0.09, -0.42]], 11, 10, 1, 1, 0, false)
       return b.done(true)
     case 'rocket':
-      b.lathe('z', [0, 0, 0], [[0.08, -1.25], [0.1, -1.1], [0.1, 0.9], [0.05, 1.25], [0, 1.35]], 1, 8)
-      b.box(0, 0, -1.05, 0.5, 0.03, 0.3, 1); b.box(0, 0, -1.05, 0.03, 0.5, 0.3, 1)
+      b.lathe('z', [0, 0, 0], [[0.07, -1.25], [0.08, -1.15], [0.08, 0.95], [0.05, 1.2], [0, 1.35]], 12, 8, 1, 1, 0, false)
+      b.lathe('z', [0, 0, 0], [[0.081, 0.6], [0.081, 0.75]], 13, 8, 1, 1, 0, false)
+      b.box(0, 0, -1.05, 0.42, 0.025, 0.3, 11); b.box(0, 0, -1.05, 0.025, 0.42, 0.3, 11)
       return b.done(true)
     case 'missile':
       b.lathe('z', [0, 0, 0], [[0.12, -1.65], [0.15, -1.5], [0.15, 1.1], [0.1, 1.5], [0, 1.75]], 1, 10)
@@ -347,8 +353,10 @@ function make(kind: ModelKind): Mesh {
       b.box(0, 0, -1.4, 0.6, 0.03, 0.25, 1); b.box(0, 0, -1.4, 0.03, 0.6, 0.25, 1)
       return b.done(true)
     case 'bomb':
-      b.lathe('z', [0, 0, 0], [[0.15, -1.2], [0.28, -0.8], [0.33, 0.2], [0.25, 1.0], [0, 1.4]], 1, 10)
-      b.box(0, 0, -1.2, 1.0, 0.05, 0.5, 1); b.box(0, 0, -1.2, 0.05, 1.0, 0.5, 1)
+      // Fat olive bomb, yellow nose band, box tail
+      b.lathe('z', [0, 0, 0], [[0.12, -1.2], [0.27, -0.8], [0.33, 0.2], [0.25, 1.0], [0, 1.4]], 12, 12, 1, 1, 0, false)
+      b.lathe('z', [0, 0, 0], [[0.31, 0.45], [0.29, 0.65]], 13, 12, 1, 1, 0, false)
+      b.box(0, 0, -1.2, 1.0, 0.05, 0.5, 11); b.box(0, 0, -1.2, 0.05, 1.0, 0.5, 11)
       return b.done(true)
   }
   b.plates(0.3, 1.4, [[-1.2, -3], [1.2, -3], [1.2, 3], [-1.2, 3]], [[-1, -2.8], [1, -2.8], [1, 2.6], [-1, 2.6]])
@@ -477,7 +485,7 @@ export function renderMesh(k: ModelKind): RenderMesh {
   const m = mesh(k)
   let foot = 0
   for (let i = 0; i < m.paint.length; i++) if (m.paint[i] === 5) foot = Math.max(foot, Math.abs(m.pos[i * 3 + 2]) * 2, Math.abs(m.pos[i * 3]) * 2)
-  return { tur: m.tur, air: m.air, body: m.air || !foot ? m.length : foot, pos: m.pos, nrm: m.nrm, accent: m.paint.map((p) => (p === 1 ? 1 : p === 2 ? -1 : p === 3 ? -0.25 : p === 4 ? -2 : p === 5 ? -3 : p === 6 ? 2 : p === 7 ? 3 : p === 8 ? 0.35 : p === 9 ? 5 : p === 10 ? 6 : 0)), length: m.length }
+  return { tur: m.tur, air: m.air, body: m.air || !foot ? m.length : foot, pos: m.pos, nrm: m.nrm, accent: m.paint.map((p) => (p === 1 ? 1 : p === 2 ? -1 : p === 3 ? -0.25 : p === 4 ? -2 : p === 5 ? -3 : p === 6 ? 2 : p === 7 ? 3 : p === 8 ? 0.35 : p === 9 ? 5 : p === 10 ? 6 : p === 11 ? 1.2 : p === 12 ? 1.3 : p === 13 ? 1.4 : 0)), length: m.length }
 }
 /** The vehicle, aircraft and shell models (squads are made when first needed) */
 export const MODELS = Object.fromEntries(ALL.map((k) => [k, renderMesh(k)])) as Record<string, RenderMesh>

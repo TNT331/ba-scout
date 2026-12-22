@@ -46,6 +46,8 @@ export interface Trail {
   /** Opacity at the newest point; fades to 0 at the oldest */
   a: number
   width: number
+  /** Same opacity all along (outlines) */
+  flat?: boolean
 }
 
 /** A dot to draw: map position, colour, size in pixels, shape */
@@ -226,13 +228,14 @@ void main(){
   // Holographic look (after BA-Briefing): lit body in the player's colour, half see-through, glowing edges,
   // faint scan lines, fading out at the bottom like a projection on the ground
   vec3 base = v_acc > 4.5 ? vec3(0.1, 0.11, 0.12) : v_acc > 2.5 ? vec3(0.34, 0.24, 0.14) : v_acc > 1.5 ? vec3(0.64, 0.47, 0.28)
+    : v_acc > 1.15 ? (v_acc < 1.25 ? vec3(0.5, 0.52, 0.54) : v_acc < 1.35 ? vec3(0.4, 0.45, 0.27) : vec3(0.95, 0.72, 0.3))
     : v_acc < -0.5 ? v_c * 0.32 : v_acc < 0.0 ? v_c * 0.62 : mix(v_c, vec3(1.0), v_acc * 0.85);
   float lam = max(dot(n, u_sun), 0.0);
-  vec3 c = base * (0.18 + 0.85 * lam + 0.3 * (n.y * 0.5 + 0.5)) * 1.1 + base * 0.1 * smoothstep(0.7, 1.0, n.y);
+  vec3 c = base * (0.24 + 0.85 * lam + 0.3 * (n.y * 0.5 + 0.5)) * 1.15 + base * 0.1 * smoothstep(0.7, 1.0, n.y);
   c *= 1.0 - 0.2 * step(0.5, fract(gl_FragCoord.y / (3.0 * u_dpr)));
   float rim = pow(1.0 - abs(dot(n, V)), 2.0);
   c += mix(base, vec3(1.0), 0.35) * rim * 0.95;
-  float a = (0.34 + 0.22 * max(min(v_acc, 1.0), 0.0)) + 0.7 * rim;
+  float a = (0.44 + 0.24 * max(min(v_acc, 1.0), 0.0)) + 0.65 * rim;
   a *= mix(1.0, mix(0.45, 1.0, smoothstep(0.0, 0.5, v_h)), v_g);
   o = vec4(c, clamp(a, 0.0, 1.0) * u_alpha);
 }`
@@ -323,8 +326,19 @@ void main(){
     else sd = r - 0.96;
     float w = max(fwidth(sd), 0.004);
     float edge = 1.0 - smoothstep(w, w * 2.2, abs(sd + w * 1.5));
-    float along = v_t < 8.5 ? atan(v_uv.y, v_uv.x / max(k, 0.05)) : atan(v_uv.y, v_uv.x);
-    float dots = step(0.5, fract(along / 6.2831853 * (v_t < 8.5 ? 40.0 : 24.0)));
+    // Dashes spaced by distance along the outline (even on the long sides of a line), never closer than ~9 px
+    float s;
+    if (v_t < 7.5) {
+      float L = 1.0 - k, y = v_uv.y, x = v_uv.x;
+      if (abs(y) <= L) s = x > 0.0 ? y + L : 2.0 * L + 3.14159 * k + (L - y);
+      else if (y > L) s = 2.0 * L + atan(y - L, x) * k;
+      else { float ph = atan(y + L, x); if (ph < 0.0) ph += 6.2831853; s = 4.0 * L + 3.14159 * k + (ph - 3.14159) * k; }
+    } else {
+      float kk = v_t < 8.5 ? k : 1.0, ph = atan(v_uv.y * kk, v_uv.x);
+      s = ph * sqrt((1.0 + kk * kk) * 0.5);
+    }
+    float period = max(0.09, fwidth(v_uv.x) * 9.0);
+    float dots = step(0.5, fract(s / period));
     float cross = v_t > 8.5 ? (1.0 - smoothstep(w, w * 2.0, min(abs(v_uv.x), abs(v_uv.y)))) * step(r, 0.35) : 0.0;
     float fill = (1.0 - smoothstep(-w, 0.0, sd)) * 0.025;
     a = edge * dots * 0.32 + cross * 0.3 + fill; c = v_c;
@@ -696,7 +710,7 @@ export class MapRenderer {
       for (const tr of trails) {
         const n = tr.pts.length / 3
         for (let i = 0; i < n - 1; i++) {
-          const a0 = tr.a * (1 - i / (n - 1)), a1 = tr.a * (1 - (i + 1) / (n - 1))
+          const a0 = tr.flat ? tr.a : tr.a * (1 - i / (n - 1)), a1 = tr.flat ? tr.a : tr.a * (1 - (i + 1) / (n - 1))
           const p0 = [tr.pts[i * 3], tr.pts[i * 3 + 1], tr.pts[i * 3 + 2]], p1 = [tr.pts[i * 3 + 3], tr.pts[i * 3 + 4], tr.pts[i * 3 + 5]]
           const v = (side: number, end: number, a: number): void => { verts.push(...p0, ...p1, side, end, tr.r, tr.g, tr.b, a, tr.width) }
           v(-1, 0, a0); v(1, 0, a0); v(1, 1, a1)
