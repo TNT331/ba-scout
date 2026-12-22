@@ -22,8 +22,16 @@ export function DecksPanel(): React.JSX.Element | null {
   const [note, setNote] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [open, setOpen] = useState<string | null>(null)
+  // A copy or removal is running: the pop-up's buttons wait for it
+  const [busy, setBusy] = useState(false)
   useEffect(() => {
-    const load = (): void => void window.BA.decks().then(setS)
+    const load = (): void =>
+      void window.BA.decks()
+        .then(setS)
+        .catch((e) => {
+          setErr(String((e as Error)?.message || e))
+          setS((cur) => cur ?? { accounts: [] })
+        })
     load()
     return window.BA.on('decks:changed', load)
   }, [])
@@ -44,9 +52,10 @@ export function DecksPanel(): React.JSX.Element | null {
   const rows = s.accounts.flatMap((a) => a.decks.map((d) => ({ a, d }))).sort((x, y) => y.d.changed - x.d.changed)
 
   const send = async (to: DeckAccount): Promise<void> => {
-    if (!moving) return
+    if (!moving || busy) return
     const { acc, deck } = moving
     setErr(null)
+    setBusy(true)
     try {
       setS(await window.BA.transferDeck({ from: acc.id, file: deck.file, to: to.id }))
       setNote(
@@ -57,26 +66,29 @@ export function DecksPanel(): React.JSX.Element | null {
     } catch (e) {
       setErr(String((e as Error)?.message || e))
     }
+    setBusy(false)
     setMoving(null)
   }
 
   const remove = async (): Promise<void> => {
-    if (!removing) return
+    if (!removing || busy) return
     const { acc, deck } = removing
     setErr(null)
+    setBusy(true)
     try {
       setS(await window.BA.removeDeck({ acc: acc.id, file: deck.file }))
       setNote(tf('"{deck}" removed from {acc}.', { deck: deck.name, acc: label(acc) }))
     } catch (e) {
       setErr(String((e as Error)?.message || e))
     }
+    setBusy(false)
     setRemoving(null)
   }
 
   return (
     <section className="panel decks">
       <div className="decks-head">
-        <h3>{t('Decks')}</h3>
+        <h3>{t('My decks')}</h3>
         {/* Which colour is which account */}
         <div className="decks-accs">
           {s.accounts.map((a) => (
@@ -159,7 +171,7 @@ export function DecksPanel(): React.JSX.Element | null {
               {s.accounts
                 .filter((o) => o.id !== moving.acc.id)
                 .map((o) => (
-                  <button key={o.id} className="deck-modal-acc" style={{ borderColor: col(o) }} onClick={() => void send(o)}>
+                  <button key={o.id} className="deck-modal-acc" style={{ borderColor: col(o) }} disabled={busy} onClick={() => void send(o)}>
                     <b style={{ color: col(o) }}>{label(o)}</b>
                     <small className="dim">{o.active ? t('Signed in now: the deck is added right away') : t('Added the next time you sign in to this account')}</small>
                   </button>
@@ -180,7 +192,7 @@ export function DecksPanel(): React.JSX.Element | null {
             <p className="dim small">{tf('It disappears from {acc} in the game. BA Scout keeps a copy in its removed-decks folder.', { acc: label(removing.acc) })}</p>
             <div className="deck-modal-foot">
               <Button kind="quiet" onClick={() => setRemoving(null)}>{t('Cancel')}</Button>
-              <Button kind="danger" onClick={() => void remove()}>{t('Remove')}</Button>
+              <Button kind="danger" disabled={busy} onClick={() => void remove()}>{t('Remove')}</Button>
             </div>
           </div>
         </div>

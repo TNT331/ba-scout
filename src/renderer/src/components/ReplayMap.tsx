@@ -65,6 +65,10 @@ export function ReplayMap({ fid, r, time, onTime, view, onView, panel, onPanel, 
   const [map, setMap] = useState<MapData | null>(null)
   const [scene, setScene] = useState<ReplayScene | null>(null)
   const [err, setErr] = useState<string | null>(null)
+  // The map couldn't load: back to the small window (the stats stay usable)
+  useEffect(() => {
+    if (err && view !== 'small') onView('small')
+  }, [err, view, onView])
   // Top-down 2D in the small window, 3D in half and full screen (the button still switches within a view)
   const [mode, setMode] = useState<'2d' | '3d'>(view === 'small' ? '2d' : '3d')
   useEffect(() => setMode(view === 'small' ? '2d' : '3d'), [view])
@@ -299,6 +303,15 @@ export function ReplayMap({ fid, r, time, onTime, view, onView, panel, onPanel, 
     }
   }, [playing, speed, r.length, onTime])
 
+  // Window or panel resized: draw again (labels and pins follow)
+  useEffect(() => {
+    const el = canvas.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(() => (dirty.current = true))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [map])
+
   // WASD / arrows move the camera while the pointer is over the map (or in full screen); Shift moves faster
   useEffect(() => {
     const MOVE = new Set(['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'])
@@ -306,7 +319,7 @@ export function ReplayMap({ fid, r, time, onTime, view, onView, panel, onPanel, 
     const down = (e: KeyboardEvent): void => {
       const k = e.key.toLowerCase()
       if (k === 'shift') { keys.current.add(k); return }
-      if (!MOVE.has(k) || typing(e) || e.ctrlKey || e.metaKey || e.altKey || !(full || hover.current)) return
+      if (!MOVE.has(k) || typing(e) || e.ctrlKey || e.metaKey || e.altKey || !(view === 'full' || hover.current)) return
       e.preventDefault()
       keys.current.add(k)
       dirty.current = true
@@ -321,18 +334,18 @@ export function ReplayMap({ fid, r, time, onTime, view, onView, panel, onPanel, 
       window.removeEventListener('keyup', up)
       window.removeEventListener('blur', clear)
     }
-  }, [full])
+  }, [view])
 
-  // Esc leaves full screen; Space plays / pauses there
+  // Esc leaves half / full screen; Space plays / pauses in full screen
   useEffect(() => {
     if (!full) return
     const key = (e: KeyboardEvent): void => {
       if (e.key === 'Escape') { e.stopPropagation(); onFull(false) }
-      else if (e.key === ' ' && !(e.target instanceof HTMLInputElement)) { e.preventDefault(); setPlaying((p) => !p) }
+      else if (e.key === ' ' && view === 'full' && !e.repeat && !(e.target instanceof HTMLInputElement) && !(e.target instanceof HTMLButtonElement) && !(e.target instanceof HTMLSelectElement)) { e.preventDefault(); setPlaying((p) => !p) }
     }
     window.addEventListener('keydown', key, true)
     return () => window.removeEventListener('keydown', key, true)
-  }, [full, onView])
+  }, [full, view, onView])
 
 
   // Mouse: left drag pans, middle drag (or Shift + left) turns and tilts in 3D, wheel zooms to the pointer

@@ -4738,3 +4738,13 @@ input.rmap-scrub::-webkit-slider-thumb {
   color: var(--dim);
   font-size: 11px;
 }
+
+/* Destructive action (confirm remove) */
+.btn.danger {
+  background: #b3363c;
+  border-color: #d4474e;
+  color: #fff;
+}
+.btn.danger:hover {
+  background: #c9424a;
+}

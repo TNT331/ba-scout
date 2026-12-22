@@ -218,6 +218,11 @@ export class DeckService {
 
   /** Copy a deck to another account: straight into the game's folder if that account is signed in, else held until it is */
   async transfer(from: string, file: string, to: string): Promise<DecksState> {
+    // Only account ids and a plain .dek file name from the deck list
+    if (!/^\d+$/.test(from) || !/^\d+$/.test(to) || from === to) throw new Error('Unknown account')
+    if (file !== basename(file) || !file.toLowerCase().endsWith('.dek')) throw new Error('Not a deck file')
+    const known = (await this.state()).accounts
+    if (!known.some((a) => a.id === to) || !known.some((a) => a.id === from)) throw new Error('Unknown account')
     const steam = await this.steamRoot()
     const active = this.activeId()
     const src =
@@ -269,8 +274,13 @@ export class DeckService {
       try {
         if (existsSync(x.file)) {
           const put = placeDeck(readFileSync(x.file), this.localDir(), x.name)
-          unlinkSync(x.file)
           log('INFO', 'decks', `delivered "${x.name}" to account ${active} as "${put.name}" (${basename(put.dest)})`)
+          // Placed: off the queue even if the held copy can't be cleaned up (no second copy)
+          try {
+            unlinkSync(x.file)
+          } catch {
+            /* left in deck-transfers */
+          }
         }
         return false
       } catch (e) {
@@ -294,7 +304,7 @@ export function placeDeck(srcBuf: Buffer, dir: string, name: string): { dest: st
   const dek = readDek(srcBuf)
   if (!dek) {
     const dest = freeName(dir, name)
-    writeFileSync(dest, srcBuf)
+    writeFileSync(dest, srcBuf, { flag: 'wx' })
     return { dest, name }
   }
   const base = (typeof dek.name === 'string' && dek.name.trim()) || name
@@ -313,10 +323,12 @@ export function placeDeck(srcBuf: Buffer, dir: string, name: string): { dest: st
   } catch {
     /* empty folder */
   }
+  // A name not used inside any deck, whose file name (made safe for Windows) doesn't exist either: never overwrite
+  const safe = (n: string): string => n.replace(/[<>:"/\\|?*]/g, '_')
   let newName = base
-  for (let i = 2; taken.has(newName.toLowerCase()); i++) newName = `${base} (${i})`
-  const dest = join(dir, newName.replace(/[<>:"/\\|?*]/g, '_') + '.dek')
-  writeFileSync(dest, writeDek({ ...dek, name: newName }))
+  for (let i = 2; taken.has(newName.toLowerCase()) || taken.has(safe(newName).toLowerCase()) || existsSync(join(dir, safe(newName) + '.dek')); i++) newName = `${base} (${i})`
+  const dest = join(dir, safe(newName) + '.dek')
+  writeFileSync(dest, writeDek({ ...dek, name: newName }), { flag: 'wx' })
   return { dest, name: newName }
 }
 

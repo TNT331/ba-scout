@@ -72,7 +72,7 @@ export default function App(): React.JSX.Element {
     const onKey = (e: KeyboardEvent): void => {
       const typing = (e.target as HTMLElement)?.closest('input, textarea, select, [data-capture]')
       if (e.ctrlKey && !e.shiftKey && !e.altKey) {
-        const nav = NAV[Number(e.key) - 1]
+        const nav = NAV.find((n) => n.keys === 'Ctrl+' + e.key)
         if (nav) {
           e.preventDefault()
           go({ name: nav.page } as Page)
