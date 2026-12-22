@@ -210,7 +210,7 @@ class Builder {
   }
 }
 
-// Paints: 0 player colour, 3 darker player colour (details), 1 bright, 2 dark (rubber, glass, metal), 6 wood, 7 dark wood
+// Paints: 0 player colour, 3 darker player colour (details), 1 bright, 2 dark (rubber, glass, metal), 6 wood, 7 dark wood, 8 light player colour
 
 /** Outline moved along z */
 const mv = (pts: number[][], oz: number, ox = 0): number[][] => pts.map(([x, z]) => [x + ox, z + oz])
@@ -270,20 +270,15 @@ const hatch = (b: Builder, x: number, y: number, z: number, r: number, h = 0.08,
 /** Wedge turret outline (back to pointed front) */
 const WEDGE = [[-1.55, -2.0], [1.55, -2.0], [1.7, 0.4], [1.1, 1.75], [0.45, 2.0], [-0.45, 2.0], [-1.1, 1.75], [-1.7, 0.4]]
 
-/** One wooden ammo crate lying lengthwise (along z), bottom at y0: plank seams, darker battens round the ends
- *  and middle, rope handles, and a stencil in the player's colour on the lid */
-function ammoBox(b: Builder, x: number, y0: number, z: number, w: number, h: number, d: number): void {
-  const yc = y0 + h / 2
-  b.box(x, yc, z, w, h, d, 6)
-  // Plank seams along the sides and lid
-  for (const f of [0.34, 0.67]) for (const sx of [-1, 1]) b.box(x + sx * (w / 2), y0 + h * f, z, 0.012, 0.018, d * 0.96, 7)
-  for (const f of [-0.17, 0.17]) b.box(x + w * f, y0 + h, z, 0.018, 0.012, d * 0.96, 7)
-  // Battens: frames round both ends and the middle
-  for (const bz of [-d / 2 + 0.06, d / 2 - 0.06, -d * 0.14, d * 0.14]) b.box(x, yc, z + bz, w + 0.04, h + 0.04, 0.1, 7)
-  // Rope handles on the ends
-  for (const sz of [-1, 1]) b.box(x, y0 + h * 0.58, z + sz * (d / 2 + 0.035), w * 0.42, 0.05, 0.05, 2)
-  // Stencil on the lid in the player's colour
-  b.box(x, y0 + h + 0.006, z + d * 0.32, w * 0.6, 0.012, d * 0.2, 0)
+/** One supply box like the game's supply icon: a long low box, its lid split into three panels by dark grooves.
+ *  Lies along z, bottom at y0; paint 8 = the player's colour, lightened */
+function ammoBox(b: Builder, x: number, y0: number, z: number, w: number, h: number, d: number, yaw = 0): void {
+  const c = Math.cos(yaw), sn = Math.sin(yaw)
+  b.box(x, y0 + h / 2, z, w, h, d, 8, 0, yaw)
+  for (const f of [-1 / 6, 1 / 6]) {
+    const dz = d * f
+    b.box(x + sn * dz, y0 + h + 0.004, z + c * dz, w + 0.01, 0.02, 0.07, 2, 0, yaw)
+  }
 }
 /** One soldier, 1.8 m: legs, torso, helmeted head, rifle */
 function soldier(b: Builder, x: number, z: number): void {
@@ -300,14 +295,17 @@ function soldier(b: Builder, x: number, z: number): void {
 function make(kind: ModelKind): Mesh {
   const b = new Builder()
   if (kind.startsWith('sup')) {
-    // Supply pile: long ammo boxes stacked in a pyramid; tier 1-4 = 2, 3, 4 or 5 boxes on the bottom row
+    // Supply pile like the game's supply icon: boxes stacked in a pyramid. Tier 1-4 = 1, 3, 6 or 10 boxes
     const tier = Math.max(1, Math.min(4, Number(kind.slice(3)) || 1))
-    const w = 0.66, h = 0.44, d = 1.6
-    const base = tier + 1
-    b.shadow((base * w) / 2 + 0.6, d / 2 + 0.6)
-    for (let row = 0; row < base; row++) {
-      const n = base - row
-      for (let i = 0; i < n; i++) ammoBox(b, (i - (n - 1) / 2) * w, row * h, 0, w - 0.04, h - 0.02, d)
+    const w = 1.15, h = 0.6, d = 2.2
+    b.shadow((tier * w) / 2 + 0.7, d / 2 + 0.6)
+    let k = 0
+    for (let row = 0; row < tier; row++) {
+      const n = tier - row
+      for (let i = 0; i < n; i++) {
+        const yaw = ((((k++ * 7919) % 13) / 13) - 0.5) * 0.24
+        ammoBox(b, (i - (n - 1) / 2) * (w + 0.05), row * h, ((k % 3) - 1) * 0.08, w, h - 0.02, d, yaw)
+      }
     }
     return b.done(false)
   }
@@ -400,10 +398,10 @@ function make(kind: ModelKind): Mesh {
       const y0 = truckFront(b, 7.7, 2.5, 3, 2.2, [0, 0.9, 0.9])
       b.box(0, y0 + 0.12, -1.0, 2.5, 0.24, 5.6, 3)
       b.box(0, y0 + 0.9, 1.95, 2.4, 1.4, 0.1, 2)
-      // Wooden ammo crates, three across and three deep, a second layer on top
+      // Supply boxes like the game's supply icon: two side by side and one on top, three rows deep
       for (const z of [0.95, -0.75, -2.45]) {
-        for (const x of [-0.74, 0, 0.74]) ammoBox(b, x, y0 + 0.24, z, 0.7, 0.44, 1.6)
-        for (const x of [-0.37, 0.37]) ammoBox(b, x, y0 + 0.68, z, 0.7, 0.44, 1.6)
+        for (const x of [-0.6, 0.6]) ammoBox(b, x, y0 + 0.24, z, 1.1, 0.55, 1.6)
+        ammoBox(b, 0, y0 + 0.79, z, 1.1, 0.55, 1.6)
       }
       return b.done(false)
     }
@@ -572,7 +570,7 @@ export interface RenderMesh { pos: Float32Array; nrm: Float32Array; accent: Floa
 /** A model for the renderer: accent 1 = bright part, -1 = dark part, 0 = player colour */
 export function renderMesh(k: ModelKind): RenderMesh {
   const m = mesh(k)
-  return { pos: m.pos, nrm: m.nrm, accent: m.paint.map((p) => (p === 1 ? 1 : p === 2 ? -1 : p === 3 ? -0.25 : p === 4 ? -2 : p === 5 ? -3 : p === 6 ? 2 : p === 7 ? 3 : 0)), length: m.length }
+  return { pos: m.pos, nrm: m.nrm, accent: m.paint.map((p) => (p === 1 ? 1 : p === 2 ? -1 : p === 3 ? -0.25 : p === 4 ? -2 : p === 5 ? -3 : p === 6 ? 2 : p === 7 ? 3 : p === 8 ? 0.35 : 0)), length: m.length }
 }
 /** The vehicle, aircraft and shell models (squads are made when first needed) */
 export const MODELS = Object.fromEntries(ALL.map((k) => [k, renderMesh(k)])) as Record<string, RenderMesh>

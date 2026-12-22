@@ -381,7 +381,7 @@ export class FrameBuilder {
       if (cell != null && opts.iconSize) marks.push({ x: u.x, y: u.y, z: u.z, r: c[0], g: c[1], b: c[2], a: 1, size: opts.iconSize, shape: 6, icon: cell })
       else marks.push({ x: u.x, y: u.y, z: u.z, r: c[0], g: c[1], b: c[2], a: 1, size: u.air ? 12 : 9, shape: u.air ? 1 : 0 })
     }
-    // Supply piles: a pyramid of ammo boxes, bigger at 2,500 / 5,000 / 10,000 kg; rings ripple out while units draw from them; a blast when destroyed
+    // Supply piles: a pyramid of supply boxes (like the game's icon), bigger at 2,500 / 5,000 / 10,000 kg; rings ripple out while units draw from them; a blast when destroyed
     const piles: PileAt[] = []
     for (const s of this.scene.supplies ?? []) {
       if (t < s.born) continue
