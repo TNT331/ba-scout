@@ -1,0 +1,7 @@
+Replay maps now face the same way as in the game, and the newer maps look much better.
+
+- Every replay map was shown mirrored (north at the bottom). Maps now match the in-game minimap. Camera keys and dragging move the same way as before.
+- Coal Mountain showed the wrong map. It is now the real Coal Mountain, with its hills, roads, forest and water.
+- Daugavpils now has a replay map.
+- Kadaga Military Base, Nuclear Lenin and Tallinn Fortress: sharp at any zoom, with real hills and clean road lines.
+- These five maps don't have single buildings yet.
