@@ -635,9 +635,15 @@ function startServices(): Services {
             /* not critical */
           }
         }
-        // Keep the match up (main window and overlay) until the next one starts; it's just flagged as over
+        // Keep the match in the main window until the next one starts; it's just flagged as over.
+        // The overlay hides (user): F7 brings it back, with the post-game scores
         query.markEnded()
         alerted.clear()
+        autoPop = false
+        if (overlay.state().visible) {
+          overlay.hide()
+          log('INFO', 'app', 'match ended: overlay hidden')
+        }
       }
     }
     if (watcher.isHistorical()) return
