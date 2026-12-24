@@ -65,7 +65,8 @@ async function adminOf(req, env) {
   const row = await env.DB.prepare('SELECT id, name, role, last_used FROM admins WHERE key_hash = ? AND revoked_at IS NULL').bind(await memberHash(token)).first()
   if (!row) return null
   if (!row.last_used || now() - row.last_used > 5 * 60e3) await env.DB.prepare('UPDATE admins SET last_used = ? WHERE id = ?').bind(now(), row.id).run()
-  return { id: row.id, name: row.name, role: row.role === 'owner' ? 'owner' : 'mod' }
+  // mod: reviews reports; admin: also edits the cheater list (marks straight from BA Scout)
+  return { id: row.id, name: row.name, role: row.role === 'owner' ? 'owner' : row.role === 'admin' ? 'admin' : 'mod' }
 }
 
 /** Salted hash of the caller's IP, only for rate limits and blocks */
@@ -665,7 +666,7 @@ async function adminMembers(env) {
   return json({ members: results.map((r) => ({ id: r.id, name: r.name, role: r.role, createdAt: r.created_at, lastUsed: r.last_used })) })
 }
 
-/** Add a moderator: returns their personal key once (only its hash is kept) */
+/** Add a moderator or admin: returns their personal key once (only its hash is kept) */
 async function addMember(req, env, who) {
   const b = await readBody(req)
   const name = clip(b.name, 64)
@@ -674,9 +675,23 @@ async function addMember(req, env, who) {
   if (dup || name.toLowerCase() === adminName(env).toLowerCase()) return fail(400, 'Someone on the panel already has that name.')
   const bytes = crypto.getRandomValues(new Uint8Array(24))
   const key = MEMBER_PREFIX + btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
-  const r = await env.DB.prepare("INSERT INTO admins (name, role, key_hash, created_at) VALUES (?, 'mod', ?, ?) RETURNING id").bind(name, await memberHash(key), now()).first()
-  await audit(env, who, 'add-member', null, { name, member: r.id })
-  return json({ id: r.id, name, role: 'mod', key }, 201)
+  const role = b.role === 'admin' ? 'admin' : 'mod'
+  const r = await env.DB.prepare('INSERT INTO admins (name, role, key_hash, created_at) VALUES (?, ?, ?, ?) RETURNING id').bind(name, role, await memberHash(key), now()).first()
+  await audit(env, who, 'add-member', null, { name, member: r.id, role })
+  return json({ id: r.id, name, role, key }, 201)
+}
+
+/** Moderator (reviews reports) or admin (also edits the cheater list) */
+async function setMemberRole(id, req, env, who) {
+  const b = await readBody(req)
+  const role = b.role === 'admin' ? 'admin' : b.role === 'mod' ? 'mod' : null
+  if (!role) return fail(400, 'Role must be admin or mod.')
+  const r = await env.DB.prepare('SELECT name, role FROM admins WHERE id = ? AND revoked_at IS NULL').bind(id).first()
+  if (!r) return fail(404, 'No such member.')
+  if (r.role === 'owner') return fail(400, "The owner's role can't change.")
+  await env.DB.prepare('UPDATE admins SET role = ? WHERE id = ?').bind(role, id).run()
+  await audit(env, who, 'member-role', null, { name: r.name, member: id, role })
+  return json({ ok: true, role })
 }
 
 async function removeMember(id, env, who) {
@@ -724,6 +739,12 @@ export default {
         if (m === 'GET' && p === '/v1/admin/me') return json({ name: who.name, role: who.role })
         if (m === 'GET' && p === '/v1/admin/reports') return await adminReports(url, env)
         if (m === 'POST' && (mm = /^\/v1\/admin\/reports\/(\d+)\/(approve|reject)$/.exec(p))) return await decide(Number(mm[1]), mm[2], req, env, who)
+        // Admins (and the owner): edit the cheater list
+        if (who.role === 'admin' || who.role === 'owner') {
+          if (m === 'GET' && p === '/v1/admin/marks') return await adminMarks(env)
+          if (m === 'PUT' && (mm = /^\/v1\/admin\/marks\/(\d+)$/.exec(p))) return await putMark(mm[1], req, env, who)
+          if (m === 'DELETE' && (mm = /^\/v1\/admin\/marks\/(\d+)$/.exec(p))) return await deleteMark(mm[1], env, who)
+        }
         // Everything else: owner only
         if (who.role !== 'owner') return fail(403, 'Only the owner can do that.')
         if (m === 'POST' && (mm = /^\/v1\/admin\/reports\/(\d+)\/block$/.exec(p))) return await blockReporter(Number(mm[1]), req, env, who)
@@ -743,6 +764,7 @@ export default {
         if (m === 'POST' && p === '/v1/admin/links/revoke') return await revokeLinks(req, env, who)
         if (m === 'POST' && p === '/v1/admin/members') return await addMember(req, env, who)
         if (m === 'DELETE' && (mm = /^\/v1\/admin\/members\/(\d+)$/.exec(p))) return await removeMember(Number(mm[1]), env, who)
+        if (m === 'PUT' && (mm = /^\/v1\/admin\/members\/(\d+)\/role$/.exec(p))) return await setMemberRole(Number(mm[1]), req, env, who)
       }
       return fail(404, 'Not found')
     } catch (e) {

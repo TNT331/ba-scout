@@ -277,7 +277,7 @@ export class GlobalList {
         return { name: '', role: 'mod', error: 'Your admin key no longer works. Make a new one in the admin panel.' }
       }
       if (!r.ok) return null
-      this.admin = { name: String(r.j.name || ''), role: r.j.role === 'owner' ? 'owner' : 'mod' }
+      this.admin = { name: String(r.j.name || ''), role: r.j.role === 'owner' ? 'owner' : r.j.role === 'admin' ? 'admin' : 'mod' }
       return this.admin
     } catch {
       return null
@@ -295,7 +295,7 @@ export class GlobalList {
       if (r.status === 401) return { error: "The server doesn't know this key (revoked or mistyped)." }
       if (!r.ok) return { error: String(r.j.error || 'The server answered ' + r.status + '.') }
       if (!this.opts.adminKey.set(key)) return { error: "Windows can't encrypt the key on this PC, so it isn't saved." }
-      this.admin = { name: String(r.j.name || ''), role: r.j.role === 'owner' ? 'owner' : 'mod' }
+      this.admin = { name: String(r.j.name || ''), role: r.j.role === 'owner' ? 'owner' : r.j.role === 'admin' ? 'admin' : 'mod' }
       log('INFO', 'global', 'admin key saved for ' + this.admin.name)
       return this.admin
     } catch (e) {
@@ -323,6 +323,7 @@ export class GlobalList {
         this.admin = null
         return { error: 'Your admin key no longer works. Make a new one in the admin panel.' }
       }
+      if (r.status === 403) return { error: 'Your key can only review reports. In the admin panel (Members), the owner can make you an admin.' }
       if (!r.ok) return { error: String(r.j.error || 'The server answered ' + r.status + '.') }
       log('INFO', 'global', `${input.remove ? 'removed' : 'listed'} ${pid} as admin`)
       await this.refresh()

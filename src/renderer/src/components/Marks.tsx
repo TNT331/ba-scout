@@ -208,7 +208,7 @@ function GlobalBox({ pid, name, fid, isMe }: { pid: string; name: string; fid?: 
   const [sent, setSent] = useState<{ id: number; type: 'mark' | 'unmark'; duplicate?: boolean; trusted?: boolean } | null>(null)
   const setGlobal = useStore((s) => s.setGlobal)
   const admin = useStore((s) => s.admin)
-  const isAdmin = !!admin && !admin.error
+  const isAdmin = !!admin && !admin.error && admin.role !== 'mod'
   // Admins: list / edit / remove straight away (no report)
   const [aForm, setAForm] = useState<'list' | 'remove' | null>(null)
   const [aNote, setANote] = useState('')
@@ -741,7 +741,9 @@ export function AdminKeyBox(): React.JSX.Element {
     return (
       <div className="admin-key">
         <p className="small">
-          {tf('Signed in as {n} ({r}). Mark as cheater on a player puts them straight on the global list.', { n: admin.name, r: t(admin.role === 'owner' ? 'owner' : 'moderator') })}
+          {admin.role === 'mod'
+            ? tf('Signed in as {n} (moderator). This key can only review reports; to mark cheaters from BA Scout, the owner can make you an admin in the admin panel (Members).', { n: admin.name })
+            : tf('Signed in as {n} ({r}). Mark as cheater on a player puts them straight on the global list.', { n: admin.name, r: t(admin.role === 'owner' ? 'owner' : 'admin') })}
         </p>
         <Button
           kind="quiet"

@@ -128,7 +128,7 @@ CREATE INDEX IF NOT EXISTS ix_account_calls_at ON account_calls (at);
 CREATE TABLE IF NOT EXISTS admins (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   name TEXT NOT NULL,
-  role TEXT NOT NULL DEFAULT 'mod',
+  role TEXT NOT NULL DEFAULT 'mod', -- 'mod' reviews reports; 'admin' also edits the cheater list
   key_hash TEXT NOT NULL UNIQUE,
   created_at INTEGER NOT NULL,
   last_used INTEGER,

@@ -202,7 +202,7 @@ async function loadAll() {
 
 function render() {
   $hdr.replaceChildren(
-    ME ? h('span', { class: 'small me' }, ME.name, ' ', h('span', { class: 'tag ' + (isOwner() ? 'approved' : 'pending') }, isOwner() ? 'Owner' : 'Moderator')) : null,
+    ME ? h('span', { class: 'small me' }, ME.name, ' ', h('span', { class: 'tag ' + (isOwner() ? 'approved' : 'pending') }, isOwner() ? 'Owner' : ME.role === 'admin' ? 'Admin' : 'Moderator')) : null,
     h('button', { class: 'btn', onclick: () => loadAll().then(() => toast('Refreshed')).catch((e) => toast(e.message, true)) }, 'Refresh'),
     h('button', { class: 'btn quiet', onclick: () => lock('Locked.') }, 'Lock'))
   const tab = (id, label, n, hot) => h('button', { class: TAB === id ? 'on' : '', onclick: () => { TAB = id; render() } }, label, n != null ? h('span', { class: 'n' + (hot && n ? ' hot' : '') }, n) : null)
@@ -546,11 +546,12 @@ function viewLinks() {
 // ---------- Members (owner only) ----------
 function viewMembers() {
   const name = h('input', { type: 'text', maxlength: '64', placeholder: 'Their name (shown as "Approved by")', 'aria-label': 'New member name' })
+  const role = h('select', { 'aria-label': 'Role' }, h('option', { value: 'mod' }, 'Moderator: reviews reports'), h('option', { value: 'admin' }, 'Admin: also edits the list'))
   const out = h('div', { class: 'newkey', role: 'status' })
   const add = async () => {
     if (!name.value.trim()) return name.focus()
     try {
-      const r = await api('/v1/admin/members', { method: 'POST', body: JSON.stringify({ name: name.value }) })
+      const r = await api('/v1/admin/members', { method: 'POST', body: JSON.stringify({ name: name.value, role: role.value }) })
       await loadAll()
       TAB = 'members'
       render()
@@ -561,7 +562,7 @@ function viewMembers() {
   }
   name.addEventListener('keydown', (e) => e.key === 'Enter' && add())
   return h('div', {},
-    h('p', { class: 'small' }, 'Moderators can review reports: approve and reject. Verifying, blocking, editing the list and managing members stay with you (the owner). Each decision is logged under their name.'),
+    h('p', { class: 'small' }, 'Moderators review reports: approve and reject. Admins also edit the cheater list, and can mark cheaters straight from BA Scout (Settings > Admin tools, with their key). Verifying, blocking and managing members stay with you (the owner). Everything is logged under their name.'),
     h('table', {},
       h('thead', {}, h('tr', {}, h('th', {}, 'Name'), h('th', {}, 'Role'), h('th', {}, 'Added'), h('th', {}, 'Last used'), h('th', {}))),
       h('tbody', {},
@@ -573,14 +574,19 @@ function viewMembers() {
             if (!armed) { armed = true; rm.textContent = 'Click again to remove'; setTimeout(() => { armed = false; rm.textContent = 'Remove' }, 4000); return }
             try { await api('/v1/admin/members/' + x.id, { method: 'DELETE' }); toast(x.name + ' was removed; their key no longer works'); await loadAll() } catch (e) { toast(e.message, true) }
           })
+          const isAdm = x.role === 'admin'
+          const sw = h('button', { class: 'btn quiet small' }, isAdm ? 'Make moderator' : 'Make admin')
+          sw.addEventListener('click', async () => {
+            try { await api('/v1/admin/members/' + x.id + '/role', { method: 'PUT', body: JSON.stringify({ role: isAdm ? 'mod' : 'admin' }) }); toast(x.name + ' is now ' + (isAdm ? 'a moderator' : 'an admin')); await loadAll() } catch (e) { toast(e.message, true) }
+          })
           return h('tr', {},
             h('td', {}, h('b', {}, x.name)),
-            h('td', {}, h('span', { class: 'tag pending' }, 'Moderator')),
+            h('td', {}, h('span', { class: 'tag ' + (isAdm ? 'approved' : 'pending') }, isAdm ? 'Admin' : 'Moderator'), ' ', sw),
             h('td', { class: 'small', title: day(x.createdAt) }, ago(x.createdAt)),
             h('td', { class: 'small', title: day(x.lastUsed) }, x.lastUsed ? ago(x.lastUsed) : 'never'),
             h('td', {}, rm))
         }))),
-    h('div', { class: 'addmember' }, name, h('button', { class: 'btn red', onclick: add }, 'Add member')),
+    h('div', { class: 'addmember' }, name, role, h('button', { class: 'btn red', onclick: add }, 'Add member')),
     out)
 }
 

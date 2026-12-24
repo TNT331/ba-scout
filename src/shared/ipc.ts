@@ -386,7 +386,8 @@ export interface GlobalState {
 /** You as a cheater-list admin (from your saved personal key) */
 export interface AdminState {
   name: string
-  role: 'owner' | 'mod'
+  /** mod: reviews reports only; admin / owner: can edit the cheater list */
+  role: 'owner' | 'admin' | 'mod'
   /** Set when the saved key stopped working */
   error?: string
 }
