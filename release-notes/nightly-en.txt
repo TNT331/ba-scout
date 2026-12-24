@@ -1,2 +1,2 @@
 New: Find a player has a Name / ID switch; a player opened by id shows their name (from their newest game)
-New: admins can mark cheaters straight onto the global list from a player's page (Mark as cheater, Edit note, Remove from the list), no report. Save your personal key (admin panel, Members) once in Settings > Admin tools; it's kept encrypted by Windows, and the owner key is never accepted
+New: admins can mark cheaters straight onto the global list from a player's page (Mark as cheater, Edit note, Remove from the list), no report. The owner makes a member an Admin in the admin panel (Members); save that personal key once in Settings > Admin tools. It's kept encrypted by Windows, and the owner key is never accepted. Moderator keys still only review reports
