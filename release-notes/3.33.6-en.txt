@@ -1,0 +1,5 @@
+Find players by ID, and admins can mark cheaters straight from BA Scout.
+
+- Find a player: a Name / ID switch. A player opened by ID now shows their real name (from their newest game).
+- Admins: Mark as cheater on a player's page puts them straight on the global list, with no report. Edit note and Remove from the list work the same way.
+- Setup: the owner makes a member an Admin in the admin panel (Members). Save that personal key once in Settings > Admin tools. It's kept encrypted by Windows; the owner key is never accepted. Moderator keys still only review reports.

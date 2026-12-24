@@ -1,2 +1,2 @@
-# BA Scout 3.33.6 nightly test build (admin role).
-nightly
+# BA Scout 3.33.6 official release (minor).
+minor
