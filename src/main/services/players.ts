@@ -296,7 +296,8 @@ export class PlayerService {
     if (list.length) return list
     logOnce('nohist:' + pid, 'WARN', 'data', `no match history for ${pid}`)
     // BATRACE's match list can be empty while its analysis still lists their recent games (seen after the 1.5 game update)
-    const trend = this.client.peek<AnalysisPlayer>('analysis:' + pid, 24 * 3600 * 1000)?.trend?.points
+    let trend = this.client.peek<AnalysisPlayer>('analysis:' + pid, 24 * 3600 * 1000)?.trend?.points
+    if (!trend?.length) trend = (await this.client.analysisPlayer(pid).catch(() => null))?.trend?.points
     if (!trend?.length) return this.oldHist.get(pid) ?? list
     logOnce('trendhist:' + pid, 'INFO', 'data', `${pid}: no match list, using the ${trend.length} games in BATRACE's analysis instead`)
     return fromTrend(pid, trend)

@@ -15,6 +15,8 @@ export { CLIENT_ID, CLIENT_ID_2 }
 
 /** How long an empty match list is trusted before asking again */
 const EMPTY_LIST_TTL_MS = 2 * 60 * 1000
+/** Waits before asking again for a match list that came back empty */
+const EMPTY_RETRY_MS = [4000, 15000]
 const CLIENT_HEADERS = (clientId: string): Record<string, string> => ({
   'User-Agent': `BAScout/${APP_VERSION}`,
   'X-Client': clientId
@@ -1020,7 +1022,15 @@ export class BatraceClient {
   /** Their recent games, newest first */
   async recentHistory(stbid: string, opts: { force?: boolean; full?: boolean; forceFirst?: boolean } = {}): Promise<MatchEntry[]> {
     const full = opts.full !== false
-    const first = (await this.playerHistory(stbid, 100, 0, opts.forceFirst ?? opts.force))?.matches || []
+    let first = (await this.playerHistory(stbid, 100, 0, opts.forceFirst ?? opts.force))?.matches || []
+    // BATRACE sometimes answers a burst of lookups with empty lists (seen for whole lobbies, minutes apart from full ones):
+    // ask again a little later before giving up
+    for (const wait of EMPTY_RETRY_MS) {
+      if (first.length) break
+      log('INFO', 'api', `empty match list for ${stbid}: asking again in ${wait / 1000} s`)
+      await sleep(wait)
+      first = (await this.playerHistory(stbid, 100, 0, true))?.matches || []
+    }
     if (!full || first.length !== 20) return first
     try {
       const more = (await this.playerHistory(stbid, 20, 20, opts.force))?.matches || []
