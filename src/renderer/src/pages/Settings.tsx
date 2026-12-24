@@ -6,7 +6,7 @@ import { Button, Check, Keys, Segmented } from '../components/ui'
 import { DEFAULT_COLORS, palette } from '../lib/colors'
 import { decodeColorCode, encodeColorCode } from '@shared/colorCode'
 import { t, tf } from '../lib/i18n'
-import { GlobalSettings, MarksSettings } from '../components/Marks'
+import { AdminKeyBox, GlobalSettings, MarksSettings } from '../components/Marks'
 import { UpdateSettings } from '../components/Update'
 
 export default function Settings(): React.JSX.Element {
@@ -363,6 +363,7 @@ export default function Settings(): React.JSX.Element {
             <Button kind="primary" onClick={() => void window.BA.openAdmin()}>{t('Open admin panel')}</Button>
             <Button onClick={() => void window.BA.openAdmin(true)}>{t('Open in browser')}</Button>
           </div>
+          <AdminKeyBox />
         </section>
       )}
 

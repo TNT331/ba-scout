@@ -1,6 +1,6 @@
 // UI state: whatever the main process pushes gets stored here; components just read
 import { create } from 'zustand'
-import type { AppStatus, GlobalState, GlobalStatus, OverlayState, PlayerCard, PlayerMark, QueryState, SessionState, Settings, AccountsState, FavPlayer, UpdateState } from '@shared/ipc'
+import type { AppStatus, GlobalState, GlobalStatus, OverlayState, PlayerCard, PlayerMark, QueryState, SessionState, Settings, AccountsState, FavPlayer, UpdateState, AdminState } from '@shared/ipc'
 
 export type Page =
   | { name: 'live' }
@@ -34,6 +34,9 @@ interface State {
   /** Global cheater list (Cheater / Suspected), by player id */
   global: Record<string, GlobalStatus>
   globalState: GlobalState | null
+  /** You as a cheater-list admin (personal key saved), or null */
+  admin: AdminState | null
+  setAdmin: (a: AdminState | null) => void
   setGlobal: (g: { state: GlobalState; list: GlobalStatus[] }) => void
   setConfig: (c: Settings) => void
   setStatus: (s: AppStatus) => void
@@ -74,6 +77,8 @@ export const useStore = create<State>((set, get) => ({
   marks: {},
   global: {},
   globalState: null,
+  admin: null,
+  setAdmin: (admin) => set({ admin }),
   setGlobal: ({ state, list }) => set({ globalState: state, global: Object.fromEntries(list.map((g) => [g.pid, g])) }),
   setMarks: (list) => set({ marks: Object.fromEntries(list.map((m) => [m.pid, m])) }),
   setConfig: (config) => set({ config }),

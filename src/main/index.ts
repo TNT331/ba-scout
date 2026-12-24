@@ -20,6 +20,7 @@ import type { GameColors } from '@shared/ipc'
 import { QueryService, inOrder } from './services/query'
 import { Tracker } from './services/tracker'
 import { MarkStore } from './services/marks'
+import { adminKeyStore } from './services/adminKey'
 import { GlobalList } from './services/globalList'
 import { AccountStore } from './services/accounts'
 import { FavStore } from './services/favs'
@@ -249,6 +250,7 @@ function startServices(): Services {
   if (!config.get('installId')) config.set({ installId: randomUUID() })
   setLogInstallId(String(config.get('installId') || ''))
   const global = new GlobalList(db, {
+    adminKey: adminKeyStore(dataDir),
     server: () => String((config.get('devMode') && config.get('globalServer')) || GLOBAL_SERVER_URL || ''),
     installId: () => String(config.get('installId') || ''),
     appVersion: APP_VERSION,

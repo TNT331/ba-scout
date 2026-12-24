@@ -383,6 +383,14 @@ export interface GlobalState {
   contact: string
 }
 
+/** You as a cheater-list admin (from your saved personal key) */
+export interface AdminState {
+  name: string
+  role: 'owner' | 'mod'
+  /** Set when the saved key stopped working */
+  error?: string
+}
+
 export interface GlobalReportInput {
   type: 'mark' | 'unmark'
   pid: string
@@ -809,6 +817,12 @@ export interface IpcMap {
   'global:mine': [void, MyReports | { error: string }]
   /** Accounts a player chose to show as linked (null: none) */
   'global:linked': [string, LinkedAccount[] | null]
+  /** Your admin status (null = no personal key saved) */
+  'global:admin': [void, AdminState | null]
+  'global:adminKey': [string, AdminState | { error: string }]
+  'global:adminClear': [void, void]
+  /** Admins: list a player as a cheater (or edit the note), or remove them, without a report */
+  'global:adminMark': [{ pid: string; name: string; note: string; remove?: boolean }, { ok: true } | { error: string }]
   /** Open the cheater-list admin panel: in an app window, or the browser */
   'admin:open': [{ external?: boolean }, { error: string } | null]
   'update:check': [void, UpdateState]

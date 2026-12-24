@@ -207,6 +207,28 @@ function GlobalBox({ pid, name, fid, isMe }: { pid: string; name: string; fid?: 
   const [err, setErr] = useState<string | null>(null)
   const [sent, setSent] = useState<{ id: number; type: 'mark' | 'unmark'; duplicate?: boolean; trusted?: boolean } | null>(null)
   const setGlobal = useStore((s) => s.setGlobal)
+  const admin = useStore((s) => s.admin)
+  const isAdmin = !!admin && !admin.error
+  // Admins: list / edit / remove straight away (no report)
+  const [aForm, setAForm] = useState<'list' | 'remove' | null>(null)
+  const [aNote, setANote] = useState('')
+  const adminSend = async (remove: boolean): Promise<void> => {
+    setBusy(true)
+    setErr(null)
+    try {
+      const r = await window.BA.globalAdminMark({ pid, name, note: aNote, remove })
+      if ('error' in r) setErr(r.error)
+      else {
+        setAForm(null)
+        await refreshList(0)
+        toast('info', remove ? tf('{n} is off the global list.', { n: name || pid }) : tf('{n} is on the global list as a cheater.', { n: name || pid }))
+      }
+    } catch (e) {
+      toast('error', String((e as Error)?.message || e))
+    } finally {
+      setBusy(false)
+    }
+  }
   /** Fetch the latest list (maxAgeMs skips it if it was checked that recently) */
   const refreshList = async (maxAgeMs: number): Promise<void> => {
     const st = await window.BA.globalRefresh(maxAgeMs)
@@ -223,6 +245,7 @@ function GlobalBox({ pid, name, fid, isMe }: { pid: string; name: string; fid?: 
 
   useEffect(() => {
     setForm(null)
+    setAForm(null)
     setSent(null)
     setErr(null)
     if (!state?.enabled) return
@@ -287,12 +310,24 @@ function GlobalBox({ pid, name, fid, isMe }: { pid: string; name: string; fid?: 
           <span className="dim small">{t('Not on the global list.')}</span>
         )}
         <span className="gbox-acts">
-          {!form && !isMe && g?.status !== 'cheater' && !me.blocked && (
+          {isAdmin && !aForm && !isMe && (
+            <>
+              <button type="button" className="mark-pick cheater" onClick={() => { setANote(g?.status === 'cheater' ? g.note || '' : ''); setErr(null); setAForm('list') }}>
+                {t(g?.status === 'cheater' ? 'Edit note' : 'Mark as cheater')}
+              </button>
+              {g?.status === 'cheater' && (
+                <button type="button" className="mark-pick unmark" onClick={() => { setErr(null); setAForm('remove') }}>
+                  {t('Remove from the list')}
+                </button>
+              )}
+            </>
+          )}
+          {!isAdmin && !form && !isMe && g?.status !== 'cheater' && !me.blocked && (
             <button type="button" className="mark-pick cheater" onClick={() => setForm('mark')} disabled={!!openMark} title={openMark ? tf('Your report #{id} is still open', { id: openMark.id }) : undefined}>
               {t(g ? 'Add your report' : 'Report cheating')}
             </button>
           )}
-          {!form && g && !me.blocked && (
+          {!isAdmin && !form && g && !me.blocked && (
             <button type="button" className="mark-pick unmark" onClick={() => setForm('unmark')} disabled={!!openUnmark} title={openUnmark ? tf('Your unmark request #{id} is still open', { id: openUnmark.id }) : undefined}>
               {t(isMe ? 'Appeal: ask to unmark me' : 'Ask to unmark')}
             </button>
@@ -327,6 +362,38 @@ function GlobalBox({ pid, name, fid, isMe }: { pid: string; name: string; fid?: 
         </p>
       )}
       {me.blocked && !form && <p className="gbox-mine">{t("You can't send reports.")}</p>}
+      {aForm === 'list' && (
+        <div className="gform">
+          <label className="gform-desc">
+            <span>{t('Public note (everyone with BA Scout sees it, optional)')}</span>
+            <textarea className="markbox-note" rows={2} maxLength={500} value={aNote} onChange={(e) => setANote(e.target.value)} placeholder={t('For example: wallhack, seen in replay 12345 at 8:30')} autoFocus />
+          </label>
+          {err && <p className="warn-text small">{err}</p>}
+          <div className="btn-row">
+            <Button kind="primary" disabled={busy} onClick={() => void adminSend(false)}>
+              {t(busy ? 'Saving…' : g?.status === 'cheater' ? 'Save note' : 'Put on the global list')}
+            </Button>
+            <Button kind="quiet" onClick={() => setAForm(null)}>
+              {t('Cancel')}
+            </Button>
+          </div>
+          <p className="gform-help">{tf('As {n}: no report, it shows for everyone within minutes.', { n: admin?.name || '' })}</p>
+        </div>
+      )}
+      {aForm === 'remove' && (
+        <div className="gform">
+          <p>{tf('Take {n} off the global list?', { n: name || pid })}</p>
+          {err && <p className="warn-text small">{err}</p>}
+          <div className="btn-row">
+            <Button kind="danger" disabled={busy} onClick={() => void adminSend(true)}>
+              {t(busy ? 'Removing…' : 'Remove')}
+            </Button>
+            <Button kind="quiet" onClick={() => setAForm(null)}>
+              {t('Cancel')}
+            </Button>
+          </div>
+        </div>
+      )}
       {form && (
         <div className="gform">
           <div className="gform-grid">
@@ -646,5 +713,65 @@ export function GlobalSettings(): React.JSX.Element | null {
         </label>
       )}
     </section>
+  )
+}
+
+/** Settings: your personal admin key, so Mark as cheater goes straight onto the global list */
+export function AdminKeyBox(): React.JSX.Element {
+  const admin = useStore((s) => s.admin)
+  const setAdmin = useStore((s) => s.setAdmin)
+  const [key, setKey] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+  const save = async (): Promise<void> => {
+    setBusy(true)
+    setErr(null)
+    try {
+      const r = await window.BA.globalAdminKey(key)
+      if (!('role' in r)) setErr(r.error)
+      else {
+        setAdmin(r)
+        setKey('')
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
+  if (admin && !admin.error) {
+    return (
+      <div className="admin-key">
+        <p className="small">
+          {tf('Signed in as {n} ({r}). Mark as cheater on a player puts them straight on the global list.', { n: admin.name, r: t(admin.role === 'owner' ? 'owner' : 'moderator') })}
+        </p>
+        <Button
+          kind="quiet"
+          onClick={async () => {
+            await window.BA.globalAdminClear()
+            setAdmin(null)
+          }}
+        >
+          {t('Remove key')}
+        </Button>
+      </div>
+    )
+  }
+  return (
+    <form
+      className="admin-key"
+      onSubmit={(e) => {
+        e.preventDefault()
+        void save()
+      }}
+    >
+      <p className="small">{t('Moderators: paste your personal key (admin panel, Members) to mark cheaters straight from a player, without a report. It is kept encrypted on this PC.')}</p>
+      {admin?.error && <p className="warn-text small">{t(admin.error)}</p>}
+      <div className="btn-row">
+        <input type="password" value={key} onChange={(e) => setKey(e.target.value)} placeholder="bsk_…" autoComplete="off" spellCheck={false} />
+        <Button kind="primary" type="submit" disabled={busy || !key.trim()}>
+          {t(busy ? 'Checking…' : 'Save key')}
+        </Button>
+      </div>
+      {err && <p className="warn-text small">{t(err)}</p>}
+    </form>
   )
 }

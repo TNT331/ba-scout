@@ -370,6 +370,8 @@ export class PlayerService {
       if (info) card.rank = profileRank(info)
       if (career?.level != null) this.saveLevel(card.id, career.level)
       if (career) card.careerState = 'done'
+      // Opened by id with no name known: take it from their newest game
+      if (!card.name) card.name = nameInGames(hist, card.id)
       this.computeBasic(card, hist, career)
       this.levelFromCache(card)
       if (hist.length) {
@@ -490,6 +492,7 @@ export class PlayerService {
         hist = await this.loadOldGames(card)
         card.inactive = true
       } else if (!this.oldHist.has(card.id)) card.inactive = false
+      if (!card.name) card.name = nameInGames(hist, card.id)
       // Games rebuilt from the analysis: fill K/D, win rate and squares, and let the next step read their nation
       if (hist.length && !card.basic?.historyGames) {
         const info = this.client.peek<Record<string, unknown>>('info:' + card.id, 24 * 3600 * 1000)
@@ -655,4 +658,13 @@ export class PlayerService {
   knownName(pid: string): string {
     return this.db.get<{ name: string }>('SELECT name FROM player WHERE pid = ?', [pid])?.name || ''
   }
+}
+
+/** A player's in-game name from their newest game that lists it ('' if none) */
+function nameInGames(hist: MatchEntry[], pid: string): string {
+  for (const e of hist) {
+    const n = Object.values(e?.data?.Data || {}).find((p) => String(p.Id) === pid)?.Name
+    if (n) return String(n).slice(0, 64)
+  }
+  return ''
 }

@@ -1,7 +1,7 @@
 // Find a player by name (or paste a BATRACE / Steam id)
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useStore } from '../store'
-import { Button, Keys, Spinner } from '../components/ui'
+import { Button, Keys, Segmented, Spinner } from '../components/ui'
 import { MetTag, SkillBadge } from '../components/PlayerBits'
 import { GlobalTag, MarkTag } from '../components/Marks'
 import { derive, fmtElo } from '../lib/format'
@@ -14,15 +14,22 @@ export default function Search(): React.JSX.Element {
   const marks = useStore((s) => s.marks)
   const global = useStore((s) => s.global)
   const input = useRef<HTMLInputElement>(null)
+  // Look up by name or by player id; a pasted id switches to id
+  const [by, setBy] = useState<'name' | 'id'>(() => (/^\d{6,}$/.test(search.q.trim()) ? 'id' : 'name'))
 
-  useEffect(() => input.current?.focus(), [])
+  useEffect(() => input.current?.focus(), [by])
 
   const run = async (): Promise<void> => {
     const q = search.q.trim()
     if (!q) return
-    // A bare numeric id opens the player directly
-    if (/^\d{6,}$/.test(q)) {
-      go({ name: 'player', id: q })
+    if (by === 'id' || /^\d{6,}$/.test(q)) {
+      const id = q.replace(/\s+/g, '')
+      if (!/^\d+$/.test(id)) {
+        setSearch({ results: [], error: t('A player id is numbers only.') })
+        return
+      }
+      setSearch({ error: null })
+      go({ name: 'player', id })
       return
     }
     setSearch({ busy: true, error: null })
@@ -39,7 +46,7 @@ export default function Search(): React.JSX.Element {
       <header className="page-head">
         <div>
           <h1>{t("Find a player")}</h1>
-          <p className="sub">{t("Search by in-game name, or paste a player id.")}</p>
+          <p className="sub">{t("Search by in-game name or by player id.")}</p>
         </div>
       </header>
       <form
@@ -49,19 +56,38 @@ export default function Search(): React.JSX.Element {
           void run()
         }}
       >
+        <Segmented
+          value={by}
+          options={[
+            { value: 'name', label: 'Name' },
+            { value: 'id', label: 'ID' }
+          ]}
+          onChange={(v) => {
+            setBy(v)
+            setSearch({ error: null })
+          }}
+        />
         <input
           id="search-input"
           ref={input}
           value={search.q}
-          onChange={(e) => setSearch({ q: e.target.value })}
-          placeholder={t("Player name")}
+          onChange={(e) => {
+            const q = e.target.value
+            setSearch(search.error ? { q, error: null } : { q })
+            if (by === 'name' && /^\d{6,}$/.test(q.trim())) setBy('id')
+          }}
+          placeholder={by === 'id' ? t('Player id') : t('Player name')}
+          inputMode={by === 'id' ? 'numeric' : undefined}
+          className={by === 'id' ? 'mono' : undefined}
           spellCheck={false}
           autoComplete="off"
         />
-        <Button kind="primary" type="submit" keys="Enter" disabled={search.busy}>{t("Search")}</Button>
+        <Button kind="primary" type="submit" keys="Enter" disabled={search.busy}>{by === 'id' ? t('Open') : t('Search')}</Button>
       </form>
       <p className="hint-line">
-        <Keys combo="Ctrl+F" small />{' '}{t("jumps here from anywhere in the app.")}</p>
+        <Keys combo="Ctrl+F" small />{' '}{t("jumps here from anywhere in the app.")}
+        {by === 'id' && <span>{' · '}{t('The id is under the name on a player\'s page.')}</span>}
+      </p>
 
       {search.busy && (
         <p className="dim">

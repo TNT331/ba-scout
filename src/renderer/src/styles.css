@@ -266,6 +266,7 @@ select {
 
 select,
 input[type='text'],
+input[type='password'],
 input:not([type]),
 .searchbar input {
   height: 32px;
@@ -3250,6 +3251,14 @@ body.winter .game-map-right::after { content: ' ❄'; font-size: 0.6em; color: #
 }
 
 /* Settings: admin tools */
+.admin-key {
+  margin-top: 14px;
+}
+.admin-key .btn-row input {
+  flex: 1;
+  max-width: 360px;
+  font-family: var(--mono, monospace);
+}
 .admin-btns {
   display: flex;
   gap: 8px;

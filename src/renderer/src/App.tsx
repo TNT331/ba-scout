@@ -41,6 +41,7 @@ export default function App(): React.JSX.Element {
     void window.BA.getQueryState().then(st.setQuery)
     void window.BA.listMarks().then(st.setMarks)
     void Promise.all([window.BA.globalState(), window.BA.globalList()]).then(([state, list]) => st.setGlobal({ state, list }))
+    void window.BA.globalAdmin().then((a) => st.setAdmin(a)).catch(() => undefined)
     refreshStatus()
     const offs = [
       window.BA.on('session:state', st.setSession),

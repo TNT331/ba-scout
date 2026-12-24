@@ -385,6 +385,10 @@ export function registerIpc(s: Services): void {
     return s.global.report({ ...input, reason, evidence: String(input.evidence || '').trim(), replay: String(input.replay || '').trim(), when: String(input.when || '').trim() })
   })
   on('global:mine', () => s.global.mine())
+  on('global:admin', () => s.global.adminState())
+  on('global:adminKey', (key) => s.global.adminSetKey(String(key || '')))
+  on('global:adminClear', () => s.global.adminClear())
+  on('global:adminMark', (a) => s.global.adminMark({ pid: String(a?.pid || ''), name: String(a?.name || ''), note: String(a?.note || ''), remove: !!a?.remove }))
 
   on('match:query', (arg) => s.queryRoster({ refresh: !!(arg && arg.refresh) }))
   on('match:state', () => s.query.current())
