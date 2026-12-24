@@ -69,6 +69,8 @@ function ReplayView({ fid }: { fid: string }): React.JSX.Element {
   const [onGame, setOnGame] = useState<string | null>(null)
   // Replay map: a small window (default), half the screen next to the stats, or full screen (stats in a side panel)
   const [view, setView] = useState<MapView>('small')
+  /** The stats have the whole page (small map) or sit in a narrow panel next to the big map */
+  const wide = view === 'small'
   const [panel, setPanel] = useState(true)
   // Playback, shared by the map and the scoreboard's controls
   const [playing, setPlaying] = useState(false)
@@ -216,16 +218,17 @@ function ReplayView({ fid }: { fid: string }): React.JSX.Element {
             </span>
           </div>
           <table className="tbl game-tbl">
+            {/* Next to the big map the panel is narrow: no Deployed and phase columns, so the names keep their room */}
             <colgroup>
               <col style={{ width: 112 }} />
               <col />
-              <col style={{ width: 104 }} />
-              <col style={{ width: 64 }} />
-              <col style={{ width: 96 }} />
-              <col style={{ width: 76 }} />
-              <col style={{ width: 56 }} />
-              <col style={{ width: 56 }} />
-              {[0, 1, 2].map((k) => <col key={k} style={{ width: 96 }} />)}
+              <col style={{ width: wide ? 104 : 88 }} />
+              <col style={{ width: wide ? 64 : 52 }} />
+              <col style={{ width: wide ? 96 : 76 }} />
+              {wide && <col style={{ width: 76 }} />}
+              <col style={{ width: wide ? 56 : 48 }} />
+              <col style={{ width: wide ? 56 : 48 }} />
+              {wide && [0, 1, 2].map((k) => <col key={k} style={{ width: 96 }} />)}
             </colgroup>
             <thead>
               <tr>
@@ -234,10 +237,10 @@ function ReplayView({ fid }: { fid: string }): React.JSX.Element {
                 <th className="num" title={t('ELO after this game, and the change')}>{t('ELO')}</th>
                 <th className="num" title={t('Units on the map at this moment')}>{t('Alive')}</th>
                 <th className="num" title={t('Cost of their units on the map, loadouts included')}>{t('Value on map')}</th>
-                <th className="num">{t('Deployed')}</th>
+                {wide && <th className="num">{t('Deployed')}</th>}
                 <th className="num">{t('Lost')}</th>
                 <th className="num">{t('Kills')}</th>
-                {[0, 1, 2].map((k) => (
+                {wide && [0, 1, 2].map((k) => (
                   <th key={k} className={'num' + (reached[k] ? '' : ' dim')} title={t('Deployed in this phase: units, value')}>{t(PHASES[k])}</th>
                 ))}
               </tr>
@@ -265,10 +268,10 @@ function ReplayView({ fid }: { fid: string }): React.JSX.Element {
                     </td>
                     <td className="num">{a.alive}</td>
                     <td className="num">{a.aliveValue.toLocaleString()}</td>
-                    <td className="num">{a.deployed}</td>
+                    {wide && <td className="num">{a.deployed}</td>}
                     <td className="num">{a.lost}</td>
                     <td className="num">{a.kills}</td>
-                    {phases[i].map((x, k) => (
+                    {wide && phases[i].map((x, k) => (
                       <td key={k} className="num dim">{reached[k] ? `${x.n} · ${x.v.toLocaleString()}` : '—'}</td>
                     ))}
                   </tr>

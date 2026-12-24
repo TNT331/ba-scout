@@ -4674,6 +4674,12 @@ input.rmap-scrub::-webkit-slider-thumb {
   background: #f5a623;
   color: #1a1206;
 }
+/* Kill feed, top left under the controls (smaller in the small window) */
+.rmap.small .rmap-feed {
+  top: 34px;
+  transform: scale(0.8);
+  transform-origin: top left;
+}
 /* Kill feed, top left under the controls */
 .rmap-feed {
   position: absolute;

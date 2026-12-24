@@ -127,11 +127,11 @@ export function ReplayMap({ fid, r, time, onTime, view, onView, panel, onPanel, 
     return r.deaths
       .map((d, i) => ({ ...d, i }))
       .filter((d) => d.t <= time && time - d.t < 12)
-      .slice(-5)
+      .slice(view === 'small' ? -2 : -5) // the small window keeps most of its room for the map
       .reverse()
       .map((d) => ({ i: d.i, killer: side(d.killer), victim: side(d.victim), fade: time - d.t > 9 ? Math.max(0, (12 - (time - d.t)) / 3) : 1 }))
       .filter((k) => k.victim)
-  }, [frames, r, time])
+  }, [frames, r, time, view])
 
 
   // Renderer on the canvas; frame the zones
