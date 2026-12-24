@@ -1,2 +1,3 @@
-New: Find a player has a Name / ID switch; a player opened by id shows their name (from their newest game)
-New: admins can mark cheaters straight onto the global list from a player's page (Mark as cheater, Edit note, Remove from the list), no report. The owner makes a member an Admin in the admin panel (Members); save that personal key once in Settings > Admin tools. It's kept encrypted by Windows, and the owner key is never accepted. Moderator keys still only review reports
+Fix: skill, recent games and stats no longer stay blank when BATRACE sends empty game lists for a moment (BA Scout asks again, then uses BATRACE's player summary)
+Fix: replay stats panel next to the big map shows the player names again
+Replay small window: the kill feed is smaller (2 lines) so the map stays visible
