@@ -1,2 +1,2 @@
-# BA Scout 3.33.7 nightly test build.
-nightly
+# BA Scout 3.33.7 official release (minor).
+minor

@@ -1,0 +1,6 @@
+Bug fixes.
+
+- Maps: water, forest and roads show correctly again on every map (they were missing away from towns). Tallinn Fortress: the sea and harbour show properly, with no dark pits.
+- ELO lookup: skill, recent games and stats no longer stay blank when BATRACE sends empty game lists for a moment.
+- Replay: the stats panel next to the big map shows the player names again. In the small window the kill feed is smaller (2 lines) so the map stays visible.
+- Overlay: hides when the match ends (F7 brings it back with the scores).
