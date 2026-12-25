@@ -243,7 +243,7 @@ def build(slug, scene, bundle_path, mission_path, out_root):
     Image.fromarray(np.rint(bh).astype('u1')).save(os.path.join(out, 'bld.png'), optimize=True)
     save_boxes(boxes_of(bh, size), out)
     save_forest(gt == 2, out)
-    Image.fromarray(sdf_masks(gt), 'RGBA').save(os.path.join(out, 'mask.webp'), lossless=True, method=6)
+    Image.fromarray(sdf_masks(gt), 'RGBA').save(os.path.join(out, 'mask.webp'), lossless=True, exact=True, method=6)  # exact: keep RGB where alpha is 0
     Image.fromarray(shade_of(ground, size, W)).save(os.path.join(out, 'shade.webp'), quality=90, method=6)
     col = paint(gt, ground, size, UPSCALE)
     Image.fromarray(col).save(os.path.join(out, 'color.webp'), quality=86, method=6)
@@ -320,6 +320,13 @@ def build_from_nav(slug, scene, size, nav_path, roads_path, mission_path, out_ro
     px = 3.0  # 3 m per pixel, like the bakes
     W, H = int(round(size[0] / px)), int(round(size[1] / px))
     hgrid, cell, forest, water = read_nav(nav_path, flags=True)
+    # Cells the grid leaves out (buildings, piers, deep water) read as height 0: take the nearest real cell's height
+    hole = hgrid <= 0.01
+    if hole.any() and not hole.all():
+        idx = ndimage.distance_transform_edt(hole, return_distances=False, return_indices=True)
+        hgrid = hgrid[tuple(idx)]
+    # Lone deep cells (seen around harbours) show as pits: no cell deeper than 4 m below its neighbourhood
+    hgrid = np.maximum(hgrid, ndimage.median_filter(hgrid, 5) - 4.0)
     # Ground height: the 30 m grid (nodes at cell centres) to 3 m, smooth
     jj, ii = np.mgrid[0:H, 0:W].astype('f4')
     ground = ndimage.map_coordinates(hgrid, [((jj + 0.5) * px - cell / 2) / cell, ((ii + 0.5) * px - cell / 2) / cell], order=3, mode='nearest')
@@ -327,6 +334,12 @@ def build_from_nav(slug, scene, size, nav_path, roads_path, mission_path, out_ro
     ground = ndimage.gaussian_filter(ground, 2.0).astype('f4')
     gt = labels_from_minimap(rgba, (H, W)) if rgba is not None else labels_from_nav(forest, water, cell, (H, W), px)
     gt = draw_roads(gt, read_roads(roads_path), size)
+    # The 30 m grid has bumps over water (piers, breakwaters, cells half on land): keep water flat at its usual level
+    wet = gt == 5
+    if wet.mean() > 0.002:
+        level = float(np.percentile(ground[wet], 20))
+        ground = np.where(wet, np.minimum(ground, level), ground)
+        ground = np.where(ndimage.binary_dilation(wet, iterations=3), ndimage.uniform_filter(ground, 5), ground).astype('f4')
     out = os.path.join(out_root, slug); os.makedirs(out, exist_ok=True)
     gh, gw = H // 4, W // 4
     g4 = ground[:gh * 4, :gw * 4].reshape(gh, 4, gw, 4).mean(axis=(1, 3))
@@ -336,7 +349,7 @@ def build_from_nav(slug, scene, size, nav_path, roads_path, mission_path, out_ro
     Image.fromarray(np.zeros((H, W), 'u1')).save(os.path.join(out, 'bld.png'), optimize=True)
     save_boxes(np.zeros((0, 6), '<f4'), out)
     save_forest(gt == 2, out)
-    Image.fromarray(sdf_masks(gt), 'RGBA').save(os.path.join(out, 'mask.webp'), lossless=True, method=6)
+    Image.fromarray(sdf_masks(gt), 'RGBA').save(os.path.join(out, 'mask.webp'), lossless=True, exact=True, method=6)  # exact: keep RGB where alpha is 0
     Image.fromarray(shade_of(ground, size, W)).save(os.path.join(out, 'shade.webp'), quality=90, method=6)
     Image.fromarray(paint(gt, ground, size, UPSCALE)).save(os.path.join(out, 'color.webp'), quality=86, method=6)
     mission = read_mission(mission_path)
